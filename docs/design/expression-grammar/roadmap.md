@@ -5,6 +5,35 @@
 > §6. Each piece is small, and each behaviour is confirmed with the owner
 > before it lands (CLAUDE.md).
 
+## Start here (a new session, 2026-11-29)
+
+**Where it stands:** the design is complete and decided: README.md, then
+grammar.md, primitives.md, conditions.md, canonical.md, names.md, and one
+page per primitive (widen.md, expand.md, nest.md, joins.md, take.md,
+convert.md, pivot-fill-columns.md), tidy.md, closure.md. **Phase 0 and 1
+done; phase 2 mostly done** (commits `2e7358a` … `93b3c3c`, each with its
+tests, every check, and the 500-example stress run).
+
+**Phase 2, left:** E2 (a record under `expand` opens by field, expand.md
+V3); NS9 (a gap packed into a dict is a missing key, nest.md); NS10 (a gap
+nested into a list is a marker expand turns back into absent); the "can be
+None" check misses a parameter bound by convention to the value column; the
+widen recipe's formula names a column the input doesn't have (blocks.md,
+from 015).
+
+**Open questions for the owner** (asked 2026-11-29): build phase 3 as a
+layer that compiles canonical expressions to today's engine (recommended),
+or a full rewrite; when the app moves (at once, or beside the old syntax as
+phase 3 lands); tag a release for phase 2's fixes (1.0.5 or 1.1.0); the
+first phase-5 feature (progress and cancel, the app's K23?).
+
+**How the owner works** (memory, and these pages): small pieces; a test
+that fails before; every check (`scripts/sweep.py`); the stress run before a
+behaviour change; docs (rules.md, the primitive's page, the roadmap);
+commit and push. Behaviour changes confirmed first; where a convention
+could go either way, a default and an argument for the other way; never
+silent.
+
 ## The decisions it rests on
 
 *Owner, 2026-11-23:* "I'm fine if the syntax breaks (it was already broken
