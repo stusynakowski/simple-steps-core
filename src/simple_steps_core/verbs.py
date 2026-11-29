@@ -211,7 +211,7 @@ def map_(source: Any, fn: Callable, *, name: str = VALUE_COLUMN) -> Output:
     return out
 
 
-def filter_(source: Any, fn: Callable) -> Output:
+def filter_(source: Any, fn: Callable, *, undecided: str | None = None) -> Output:
     """``filter`` — keep the rows where *fn* is truthy. Columns unchanged.
 
     Nothing is hidden: a row whose predicate **raised** stays, marked
@@ -228,6 +228,17 @@ def filter_(source: Any, fn: Callable) -> Output:
         raise ValueError(_filter_which(names_, (source.meta.get("name") if isinstance(
             source, Output) else None) or "the input"))
     blocked = _upstream_failures(source)
+    if undecided not in (None, "drop", "keep"):
+        raise ValueError(f"filter's undecided= is 'drop' or 'keep', got {undecided!r}")
+    # TK12 (owner, 2026-11-25): a test that gives neither True nor False is
+    # undecided. A tool declared -> bool broke its promise: the row is kept,
+    # failed; -> Optional[bool], or no tool (a gap), "can't tell": dropped and
+    # said. undecided= written chooses either (take.md §C.1).
+    hint = _return_hint(_base(fn))
+    optional = hint is not None and _optional_parts(hint)[0]
+    default = "drop" if (optional or is_identity(fn) or hint is None) else "keep"
+    how = undecided or default
+    dropped_undecided: list = []
     keep, records = [], []
     for index, row in _units(frame, _absent_of(source)):
         if index in blocked:
@@ -238,6 +249,15 @@ def filter_(source: Any, fn: Callable) -> Output:
             records.append(record)
             continue
         value, record = _call(fn, row)
+        if record["status"] == "completed" and not isinstance(value, (bool, np.bool_)):
+            if how == "keep":
+                record = {**record, "status": "failed",
+                          "error": f"the test returned {value!r}, not yes or no"}
+            else:
+                dropped_undecided.append(int(frame.index.get_loc(index)))
+                keep.append(False)
+                records.append(record)
+                continue
         passed = record["status"] != "completed" or bool(value)
         keep.append(passed)
         records.append(record)
@@ -246,10 +266,14 @@ def filter_(source: Any, fn: Callable) -> Output:
     # (found by the property test: a 0-row filter is a 0×n grid, its columns kept).
     data = frame[pd.Series(keep, index=frame.index, dtype=bool)]
     excluded = [i for i, k in zip(frame.index, keep) if not k]
+    n = len(dropped_undecided)
+    said = ([f"{n} row{'s' if n != 1 else ''} dropped: the test gave neither True nor False "
+             f"(row{'s' if n != 1 else ''} {', '.join(map(str, dropped_undecided[:5]))}"
+             f"{', …' if n > 5 else ''}); undecided=\"keep\" keeps them, failed"] if n else [])
     return Output(data=data, records=records, index=frame.index,
                   meta={"verb": "filter", "form": "column",
                         "value_column": None, "n_in": len(frame),
-                        "n_dropped": len(excluded), "excluded": excluded})
+                        "n_dropped": len(excluded), "excluded": excluded, "warnings": said})
 
 
 def group_(source: Any, fn: Callable, *, name: str = "group",
@@ -1000,6 +1024,8 @@ def select_(source: Any, fn: Callable = identity, *,
         out = _column_output("select", frame, data, index=data.index, source=source)
         if data.attrs.get("matched_nothing"):
             out.meta["matched_nothing"] = data.attrs["matched_nothing"]
+        if data.attrs.get("undecided"):                 # TK9: dropped, and said
+            out.meta.setdefault("warnings", []).append(data.attrs["undecided"])
         return out
     _require_columns("select", frame, columns)
     return _column_output("select", frame, _columns_of(frame, list(columns)), source=source)
@@ -1378,7 +1404,15 @@ def sort_(source: Any, fn: Callable = identity, *, by: Sequence[str] | None = No
         return _column_output("sort", frame, data, index=data.index, source=source)
     order = [by] if isinstance(by, str) else list(by)
     _require_columns("sort", frame, order)
-    data = frame.sort_values(order, ascending=ascending, kind="stable")
+    try:
+        data = frame.sort_values(order, ascending=ascending, kind="stable")
+    except TypeError as exc:
+        # TF1: a column of values that can't be compared, said, not a raw error
+        mixed = {c: sorted({type(v).__name__ for v in frame[c] if not _is_missing(v)})
+                 for c in order}
+        which = "; ".join(f"{c} holds {', '.join(t)}" for c, t in mixed.items() if len(t) > 1)
+        raise ValueError(f"sort can't order values that can't be compared ({which or exc}): "
+                         f"convert them to one type first") from None
     return _column_output("sort", frame, data, index=data.index, source=source)
 
 
@@ -1500,6 +1534,8 @@ from .system_tools import LEFT_OUT, empty_value, is_identity, reducer_form, rows
 from .errors import SelectionError  # noqa: E402
 from .output import _is_missing  # noqa: E402
 from .modifiers import _d_apply  # noqa: E402
+from .system_tools import _base  # noqa: E402
+from .values import _optional_parts, _return_hint  # noqa: E402
 from .output import (  # noqa: E402
     Output,
     ROW_ID,

@@ -78,6 +78,10 @@ statistics drop values on purpose, but every row still traces back. A `null`
 you give** (`NaN`, `pd.NA`, `None`) **is absent**: a blank you write is "no
 value". Column names are text: two columns with one name are named `a`,
 `a_1` (you're told), and hierarchical columns are joined by `_` (`t_am`).
+**A test that can't decide is never silent**: a condition on a missing
+value drops the row and says so; a filter's tool returning neither True nor
+False keeps its row, failed (or, if it's typed `Optional[bool]`, drops it and
+says so); `undecided=` chooses either.
 **A conversion keeps the value's meaning, or that cell fails**: `1.7` isn't
 an integer, `2` isn't `True`, a huge integer isn't a float; `"2.0"` is 2,
 `"yes"` is `True`, and a list becomes text as JSON.

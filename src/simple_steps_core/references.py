@@ -315,6 +315,25 @@ def _where(frame: pd.DataFrame, tree: dict, lineage: dict | None, step_id: str) 
     return mask(tree)
 
 
+def _compared_columns(tree: Any) -> list:
+    """The columns a condition compares (``cols["x"] > 1``: ``x``)."""
+    if not isinstance(tree, dict):
+        return []
+    if "test" in tree:
+        return [tree["on"]["col"]] if "col" in tree["on"] else []
+    found = []
+    for t in (tree.get("and") or tree.get("or") or [tree.get("not")]):
+        found += [c for c in _compared_columns(t) if c not in found]
+    return found
+
+
+def _missing_value(value: Any) -> bool:
+    try:
+        return value is None or bool(pd.isna(value))
+    except (TypeError, ValueError):
+        return False
+
+
 def _uses_lineage(tree: Any) -> bool:
     if not isinstance(tree, dict):
         return False
@@ -510,7 +529,19 @@ def _apply_selection(frame: pd.DataFrame, row_sel: Any, col_sel: Any,
                     raise SelectionError(f"{step_id!r} no longer has the row "
                                          f"{condition_source(branch)}: it's gone")
         keep = _where(out, row_sel["where"], lineage, owner)
+        # TK9 (owner, 2026-11-25): a row whose compared value is missing can't
+        # be decided: it is dropped, and said (counted, its first row numbers)
+        compared = [c for c in _compared_columns(row_sel["where"]) if c in out.columns]
+        undecided = [n for n, k in enumerate(keep) if not k and any(
+            _missing_value(out[c].iloc[n]) for c in compared)]
+        said = (f"{len(undecided)} row{'s' if len(undecided) != 1 else ''} dropped: "
+                f"{', '.join(compared)} was missing, so {condition_source(row_sel['where'])} "
+                f"couldn't be decided (row{'s' if len(undecided) != 1 else ''} "
+                f"{', '.join(map(str, undecided[:5]))}{', …' if len(undecided) > 5 else ''})"
+                ) if undecided else None
         out = out.iloc[[i for i, k in enumerate(keep) if k]]
+        if said:
+            out.attrs["undecided"] = said
         if not len(out):
             out.attrs["matched_nothing"] = (f"no row of {step_id!r} has "
                                             f"{condition_source(row_sel['where'])}")

@@ -55,6 +55,14 @@ first."* One written option on taking rows by a test (a condition, or
 Dropped rows are always said, in the step's warnings; kept ones are always
 marked. Never silent either way.
 
+**Built 2026-11-25:** TK9 (a condition on a missing value: dropped and
+said, counted with its first row numbers), TK12 and `undecided=` on
+`filter` (a `-> bool` tool returning neither True nor False keeps its row,
+failed; `-> Optional[bool]`, or no tool: dropped and said), TF1 (a sort of
+values that can't be compared fails, naming the types). **`undecided=` on a
+pick's condition** (`wf["p"][cols["x"] > 1]`) comes with the canonical form:
+a pick has no place to write it today.
+
 ## D. Sort
 
 | # | Condition | Today | pandas | |
