@@ -3314,6 +3314,11 @@ class Workflow:
                 step.output = _run_combine(step.operation, frames)
                 if step.operation.tool == "zip":
                     self._carry_zip_states(step)
+                said = step.output.meta.pop("warnings", None) or []
+                if said:                                 # JN4: a stack's mixed column, said
+                    step.warnings = tuple(dict.fromkeys([*step.warnings, *(
+                        Problem(w, "run_warning", step=step_id, severity="warning")
+                        for w in said)]))
             except (ValueError, TypeError, KeyError) as exc:
                 # A zip_ that would drop rows, a join on a missing key, a key
                 # holding lists (V6): the step fails with the reason, never raises.

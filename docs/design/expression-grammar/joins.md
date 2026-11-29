@@ -23,7 +23,7 @@
 | **JN1** | The row count is the **sum**; the columns are the **union** (`join="inner"`: only the shared ones) | ✓ | ✓ | decided |
 | **JN2** | A column a table lacks: its cells **absent** | ✓ | `NaN` | decided: core's |
 | **JN3** | Lineage: each row names the table it came from and its row there (`#a`, `#b`) | ✓ | — | decided |
-| **JN4** | A column whose type differs between the tables: **mixed, and said** (N1) | mixed, **not said (JF1)** | mixed | proposed |
+| **JN4** | A column whose type differs between the tables: **mixed, and said** (N1) | mixed, **not said (JF1)** | mixed | **built** 2026-11-25 |
 
 ## B. Zip
 
@@ -40,7 +40,7 @@
 | **JN8** | `how=` inner, left, right, outer; **the unmatched side's cells absent** | ✓ | `NaN` | decided: core's |
 | **JN9** | **A join expects each key at most once on each side: `one_to_one` by default.** Repeated keys are refused, naming the key and the counts, unless the relationship is written: `expect="one_to_many"`, `"many_to_one"` or `"many_to_many"` (pandas' `validate=`, made the default) | 4 rows, **silently** | silently, or `validate=` | **decided** (owner, 2026-11-23: "expect one to one") |
 | **JN10** | **A missing key** (`None`, absent) **matches nothing**, as in SQL: a missing key identifies nothing; the row is kept or dropped by `how=` like any unmatched row, and said | **`None` matches `None`** | matches | **decided** (owner, 2026-11-23) |
-| **JN11** | **Key types that differ** (text against integers): **refused when declared**, naming both types and the fix (convert one) | **the step fails at run, no reason shown (JF2)** | raises | proposed |
+| **JN11** | **Key types that differ** (text against integers): **refused when declared**, naming both types and the fix (convert one) | **the step fails at run, no reason shown (JF2)** | raises | **built** 2026-11-25 |
 | **JN12** | **Shared non-key columns**: suffixed **`_left`, `_right`** (says which side) | ✓ | `_x`, `_y` | decided: core's |
 | **JN13** | **Several keys**, `on=["k", "j"]` | ✓ (`on` takes a list) | ✓ | decided |
 | **JN14** | **A key holding lists**: as nest.md's `key(…, read=…)`; with none written, refused naming the readings | — | — | decided (nest.md §A.1) |

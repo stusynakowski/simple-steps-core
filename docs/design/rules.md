@@ -78,6 +78,8 @@ statistics drop values on purpose, but every row still traces back. A `null`
 you give** (`NaN`, `pd.NA`, `None`) **is absent**: a blank you write is "no
 value". Column names are text: two columns with one name are named `a`,
 `a_1` (you're told), and hierarchical columns are joined by `_` (`t_am`).
+**A join on keys that never match** (text against numbers) **is refused
+before it runs**, naming both; a stack that mixes a column's types says so.
 **A test that can't decide is never silent**: a condition on a missing
 value drops the row and says so; a filter's tool returning neither True nor
 False keeps its row, failed (or, if it's typed `Optional[bool]`, drops it and

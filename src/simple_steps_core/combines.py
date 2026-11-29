@@ -67,7 +67,26 @@ def _combine_stack(frames: list[pd.DataFrame], config: dict) -> pd.DataFrame:
             parts[n] = part[union]
             offset += len(part)
     out = pd.concat(parts, axis=0, join=config.get("join", "outer"), ignore_index=True)
-    return _retyped(out, absent)
+    # JN4 (joins.md): a column whose values are of one type in one input and
+    # another in the next is mixed now: said, never silently
+    said = []
+    names = _input_names(frames)
+    for c in out.columns:
+        if is_id_column(c):
+            continue
+        kinds = {}
+        for name, frame in zip(names, _variables_only(frames)):
+            if c in frame.columns:
+                seen = sorted({type(v).__name__ for v in frame[c] if not _is_missing(v)})
+                if seen:
+                    kinds[name] = seen
+        if len({tuple(k) for k in kinds.values()}) > 1:
+            said.append(f"{c} is mixed now: " + ", ".join(
+                f"{name!r} has {' | '.join(k)}" for name, k in kinds.items()))
+    typed = _retyped(out, absent)
+    if said:
+        typed.attrs["said"] = said
+    return typed
 
 
 def _row_lookup(frame: pd.DataFrame) -> dict:
@@ -388,12 +407,13 @@ def _run_combine(operation: Operation, frames: list[pd.DataFrame]) -> Output:
     output row is trivially complete."""
     data = COMBINE[operation.tool]["apply"](frames, operation.arguments)
     absent = data.attrs.pop("absent", {})
+    said = data.attrs.pop("said", [])
     records = [{"status": "completed", "error": None, "attempts": 0,
                 "seconds": 0.0} for _ in range(len(data))]
     out = Output(data=data, records=records, index=data.index,
                  meta={"verb": operation.tool, "form": "column",
                        "value_column": None, "n_in": None,
-                       "columns": list(data.columns)})
+                       "columns": list(data.columns), "warnings": list(said)})
     out.mark_absent(absent)
     return out
 

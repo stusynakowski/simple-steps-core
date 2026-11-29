@@ -468,6 +468,24 @@ def check(operation: Operation, workflow: "Workflow | None" = None,
                                         f"but they aren't the same rows: some would have no partner. "
                                         f"Join them: {workflow._join_hint(a, b)}")
         on = operation.arguments.get("on") if operation.tool == "join" else None
+        if workflow is not None and on is not None:
+            # JN11 (joins.md): keys of types that never match (text against
+            # numbers) are refused when declared, naming both and the fix; at
+            # the run pandas raised, and the step failed with its message
+            for key in ([on] if isinstance(on, str) else list(on)):
+                if not isinstance(key, str) or is_id_column(key):
+                    continue
+                kinds = {}
+                for g in operation.grids:
+                    step_ = workflow.steps.get(str(g))
+                    planned = (step_.plan.get("types") or {}).get(key) if step_ is not None else None
+                    if planned:
+                        kinds[str(g)] = (planned, _key_kind(planned))
+                found = {k for _t, k in kinds.values() if k is not None}
+                if len(found) > 1:
+                    sides = ", ".join(f"{g!r} has {key} as {t}" for g, (t, _k) in kinds.items())
+                    problems.append(f"join on {key!r}: keys of these types never match ({sides}): "
+                                    f"convert one first, mod.cast({key}='…')")
         if workflow is not None and isinstance(on, str) and is_id_column(on):
             # a join on lineage pairs one row with one row: a group's list never joins
             for g in operation.grids:
@@ -1780,6 +1798,17 @@ def _expands_into(operation: "Operation", fn: Any, workflow: "Workflow | None") 
     if origin in (list, tuple, set, frozenset) or (isinstance(origin, type) and issubclass(
             origin, collections.abc.Iterable) and origin not in (str, bytes)):
         return "list"
+    return None
+
+
+def _key_kind(type_name: str) -> str | None:
+    """``"number"`` or ``"text"`` for a planned type that is one of them only;
+    None for anything else (a union, unknown), which is left to the run."""
+    parts = {t.strip() for t in str(type_name).split("|")}
+    if parts <= {"int", "float"}:
+        return "number"
+    if parts == {"str"}:
+        return "text"
     return None
 
 
