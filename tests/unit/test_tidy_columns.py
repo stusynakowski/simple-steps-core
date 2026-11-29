@@ -26,15 +26,12 @@ def test_duplicate_names_are_suffixed_and_said():
     assert any("a_1" in str(w) for w in k.step("d").warnings)
 
 
-def test_names_that_collide_once_made_text_are_still_refused():
+def test_names_that_collide_once_made_text_are_suffixed():
     """Two different names made one by making them text (0 and "var0"):
-    refused, naming both, as core-asks L21b asks. Whether they are suffixed
-    instead is open, for the owner (2026-11-25)."""
-    import pytest
-    from simple_steps_core.errors import SelectionError
+    suffixed as any duplicate is (owner, 2026-11-29; core-asks L21b)."""
     k = Kernel(Catalog(tools=[]))
-    with pytest.raises(SelectionError, match="are both 'var0'"):
-        k["d"] = pd.DataFrame([[1, 2]], columns=[0, "var0"])
+    k["d"] = pd.DataFrame([[1, 2]], columns=[0, "var0"])
+    assert names(k, "d") == ["var0", "var0_1"]
 
 
 def test_hierarchical_columns_are_flattened_with_an_underscore():

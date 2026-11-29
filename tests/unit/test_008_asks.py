@@ -603,8 +603,10 @@ def test_C7_column_names_are_strings():
     w = Workflow()
     w["y"] = pd.DataFrame({2023: [1, 2], 2024: [3, 4]})
     assert list(w.step("y").output.data.columns) == ["var2023", "var2024"]   # L21
-    with pytest.raises(SelectionError, match="are both 'var1'"):
-        w["clash"] = pd.DataFrame({1: [1], "1": [2]})
+    # changed 2026-11-29 (owner; core-asks L21b): a clash is suffixed and said
+    w["clash"] = pd.DataFrame({1: [1], "1": [2]})
+    assert list(w.step("clash").output.data.columns) == ["var1", "var1_1"]
+    assert any("var1_1" in str(x) for x in w.step("clash").warnings)
 
 
 def test_C7_rows_and_cols_are_reserved():

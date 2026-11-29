@@ -486,9 +486,11 @@ def _():
            ["var0", "var1"])
 
 
-@test("M3", "TEST-L21b", "0 and var0 together are refused")
+@test("M3", "TEST-L21b", "0 and var0 together are suffixed: var0, var0_1 (owner, 2026-11-29)")
 def _():
-    expect_refused(kernel(), lambda: pd.DataFrame({"0": [1], "var0": [2]}))
+    k = kernel()
+    k["x"] = pd.DataFrame({"0": [1], "var0": [2]})
+    expect([c["name"] for c in k.view("x")["columns"]], ["var0", "var0_1"])
 
 
 @test("M3", "TEST-L22", "a dict result gives one column per key")

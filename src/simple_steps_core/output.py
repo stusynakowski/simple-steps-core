@@ -526,13 +526,8 @@ def _tidy_columns(frame: pd.DataFrame, step_id: str = "the step") -> tuple[pd.Da
     used: dict = {}
     final = []
     for original, name in zip(frame.columns, names):
-        if name in used and used[name] != original:
-            # two different names made one by making them text (1 and "1"):
-            # refused, naming both (core-asks L21b; suffixing them is the
-            # owner's to decide)
-            raise SelectionError(
-                f"columns {used[name]!r} and {original!r} of {step_id!r} are both "
-                f"{name!r} (a numeric name becomes var<n>); rename one")
+        # two different names made one by making them text (0 and "var0") are
+        # suffixed as any duplicate is (owner, 2026-11-29; core-asks L21b)
         base, n = name, 1
         while name in used or name in final:
             name, n = f"{base}_{n}", n + 1

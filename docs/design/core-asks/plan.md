@@ -184,7 +184,7 @@ The same steps are in the app's `scripts/ui_status` workflows 06 and 07.
 | ID | Change | Overlaps |
 |---|---|---|
 | L20 | Data names are unique text, never starting with `#` | C7 |
-| L21 | Numeric names, and a tool's unnamed parts (a tuple), become `var0`, `var1`, … unless renamed; a clash is refused | C7 |
+| L21 | Numeric names, and a tool's unnamed parts (a tuple), become `var0`, `var1`, … unless renamed; a clash is suffixed, `var0_1`, and said (owner, 2026-11-29: it was refused) | C7 |
 | L22 | A tool returning a dict gives one column per key | — |
 | L23 | Default output name (D2): one value or one column is named after the step; a dict's columns after its keys. Renaming the step renames a column that took its name by default | — |
 | L24 | An int column stays int when a value is missing | R8 |
@@ -195,7 +195,7 @@ The same steps are in the app's `scripts/ui_status` workflows 06 and 07.
 |---|---|---|---|
 | TEST-L20 | `identity[mod.rename(columns={"ward": "#x"})](wf["r"])` | refused | refused (keep green) |
 | TEST-L21a | a source with data `{"0": [1, 2], "1": [3, 4]}` | columns `var0`, `var1` | `0`, `1` |
-| TEST-L21b | a source with columns `0` and `var0` | refused, naming both | accepted |
+| TEST-L21b | a source with columns `0` and `var0` | named `var0`, `var0_1`, and said (owner, 2026-11-29: was "refused, naming both") | as expected |
 | TEST-L22 | `pair[mod.map()](wf["r"])` | columns `a`, `b` | one `value` cell holding the dict |
 | TEST-L23 | `double[mod.map()](wf["r"])` saved as step `doubled`; then rename the step to `twice` | column `doubled`, then `twice` | `value` |
 | TEST-L24 | `join(wf["r"], wf["other"], on="ward", how="left")`: `pop` | int with a missing value | **passes** since 2026-11-02 (R8 fixed for joins) (keep green) |

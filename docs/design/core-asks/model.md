@@ -403,7 +403,7 @@ each result came from.
 | Data column made by a tool | `snake_case` | one value or one column: the **step's name** (core says `value` today); `mod.name('x')` sets it | A tool returning a dict: one column per key (today the dict stays in one cell). Unnamed parts: `var0`, `var1`, … unless renamed |
 | Data column passed through (filter, sort, pick) | keeps its name | — | — |
 | Data columns from a combine | keep their names | — | The same name from two inputs is refused, naming both; rename one first (`join`'s `on` column is the exception) |
-| Numeric or empty name | — | `var<n>` | `0` and `'0'` both become `var0`; a clash is refused |
+| Numeric or empty name | — | `var<n>` | `0` and `'0'` both become `var0`; a clash is suffixed, `var0`, `var0_1`, and said (owner, 2026-11-29: it was refused) |
 | Row number | — | `#<step>` | Always |
 | Lineage | — | `#<parent>`; `#<parent>.idx` after an expand; `#<parent>.2` for the same parent twice | Always |
 
