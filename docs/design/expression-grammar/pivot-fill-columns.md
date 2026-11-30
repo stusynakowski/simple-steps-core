@@ -36,6 +36,29 @@ pivot(wf["long"], rows="who", names="when", values="temp")
 | **PV8** | **Before the run**: the columns are known only from the data, as widen's discovered fields (widen.md U9, U28); **`names=[…]` written** declares them, exact | — | decided |
 | **PV9** | **Lineage**: each output row names its input rows (nest.md NS13) | — | decided |
 
+**The words, changed** (owner, 2026-11-29: "yes"): `names=` meant both the
+column the names come from and, in PV8, the names declared. Now tidyr's
+`names_from=` and `values_from=` name the columns; `names=[…]` declares
+the output names (PV8). `rows=`, `prefix=`, `agg=`, `missing_name=` as
+decided.
+
+## 1.1 Unpivot: wide to long (decided 2026-11-29, owner: "yes")
+
+```python
+core.unpivot[mod.calls.once()](table=wf["wide"], keep=["who"], names_to="when", values_to="temp")
+```
+
+Pivot's mirror: **pivot then unpivot gives the rows back** (as nest.md NS1).
+
+| # | Condition | pandas (`melt`) | |
+|---|---|---|---|
+| **UP1** | Each row × each unpivoted column (every column not in `keep=`) becomes a row: **in row order, then column order**; the `keep=` columns repeated | column order first | decided |
+| **UP2** | `names_to=` holds the column's name; `values_to=` its value | ✓ | decided |
+| **UP3** | Values of different types: **a mixed column, and said** (N1) | object, silently | decided |
+| **UP4** | **A gap becomes a row with its value absent, never dropped** (a row is never lost, as expand.md V4), so pivoting back gives the gap back | kept, `NaN` | decided |
+| **UP5** | A `names_to` or `values_to` name that a kept column has: **suffixed and said** (R26) | raises | decided |
+| **UP6** | Before the run: the rows exactly n × k; the columns known | — | decided |
+
 ## 2. Fill: a gap from the nearest value
 
 **Built from:** take, a cell copied into a gap. **No value is changed and

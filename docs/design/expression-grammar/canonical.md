@@ -173,6 +173,25 @@ core.take[mod.calls.once()](table=wf["p"][["x", "y"]])
 | the z-score and the group-beside-each-row in two steps | one step each |
 | `group`, `table` name clashes | the class names (`input`, `call`, `exec`, `output`) and `land(...)` replace the verbs in the canonical form; verbs stay as surface presets |
 
+## 6.1 Core's table tools as steps (owner, 2026-11-29: "yes", "that's fine", "sounds good")
+
+```python
+core.take[mod.calls.once()](table=wf["p"][cols["age"] > 60], sort=["seen"], descending=["seen"],
+                            distinct=["name"], undecided="keep")                  # take.md §G.1
+core.append[mod.calls.once()](tables=[wf["a"], wf["b"]], columns="all")            # joins.md §F.1
+core.align[mod.calls.once()](left=wf["a"], right=wf["b"], match_ids=False)
+core.join[mod.calls.once()](left=wf["a"], right=wf["b"], on="id", how="inner", expect="one_to_one")
+core.cross[mod.calls.once()](left=wf["a"], right=wf["b"])
+core.nest[mod.calls.once()](table=wf["p"], columns=["a", "b"], into="info")      # a row's columns: a dict
+core.nest[mod.calls.once()](table=wf["p"], by=["ward"], columns=["x"])           # rows: lists, a row per ward
+core.unnest[mod.calls.once()](table=wf["p"], column="info", into="columns")      # or into="rows"
+core.convert[mod.calls.once()](table=wf["p"], to={"age": int}, round="nearest")  # convert.md's settings
+core.rename[mod.calls.once()](table=wf["p"], to={"t": "temp"})
+core.pivot[mod.calls.once()](table=wf["long"], rows="who", names_from="when", values_from="temp")
+core.unpivot[mod.calls.once()](table=wf["wide"], keep=["who"], names_to="when", values_to="temp")
+core.fill[mod.calls.once()](table=wf["p"], columns=["x"], direction="down", by=["ward"])
+```
+
 ## 7. Decided, and open
 
 **Decided** (owner, 2026-11-23):
