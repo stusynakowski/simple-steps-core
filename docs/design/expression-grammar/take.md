@@ -70,8 +70,8 @@ a pick has no place to write it today.
 | **TK13** | By one or more columns, ascending or descending | ✓ | ✓ | decided |
 | **TK14** | **Ties keep their order** (a stable sort) | ✓ | ✓ | decided |
 | **TK15** | **Gaps go last**, ascending or descending | ✓ | ✓ (`na_position="last"`) | decided |
-| **TK16** | **Types that can't be compared**: refused when declared if the types are known (as TK8); else the step fails, **naming the values** | **the step fails with no reason shown (TF1)** | raises | proposed |
-| **TK17** | **A column of lists, dicts**: sorted by `key(…, read=…)` (nest.md §A.1); with none written, refused naming the readings | — | — | proposed |
+| **TK16** | **Types that can't be compared**: refused when declared if the types are known (as TK8); else the step fails, **naming the values** | **the step fails with no reason shown (TF1)** | raises | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
+| **TK17** | **A column of lists, dicts**: sorted by `key(…, read=…)` (nest.md §A.1); with none written, refused naming the readings | — | — | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
 
 ## E. Distinct
 
@@ -79,7 +79,7 @@ a pick has no place to write it today.
 |---|---|---|---|---|
 | **TK18** | The **first row** of each distinct value is kept, in order | ✓ | ✓ | decided |
 | **TK19** | **`None` is a value of its own** (as nest.md NS4) | ✓ | ✓ | decided |
-| **TK20** | **Lists, dicts**: compared by `key(…, read=…)` (nest.md §A.1); with none written, refused naming the readings | compared by value | by value | proposed (follows NS6) |
+| **TK20** | **Lists, dicts**: compared by `key(…, read=…)` (nest.md §A.1); with none written, refused naming the readings | compared by value | by value | **decided (owner, 2026-11-29: "accept all proposed items as written")** (follows NS6) |
 
 ## F. Columns
 
@@ -88,13 +88,13 @@ a pick has no place to write it today.
 | **TK21** | By name, position, range, list (`cols["am"]`, `cols[1]`, `cols[1:3]`); a string is a name, an integer a position | ✓ | decided (tidy.md T2) |
 | **TK22** | A column picked by position keeps its name with it, and follows it (tidy.md T3) | follows, **its text unchanged (C1)** | decided |
 | **TK23** | **A column that isn't there** (a pick, a `drop`): refused, naming the columns there are | ✓ | decided |
-| **TK24** | **A column named twice**: refused, as a row (TK4) | not run | proposed |
+| **TK24** | **A column named twice**: refused, as a row (TK4) | not run | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
 
 ## G. Before the run (the plan)
 
 | # | Condition | |
 |---|---|---|
-| **TK25** | The **columns** are known, exactly. The **row count**: a position pick and `sort`, **exact**; a condition, `filter`, `distinct`, **at most the input's** | proposed |
+| **TK25** | The **columns** are known, exactly. The **row count**: a position pick and `sort`, **exact**; a condition, `filter`, `distinct`, **at most the input's** | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
 
 ## H. The three places
 

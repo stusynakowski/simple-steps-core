@@ -61,7 +61,7 @@ lost by unnesting) and NS1 (nest and unnest undo each other exactly).*
 | # | Condition | Today | |
 |---|---|---|---|
 | **V14** | The opened column keeps **its name**; with a tool, the output column is named as a tool's output is | ✓ | decided |
-| **V15** | A mapping's keys go in a column named **`key`**; if a column of that name is kept beside it, **suffixed**, `key_1`, and said (tidy.md C2, widen.md U20) | **refused when declared**, clearly | proposed, by the suffix rule already decided |
+| **V15** | A mapping's keys go in a column named **`key`**; if a column of that name is kept beside it, **suffixed**, `key_1`, and said (tidy.md C2, widen.md U20) | **refused when declared**, clearly | **decided (owner, 2026-11-29: "accept all proposed items as written")** , by the suffix rule already decided |
 
 ## D. Depth, types
 
@@ -75,7 +75,7 @@ lost by unnesting) and NS1 (nest and unnest undo each other exactly).*
 | # | Condition | Today | |
 |---|---|---|---|
 | **V18** | **The columns are known**: the input's, the opened one, and `key` for a mapping column | ✓ | decided |
-| **V19** | **The row count**: unknown until it runs, but with V4 (a row never lost) **bounded below: at least the input's count**. The plan says so | unknown | proposed |
+| **V19** | **The row count**: unknown until it runs, but with V4 (a row never lost) **bounded below: at least the input's count**. The plan says so | unknown | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
 | **V20** | **More than 10,000 items** on one row: a warning naming the row; nothing refused | — | **decided** (owner, 2026-11-23) |
 
 ## F. The three places

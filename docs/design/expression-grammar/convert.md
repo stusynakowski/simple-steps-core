@@ -7,7 +7,7 @@
 > [grid-probes/convert.py](../grid-probes/convert.py)), and **decided** or
 > **proposed**. Ids: CV for conditions, CF for findings.
 
-**The principle** (proposed, CV1): **a conversion keeps the value's
+**The principle** (decided, CV1; built 2026-11-25): **a conversion keeps the value's
 meaning exactly, or that cell fails, with its reason.** Never a silent
 loss: no truncation, no rounding, no "anything non-empty is true".
 
@@ -44,7 +44,7 @@ later** (closure.md §1).
 | # | Condition | Today | |
 |---|---|---|---|
 | **CV16** | **An input modifier** (decided, X3), in its fixed place: each cell converted **before** it is nested or given to the call (blocks.md §0: convert, then nest) | **its place in the written order changes what it does**: before the verb it converts the input grid, after it one row at a time (the code's own note) | decided: the canonical form fixes the place |
-| **CV17** | After it, the column's type is the target, **known before the run**; converting a **mixed** column (N1) is how a user makes it one type | — | proposed |
+| **CV17** | After it, the column's type is the target, **known before the run**; converting a **mixed** column (N1) is how a user makes it one type | — | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
 | **CV18** | A converted column **keeps its name** (converted in place) | ✓ | decided |
 
 ## D. The three places

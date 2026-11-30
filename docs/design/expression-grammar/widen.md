@@ -23,7 +23,7 @@ structure becomes several variables.
 | **U3** | A **sequence** (`list`, `tuple`) opens by position | ✓ tuples; **lists fail (W1)** | **built** 2026-11-25 |
 | **U4** | A **unit** (a string, a number, an array, an image, a `DataFrame`) can't be opened: **its row fails**, naming the kind; the other rows run | ✓ strings | **built** 2026-11-25 |
 | **U5** | **`None`, an absent cell, `{}`, `()`**: nothing to open: **its fields are absent**, with a warning counting the rows | ✓ `None`, `{}`; **`()` fails the step (W3)** | **built** 2026-11-25 |
-| **U6** | A **failed or blocked** input cell: its fields are **blocked**, naming the failure they come from | — | proposed |
+| **U6** | A **failed or blocked** input cell: its fields are **blocked**, naming the failure they come from | — | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
 | **U7** | **Not openable as it is** (a `set`, a generator): its row fails, naming the fix | — | **built** 2026-11-25 |
 
 ## B. Which fields: the output's columns
@@ -67,8 +67,8 @@ structure becomes several variables.
 | # | Condition | Today | |
 |---|---|---|---|
 | **U24** | A field's column type: from the record's type hints if there are any; else **observed**. **Mixed values** give a union type (`int \| str`), said when known (N1). **No upcasting** (tidy T9) | ✓ union, no upcasting | decided |
-| **U25** | The opened column is **dropped**, its fields taking its place; `keep_input` written keeps it beside them | dropped ✓ | proposed: the option |
-| **U26** | **Lineage and recipes**: each field's cell traces to its input cell and field: `wf["d"][1]["v"]["a"]` | **the recipe names a column the input doesn't have**, `wf["d"][1]["a"]` (found 2026-11-20) | proposed |
+| **U25** | The opened column is **dropped**, its fields taking its place; `keep_input` written keeps it beside them | dropped ✓ | **decided (owner, 2026-11-29: "accept all proposed items as written")**: the option |
+| **U26** | **Lineage and recipes**: each field's cell traces to its input cell and field: `wf["d"][1]["v"]["a"]` | **the recipe names a column the input doesn't have**, `wf["d"][1]["a"]` (found 2026-11-20) | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
 
 ## G. Before the run (the plan)
 

@@ -71,7 +71,7 @@ Written on the argument (an input modifier; placeholder
 
 | # | Condition | |
 |---|---|---|
-| **JN22** | Stack: the sum, **exact**. Zip: the rows of the one origin, **exact**. Cross: the product, **exact**. Join: **bounded**: inner at most the product; left at least the left's rows; outer at least the larger side's | proposed |
+| **JN22** | Stack: the sum, **exact**. Zip: the rows of the one origin, **exact**. Cross: the product, **exact**. Join: **bounded**: inner at most the product; left at least the left's rows; outer at least the larger side's | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
 
 ## G. The three places
 

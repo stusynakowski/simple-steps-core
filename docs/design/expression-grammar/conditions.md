@@ -109,11 +109,11 @@ That is why `collapse` has crossed classes.
 |---|---|---|---|
 | **R26** | an output column's name clashes with an input column kept beside it | **suffixed**, `_1` (the next free number), and said; `replace=True` written: the output replaces it (tidy.md C2, widen.md U20) | decided |
 
-### The form's own (RF): proposed, 2026-11-29
+### The form's own (RF): decided, 2026-11-29
 
 Checks that follow from canonical.md's decided shape rather than from a
-numbered condition, found while building `check` (phase 3). **Proposed**,
-for the owner.
+numbered condition, found while building `check` (phase 3). **Decided**
+(owner, 2026-11-29: "accept all proposed items as written").
 
 | # | When | Then |
 |---|---|---|
@@ -139,10 +139,10 @@ R19, R20, R25, R25b, R25c, RF1–RF10. **With the plan and the resolver**,
 since they need the data or the types: R1–R6, R9–R12, R16, R17, R22, R23,
 R25a, R26.
 
-### The plan's own (RP): proposed, 2026-11-29
+### The plan's own (RP): decided, 2026-11-29
 
-Found while building the plan (`canonical/plan.py`). **Proposed**, for the
-owner.
+Found while building the plan (`canonical/plan.py`). **Decided** (owner,
+2026-11-29: "accept all proposed items as written").
 
 | # | When | Then |
 |---|---|---|

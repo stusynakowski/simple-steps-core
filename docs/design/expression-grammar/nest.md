@@ -16,7 +16,7 @@ it, none changed. Three forms:
 | **nest columns** | a row's cells | a **dict**, column name → value | `pack` |
 | **nest a block** | rows × columns | a **table** (`DataFrame`) | `table` (the whole block, for a tool) |
 
-**Nest and unnest undo each other** (proposed, NS1): pack a row, then widen
+**Nest and unnest undo each other** (decided, NS1: owner, 2026-11-25): pack a row, then widen
 it, gives the row back; nest a column, then expand it, gives the column
 back. Every condition below is chosen so that this holds, and a test checks
 it on every case.
@@ -28,7 +28,7 @@ it on every case.
 | **NS2** | The scopes are canonical.md §3.1's: **everything**, a **group** (by key), **this row's group**, a **window** | everything ✓; a group ✓; this row's group, a window: **missing** | — | decided (canonical.md) |
 | **NS3** | **Groups in the order their keys are first seen** | ✓ | **sorted** by default | decided: core's (the data's order) |
 | **NS4** | **A missing key (`None`, absent) is a group of its own** | ✓ | **dropped silently** by default | decided: core's (stricter) |
-| **NS5** | **Several keys**, `by=["k", "j"]`: a group per combination, the keys kept as **separate columns** (no tuple keys: tidy.md T5) | **refused: "by= must be str" (NF1)** | ✓, tuple keys | proposed |
+| **NS5** | **Several keys**, `by=["k", "j"]`: a group per combination, the keys kept as **separate columns** (no tuple keys: tidy.md T5) | **refused: "by= must be str" (NF1)** | ✓, tuple keys | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
 | **NS6** | **A key that isn't a single value** (a list): **three readings**, so with none written it is **refused, naming them**; written with **`key(…, read=…)`**, one reading (§A.1) | grouped by the exact list: `["a", "b"]` and `["b", "a"]` are two groups (run) | raises | **decided** (owner, 2026-11-23); its name in phase 1 |
 | **NS7** | **Within a group, the rows' order** is kept | ✓ | ✓ | decided |
 | **NS8** | **Zero rows**: zero groups; **everything** over zero rows: **one row holding `[]`** (everything is one piece, even empty) | zero groups ✓; everything: one row holding `[]` ✓ (run) | — | decided: today's |
@@ -72,7 +72,7 @@ mod.collapse(by="tags")          # tags holds lists: refused, naming the reading
 | # | Condition | Today | |
 |---|---|---|---|
 | **NS11** | Nest rows gives **`list[T]`**, `T` the column's type (a union if mixed: N1) | ✓ | decided |
-| **NS12** | Nest columns gives **a record type**, the columns' names and types, so widen knows the fields **from the type** (widen.md U8) | a `dict` | proposed |
+| **NS12** | Nest columns gives **a record type**, the columns' names and types, so widen knows the fields **from the type** (widen.md U8) | a `dict` | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
 | **NS13** | **Lineage**: the nested cell names the rows it came from, `#d` = `[0, 2]`, in order | ✓ | decided |
 | **NS14** | The key columns are **kept**, one row per group; the nested column **keeps its name**; pack's column is named by the step, or written | ✓ | decided |
 
@@ -81,7 +81,7 @@ mod.collapse(by="tags")          # tags holds lists: refused, naming the reading
 | # | Condition | Today | |
 |---|---|---|---|
 | **NS15** | The columns and their types are **known** (NS11, NS12) | ✓ columns | decided |
-| **NS16** | The row count: everything, **exactly 1**; nest columns, **the input's**; groups, **between 1 and the input's** (0 if no rows) | unknown | proposed |
+| **NS16** | The row count: everything, **exactly 1**; nest columns, **the input's**; groups, **between 1 and the input's** (0 if no rows) | unknown | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
 
 ## E. The three places
 
@@ -100,9 +100,9 @@ The same as two steps (calls per row, then nest), in one.
 
 | # | Condition | |
 |---|---|---|
-| **NS17** | The calls are one per row; the outputs are nested over everything (one row out) or over a group (one row per group), as NS2–NS8 | proposed |
-| **NS18** | A **failed** call's output is a marker in the list, as a gap is (NS10); expand turns it back into **a failed cell, with its reason** | proposed |
-| **NS19** | Lineage: the nested cell names the input rows of its outputs, in order (NS13) | proposed |
+| **NS17** | The calls are one per row; the outputs are nested over everything (one row out) or over a group (one row per group), as NS2–NS8 | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
+| **NS18** | A **failed** call's output is a marker in the list, as a gap is (NS10); expand turns it back into **a failed cell, with its reason** | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
+| **NS19** | Lineage: the nested cell names the input rows of its outputs, in order (NS13) | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
 
 ### E.2 A group as a table
 
@@ -112,14 +112,14 @@ group).
 
 | # | Condition | |
 |---|---|---|
-| **NS20** | One row per group: the key columns, and one cell holding the group's rows as a table; the table's columns are the block's, **without index columns** (lineage stays outside, on the row: NS13) | proposed |
-| **NS21** | The cell's type is a **table type**, its columns and their types, known before the run | proposed |
-| **NS22** | **Unnesting a table cell** (its rows and columns back): a later method; until then a table in a cell is a unit (expand.md V6: passed through) | proposed: later |
+| **NS20** | One row per group: the key columns, and one cell holding the group's rows as a table; the table's columns are the block's, **without index columns** (lineage stays outside, on the row: NS13) | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
+| **NS21** | The cell's type is a **table type**, its columns and their types, known before the run | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
+| **NS22** | **Unnesting a table cell** (its rows and columns back): a later method; until then a table in a cell is a unit (expand.md V6: passed through) | **decided (owner, 2026-11-29: "accept all proposed items as written")**: later |
 
 ## To decide
 
 1. ~~NS6~~ decided: `key(column, read=…)`.
-3. **NS5, NS9, NS12, NS16**: proposed; accepted unless the owner
-   objects.
+3. ~~NS5, NS9, NS12, NS16~~ decided (owner, 2026-11-29: "accept all proposed
+   items as written").
 4. ~~E~~ decided: both wanted (§E.1, §E.2); their conditions NS17–NS22
-   proposed.
+   decided (owner, 2026-11-29).

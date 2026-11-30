@@ -137,6 +137,7 @@ when it is switched over (phase 6). CLAUDE.md is unchanged.
 | a release for phase 2's fixes | (follows) no interim **1.0.x**; they reach the app in 2.0 | read from "a full version change"; to be confirmed |
 | phase 5's first feature | **"progress and cancel are still there"** | execution's progress and cancel (the app's K23) come first in phase 5 |
 | how a row keeps its identity (asked 2026-11-29) | **"yes make sure cell identity is defined in the core change"**; the owner's idea: identity tied to the cells, in the state table | [identity.md](identity.md): a cell id is its row id and column id, held with its state and lineage; picks of particular rows follow them; a replaced table matched by a declared key, else its picks re-apply their row numbers and say so |
+| the proposed items on the primitives' pages and conditions.md (asked 2026-11-29) | **"accept all proposed items as written"** | 21 on take.md, joins.md, convert.md, nest.md, widen.md, expand.md, and conditions.md's RF1–RF10 and RP0–RP6, decided as written |
 | what the new core's tables sit on (asked 2026-11-29) | **"pandas underneath"** | the data stays pandas (users' tools take and give `DataFrame`s; saving to Parquet works); the plan reasons in **core's own column types** on top, so pandas' quirks (an int column turned float, `NaN` as a gap) stay out of the rules |
 
 **Extensions, later**: writing to databases or files, streaming, work
