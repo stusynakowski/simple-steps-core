@@ -1,0 +1,670 @@
+"""Running an expression: each call made, each cell's state and lineage
+written, and the output checked against its plan (roadmap phase 3:
+foundation 4, hooks 5 and 7).
+
+``run(expression, inputs, step)`` plans the expression from its inputs'
+schemas, runs it on their :class:`Table`s, and gives a :class:`Run`: the
+output table (its data, every cell's id, its state table, its lineage), the
+plan, and what is said. The run takes the plan's own working (its arguments,
+its rows, its columns), so the two never take different paths, and
+``conforms`` checks the output against the plan's schema; a difference is a
+problem (PL1), never let through.
+
+**The run loop** (hook 5): before each call, a :class:`Cancel` is looked
+at; after each, an :class:`Event` goes to ``on_event``. A cancelled run
+stops between calls; the cells not reached are ``pending``, "cancelled".
+
+**Each cell's state** (model.md §2): ``known``; ``failed`` with its reason
+(the call raised; it returned what its type doesn't allow; a gap into a
+parameter that isn't ``Optional``, R12); ``blocked``, naming the input cell
+that stops it (an input failed or blocked, V8; a value that doesn't
+convert, CV14; the step stopped after n failures); ``pending``, "cancelled".
+A ``None`` a tool returns is ``known``; a gap is ``absent``.
+
+Built here: what the plan builds (a user's cell tool; each_row, each_group,
+once; place, keep_if, unnest, rename, keep_input), with ``on_failure``
+(retry, default, stop_after) and ``progress`` per step. A time limit, and
+pace beyond one call at a time, need a worker; they come with phase 5 and
+are refused until then (RN0).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import time
+import typing
+import uuid
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from .components import Expression, Group, Literal, Pick, Resource, Window, strict
+from .conditions import Problem
+from .plan import KEY, Plan, _record_fields, planned
+from .table import CellId, CellState, Lineage, Table
+from .types import conforms, fits, is_gap, schema_of
+
+
+# ── the run loop's hooks ────────────────────────────────────────────────────
+
+class Cancel:
+    """A run's cancel: whoever holds it may cancel; the run looks before
+    each call. One per run, held by its caller (nothing at module level)."""
+
+    __slots__ = ("_cancelled",)
+
+    def __init__(self) -> None:
+        self._cancelled = False
+
+    def cancel(self) -> None:
+        self._cancelled = True
+
+    @property
+    def cancelled(self) -> bool:
+        return self._cancelled
+
+
+@dataclass(frozen=True)
+class Event:
+    """What the run loop says: ``"call"`` after each call (its number, of how
+    many, the state it left, its seconds), then ``"done"`` or ``"cancelled"``."""
+
+    kind: str
+    call: int
+    calls: int
+    state: str | None = None
+    seconds: float = 0.0
+
+
+@dataclass(frozen=True)
+class Run:
+    """A run's output table (None when it couldn't run), its plan, what
+    stopped it, what is said, whether it was cancelled, and how many calls
+    were made."""
+
+    output: Table | None
+    plan: Plan
+    problems: tuple[Problem, ...] = ()
+    warnings: tuple[str, ...] = ()
+    cancelled: bool = False
+    calls: int = 0
+
+
+def run(expression: Expression, inputs: Mapping[str, Table], step: str, *,
+        resources: Mapping[str, Any] | None = None,
+        on_event: Callable[[Event], None] | None = None,
+        cancel: Cancel | None = None, table_id: str | None = None) -> Run:
+    """Run *expression* as step *step* on the tables in *inputs*."""
+    schemas = {name: schema_of(t.frame()) for name, t in inputs.items()}
+    pl, planner = planned(expression, schemas, step)
+    if not pl.valid:
+        return Run(None, pl, pl.problems, pl.warnings)
+    resources = resources or {}
+    problems = _cant_run_yet(expression) + tuple(
+        Problem("RN1", f"no resource {s.name!r}", f"the resources: {', '.join(resources) or 'none'}")
+        for _, s in expression.bindings if isinstance(s, Resource) and s.name not in resources)
+    if problems:
+        return Run(None, pl, problems, pl.warnings)
+    return _Runner(expression, inputs, step, pl, planner, resources, on_event,
+                   cancel or Cancel(), table_id or uuid.uuid4().hex).go()
+
+
+def _cant_run_yet(e: Expression) -> tuple[Problem, ...]:
+    out = []
+    for m in e.of_class("run"):
+        if m.word == "time_limit":
+            out.append(Problem("RN0", "a time limit needs a worker to stop a call; it comes "
+                                      "with phase 5"))
+        if m.word == "pace" and (m.arg("per_second") is not None or (m.arg("at_once") or 1) > 1):
+            out.append(Problem("RN0", "more than one call at a time, or a rate, comes with phase 5"))
+        if m.word == "progress" and m.arg("per") == "call":
+            out.append(Problem("RN0", "a call's own progress needs the tool to report it (R25a); "
+                                      "it comes with phase 5"))
+    return tuple(out)
+
+
+# ── a unit's outcome ────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class _Outcome:
+    value: Any = None
+    state: CellState | None = None          # None: known
+
+
+_PENDING = CellState("pending", "cancelled")
+
+
+class _Runner:
+    def __init__(self, e, inputs, step, pl, planner, resources, on_event, cancel, table_id):
+        self.e, self.inputs, self.step, self.plan, self.p = e, inputs, step, pl, planner
+        self.resources, self.on_event, self.cancel, self.table_id = resources, on_event, cancel, table_id
+        self.calls_kind = planner.calls
+        self.warnings: list[str] = list(pl.warnings)
+        out = {m.word: m for m in e.of_class("output")}
+        self.place = out["place"].arg("where") if "place" in out else (
+            "row" if self.calls_kind == "each_row" else "new_row")
+        self.into = out["unnest"].arg("into") if "unnest" in out else None
+        self.keep_if = "keep_if" in out
+        self.keep_input = "keep_input" in out
+        self.rename = out["rename"].arg("to") if "rename" in out else None
+        self.fail = {(m.arg("per") or "call"): m for m in e.of_class("run") if m.word == "on_failure"}
+        self.stop_after = next((m.arg("stop_after") for m in e.of_class("run")
+                                if m.word == "on_failure" and m.arg("stop_after") is not None), None)
+        self.retries = next((m.arg("retry") for m in e.of_class("run")
+                             if m.word == "on_failure" and m.arg("retry") is not None), 0)
+        self.default = next(((True, m.arg("default")) for m in e.of_class("run")
+                             if m.word == "on_failure" and any(k == "default" for k, _ in m.args)),
+                            (False, None))
+        self.converts = {m.arg("param"): m.arg("to") for m in e.of_class("input") if m.word == "convert"}
+        self.groupings: dict[str, tuple[dict, list]] = {}
+
+    # ── the rows the calls go over ──────────────────────────────────────────
+    def source_rows(self) -> tuple[Table | None, list[int]]:
+        if self.p.source is None:
+            return None, []
+        pick, _ = self.p.source
+        table = self.inputs[pick.step]
+        return table, _row_ids(pick, table)
+
+    def grouping(self, name: str, table: Table, rows: list[int], column: str
+                 ) -> tuple[dict[int, int], list[list[int]]]:
+        """Rows grouped by *column*'s value, groups in order of first
+        appearance; a gap is a key like any other value."""
+        if name not in self.groupings:
+            of, groups, index = {}, [], {}
+            for r in rows:
+                k = _key(table.value(CellId(table.id, r, table.column_id(column))))
+                if k not in index:
+                    index[k] = len(groups)
+                    groups.append([])
+                groups[index[k]].append(r)
+                of[r] = index[k]
+            self.groupings[name] = (of, groups)
+        return self.groupings[name]
+
+    # ── the units: one call each ────────────────────────────────────────────
+    def units(self, table: Table | None, rows: list[int]) -> list[tuple[Any, list[int]]]:
+        """Each call's unit: (its row id or group number, the source rows it covers)."""
+        if self.calls_kind == "each_row":
+            return [(r, [r]) for r in rows]
+        if self.calls_kind == "each_group":
+            by = self.e.of_class("calls")[0].arg("by")
+            _, groups = self.grouping("calls", table, rows, by.columns)
+            return [(g, members) for g, members in enumerate(groups)]
+        return [(0, rows)]
+
+    def go(self) -> Run:
+        table, rows = self.source_rows()
+        units = self.units(table, rows)
+        outcomes: list[_Outcome] = []
+        failures, calls, cancelled, reached = 0, 0, False, 0
+        for i, (unit, members) in enumerate(units):
+            if self.cancel.cancelled:
+                cancelled, reached = True, i
+                outcomes += [_Outcome(None, _PENDING)] * (len(units) - i)
+                break
+            if self.stop_after is not None and failures >= self.stop_after:
+                outcomes.append(_Outcome(None, CellState(
+                    "blocked", f"the step stopped after {failures} failed calls")))
+                continue
+            started = time.perf_counter()
+            kwargs, blocked = self.arguments(unit, members, table, rows)
+            if blocked is not None:
+                outcome = _Outcome(None, blocked)
+            else:
+                outcome = self.call(kwargs)
+                calls += 1
+            if outcome.state is not None and outcome.state.state == "failed":
+                failures += 1
+            outcomes.append(outcome)
+            if self.on_event is not None:
+                self.on_event(Event("call", i + 1, len(units),
+                                    outcome.state.state if outcome.state else "known",
+                                    time.perf_counter() - started))
+        if self.on_event is not None:
+            self.on_event(Event("cancelled" if cancelled else "done",
+                                reached if cancelled else len(units), len(units)))
+        output, problems = self.land(table, rows, units, outcomes)
+        return Run(output, self.plan, problems, tuple(self.warnings), cancelled, calls)
+
+    # ── the arguments of one call ───────────────────────────────────────────
+    def arguments(self, unit: Any, members: list[int], src: Table | None, rows: list[int]
+                  ) -> tuple[dict, CellState | None]:
+        kwargs = {}
+        for a in self.p.args:
+            if isinstance(a.source, Literal):
+                kwargs[a.param] = a.source.value
+                continue
+            if isinstance(a.source, Resource):
+                kwargs[a.param] = self.resources[a.source.name]
+                continue
+            pick: Pick = a.source
+            table = self.inputs[pick.step]
+            names = _names(pick, table)
+            if a.nest is None:                        # its row's cell, as it is
+                r = members[0]
+                cell = table.cell(table.row_number(r), names[0])
+                state = table.state(cell)
+                if state.state in ("failed", "blocked", "pending", "invalid"):
+                    return {}, CellState("blocked", f"{a.param}'s input is {state.state}",
+                                         came_from=(cell,))
+                value = table.value(cell)
+                if is_gap(value) and state.state == "absent":
+                    p = self.e.tool.parameter(a.param)
+                    if p is not None and p.type is not None and type(None) not in typing.get_args(p.type):
+                        return {}, CellState("failed", f"a gap into {a.param}, which isn't Optional "
+                                                       f"(R12)", came_from=(cell,))
+                    value = None
+                value, bad = self.converted(a.param, value, cell)
+                if bad is not None:
+                    return {}, bad
+                kwargs[a.param] = value
+                continue
+            over = a.nest.arg("over", "all")
+            covered = self.nested_rows(over, unit, members, src, rows, pick, table)
+            cells = [table.cell(table.row_number(r), n) for r in covered for n in names]
+            for c in cells:
+                st = table.state(c)
+                if st.state in ("failed", "blocked", "pending", "invalid"):
+                    return {}, CellState("blocked", f"a cell nested into {a.param} is {st.state}",
+                                         came_from=(c,))
+            form = a.nest.arg("form", "list")
+            if form == "table":
+                kwargs[a.param] = table.data.loc[covered, list(names)].reset_index(drop=True)
+                continue
+            values = []
+            for c in cells:
+                v = table.value(c)
+                v = None if is_gap(v) else v               # a tool sees None for a gap (NS10)
+                v, bad = self.converted(a.param, v, c)
+                if bad is not None:
+                    return {}, bad
+                values.append(v)
+            kwargs[a.param] = np.array(values) if form == "array" else values
+        return kwargs, None
+
+    def nested_rows(self, over, unit, members, src, rows, pick, table) -> list[int]:
+        if over == "all":
+            return _row_ids(pick, table)
+        if over == "group":                           # this call's group
+            return members
+        if isinstance(over, Group):                   # this row's group, by its key
+            of, groups = self.grouping(f"by:{over.by.columns}", src, rows, over.by.columns)
+            return groups[of[members[0]]]
+        at = rows.index(members[0])                   # a window: this row and the n before
+        return rows[max(0, at - over.n):at + 1]
+
+    def converted(self, param: str, value: Any, cell: CellId) -> tuple[Any, CellState | None]:
+        to = self.converts.get(param)
+        if to is None or value is None:               # a missing value stays missing (CV13)
+            return value, None
+        out, error = convert(value, to)
+        if error is not None:
+            return None, CellState("blocked", f"convert {param} to {to.__name__}: {error} (CV14)",
+                                   came_from=(cell,))
+        return out, None
+
+    # ── one call ────────────────────────────────────────────────────────────
+    def call(self, kwargs: dict) -> _Outcome:
+        fn = self.e.tool.fn
+        error = None
+        for _attempt in range(1 + (self.retries or 0)):
+            try:
+                value = fn(**kwargs)
+            except Exception as exc:                  # a failed call is a cell's state
+                error = f"{type(exc).__name__}: {exc}"
+                continue
+            ret = self.e.tool.returns
+            if ret is not None and not fits(value, ret):
+                error = (f"{self.e.tool.name} returned {value!r}, which isn't "
+                         f"{getattr(ret, '__name__', ret)} as it declares")
+                break
+            return _Outcome(value, None)
+        has_default, default = self.default
+        if has_default:
+            return _Outcome(default, CellState("known", f"the default, after: {error}"))
+        return _Outcome(None, CellState("failed", error))
+
+    # ── where the outputs land ──────────────────────────────────────────────
+    def land(self, src: Table | None, rows: list[int], units: list, outcomes: list[_Outcome]
+             ) -> tuple[Table, tuple[Problem, ...]]:
+        out_rows: list[dict] = []          # per output row: column → (value, state or None)
+        row_of: dict[int, int] = {}        # output row → source row
+        group_of: dict[int, int] = {}      # output row → the call's group
+        beside = self.beside(src)
+
+        def kept(r: int) -> dict:
+            return {name: ("__kept__", r) for name in beside_input}
+
+        beside_input = (list(src.names) if src is not None and (self.keep_input or self.keep_if)
+                        else [])
+
+        if self.keep_if:
+            for (unit, members), o in zip(units, outcomes):
+                r = members[0]
+                if o.state is None:
+                    if o.value is True:
+                        row = kept(r)
+                    elif o.value is False:
+                        continue
+                    elif o.value is None and type(None) in typing.get_args(self.e.tool.returns):
+                        self.warnings.append(f"row {src.row_number(r)}: the test said neither yes "
+                                             f"nor no (None): dropped (TK12)")
+                        continue
+                    else:
+                        row = {**kept(r), "__state__": CellState(
+                            "failed", f"the test returned {o.value!r}, not yes or no (TK12)")}
+                else:
+                    row = {**kept(r), "__state__": o.state}
+                row_of[len(out_rows)] = r
+                out_rows.append(row)
+            return self.finish(src, rows, out_rows, row_of, group_of, beside, [], beside_input)
+
+        raw = [c.name for c in self.p.raw]
+        if self.place == "group_rows":
+            # a group's value beside each of its rows, in the input's row order:
+            # the same output as each row nested over its group (R20)
+            of = {r: (unit, o) for (unit, members), o in zip(units, outcomes) for r in members}
+            units = [(of[r][0], [r]) for r in rows]
+            outcomes = [of[r][1] for r in rows]
+        for (unit, members), o in zip(units, outcomes):
+            pieces = self.pieces(o, raw)               # each output row this call makes
+            if self.place == "group_rows":
+                targets = members
+            elif self.calls_kind == "each_row":
+                targets = [members[0]]
+            else:
+                targets = [None]
+            for target in targets:
+                for piece in pieces:
+                    row = dict(piece)
+                    if target is not None:
+                        row.update(kept(target) if self.keep_input else {})
+                        row_of[len(out_rows)] = target
+                    if self.calls_kind == "each_group":
+                        group_of[len(out_rows)] = unit
+                        if self.place == "new_row":
+                            by = self.e.of_class("calls")[0].arg("by").columns
+                            row[("__key__", by)] = members[0]
+                    out_rows.append(row)
+        return self.finish(src, rows, out_rows, row_of, group_of, beside, raw, beside_input)
+
+    def beside(self, src: Table | None) -> list[str]:
+        if self.calls_kind == "each_group" and self.place == "new_row":
+            return [self.e.of_class("calls")[0].arg("by").columns]
+        return list(src.names) if (src is not None and self.keep_input) else []
+
+    def pieces(self, o: _Outcome, raw: list[str]) -> list[dict]:
+        """The output rows one call's outcome makes, each a column → (value,
+        state) for the written columns (before rename)."""
+        if o.state is not None and o.state.state != "known":
+            if self.into == "columns" and not self.plan.schema.columns_known:
+                return [{"__state__": o.state}]
+            return [{n: (None, o.state) for n in raw}]
+        v, state = o.value, o.state
+        if self.into is None:
+            return [{raw[0]: (v, state)}]
+        if self.into == "rows":
+            return self.items(v, raw, state)
+        return [self.fields(v, raw, state)]
+
+    def items(self, v: Any, raw: list[str], state: CellState | None) -> list[dict]:
+        name = raw[-1]
+        record = _record_items(v)
+        if record is not None:
+            v = record
+        if v is None or (hasattr(v, "__len__") and not isinstance(v, (str, bytes)) and len(v) == 0):
+            return [{n: (None, None) for n in raw}]                      # kept, absent (V4)
+        if isinstance(v, Mapping):
+            return [{KEY: (k, state), name: (x, state)} for k, x in v.items()]
+        if isinstance(v, (set, frozenset)):
+            return [{n: (None, CellState("failed", "a set has no order to make rows in: sort it "
+                                                   "first (V5)")) for n in raw}]
+        if isinstance(v, (list, tuple)):
+            return [{name: (x, state)} for x in v]
+        return [{name: (v, state)}]                                      # a unit passes (V6)
+
+    def fields(self, v: Any, raw: list[str], state: CellState | None) -> dict:
+        record = _record_items(v)
+        if record is not None:
+            return {n: (record.get(n), state) for n in raw} if raw else {
+                k: (x, state) for k, x in record.items()}
+        if isinstance(v, Mapping):
+            return {str(k): (x, state) for k, x in v.items()}
+        if isinstance(v, (list, tuple)):
+            return {f"var{i}": (x, state) for i, x in enumerate(v)}
+        return {"__state__": CellState("failed", f"{v!r} has no fields to make columns of (U4)")}
+
+    # ── the output table ────────────────────────────────────────────────────
+    def finish(self, src, rows, out_rows, row_of, group_of, beside, raw, beside_input):
+        schema = self.plan.schema
+        if schema.columns_known:
+            names = list(schema.names)
+            final_written = names[len(beside):]
+            written_map = dict(zip(raw, final_written))
+        else:                                          # a dict's keys: known by running
+            taken, written_map = set(beside), {}
+            for k in [k for k in dict.fromkeys(
+                    k for r in out_rows for k, v in r.items()
+                    if isinstance(k, str) and not k.startswith("__") and not _is_kept(v))]:
+                to = self.rename.get(k, k) if isinstance(self.rename, dict) else k
+                name, n = to, 1
+                while name in taken:
+                    name, n = f"{to}_{n}", n + 1
+                if name != to:
+                    self.warnings.append(f"R26: the output {to!r} is named {name!r}")
+                taken.add(name)
+                written_map[k] = name
+            names = list(beside) + list(written_map.values())
+        n = len(out_rows)
+        columns: dict[str, list] = {c: [None] * n for c in names}
+        states: dict[CellId, CellState] = {}
+        sources: dict[str, list] = {}                 # a kept column: its source rows
+        for i, row in enumerate(out_rows):
+            row_state = row.get("__state__")
+            for k, v in row.items():
+                if k == "__state__":
+                    continue
+                if isinstance(k, tuple) and k[0] == "__key__":
+                    sources.setdefault(k[1], [None] * n)[i] = v
+                    continue
+                if _is_kept(v):
+                    sources.setdefault(k, [None] * n)[i] = v[1]
+                    continue
+                name = written_map.get(k)
+                if name is None:
+                    continue
+                value, st = v
+                columns[name][i] = value
+                if st is not None:
+                    states[(i, name)] = st
+                elif value is None and not self.placeholder(row, raw):
+                    states[(i, name)] = CellState("known")          # a None returned: known
+            if row_state is not None:
+                for name in names:
+                    states[(i, name)] = row_state
+        data = pd.DataFrame(index=pd.RangeIndex(n))
+        for name in names:
+            if name in sources and src is not None:
+                ids = sources[name]
+                data[name] = _kept_series(src, name if name in src.names else
+                                          self.e.of_class("calls")[0].arg("by").columns, ids)
+            else:
+                data[name] = _series(columns[name])
+        out = Table(self.table_id, data, tuple(range(len(names))), MappingProxyType({}), None,
+                    n, len(names), 0, self.lineage(src, rows, names, beside, written_map,
+                                                   row_of, group_of))
+        out = out.with_states({CellId(out.id, i, names.index(name)): st
+                               for (i, name), st in states.items()})
+        differs = conforms(schema, out.frame())
+        problems = tuple(Problem("PL1", f"the run differs from its plan: {d}") for d in differs)
+        return out, problems
+
+    def placeholder(self, row: dict, raw: list[str]) -> bool:
+        return self.into == "rows" and all(row.get(n, (1, 1)) == (None, None) for n in raw)
+
+    def lineage(self, src, rows, names, beside, written_map, row_of, group_of) -> Lineage:
+        columns: dict[int, tuple] = {}
+        all_rows: dict[str, tuple[int, ...]] = {}
+        groups, group_rows = {}, {}
+        if self.calls_kind == "each_group":
+            groups["calls"] = MappingProxyType(dict(group_of))
+            group_rows["calls"] = tuple(tuple(g) for g in self.groupings["calls"][1])
+        written_from = []
+        for a in self.p.args:
+            if not isinstance(a.source, Pick):
+                continue
+            table = self.inputs[a.source.step]
+            all_rows[table.id] = tuple(_row_ids(a.source, table))
+            over = a.nest.arg("over", "all") if a.nest is not None else None
+            if over is None:
+                scope = "row"
+            elif over == "all":
+                scope = "all"
+            elif over == "group":
+                scope = ("group", "calls")
+            elif isinstance(over, Group):
+                name = f"by:{over.by.columns}"
+                of, gs = self.grouping(name, src, rows, over.by.columns)   # also with no rows
+                groups[name] = MappingProxyType({o: of[r] for o, r in row_of.items()})
+                group_rows[name] = tuple(tuple(g) for g in gs)
+                scope = ("group", name)
+            else:
+                scope = ("window", over.n)
+            for c in _names(a.source, table):
+                written_from.append((table.id, table.column_id(c), scope))
+        for i, name in enumerate(names):
+            if name in beside or (self.keep_if and src is not None and name in src.names):
+                if src is None:
+                    continue
+                col = name if name in src.names else None
+                if self.calls_kind == "each_group" and self.place == "new_row" and i == 0:
+                    by = self.e.of_class("calls")[0].arg("by").columns
+                    columns[i] = ((src.id, src.column_id(by), ("group", "calls")),)
+                elif col is not None:
+                    columns[i] = ((src.id, src.column_id(col), "row"),)
+            else:
+                columns[i] = tuple(written_from)
+        return Lineage(MappingProxyType(columns), MappingProxyType(dict(row_of)),
+                       MappingProxyType(groups), MappingProxyType(group_rows),
+                       MappingProxyType(all_rows))
+
+
+# ── convert: convert.md's defaults ──────────────────────────────────────────
+
+_TRUE, _FALSE = {"true", "yes", "1"}, {"false", "no", "0"}
+
+
+def convert(value: Any, to: type) -> tuple[Any, str | None]:
+    """*value* converted to *to* by convert.md's defaults (CV2–CV12), or why
+    it can't be."""
+    if type(value) is to:
+        return value, None
+    try:
+        if to is float:
+            if isinstance(value, bool):
+                return float(value), None
+            if isinstance(value, int):
+                f = float(value)
+                return (f, None) if int(f) == value else (None, f"{value} has no exact float (CV7)")
+            if isinstance(value, str):
+                return float(value.strip()), None
+        if to is int:
+            if isinstance(value, bool):
+                return int(value), None                                   # CV11
+            if isinstance(value, str):
+                value = float(value.strip()) if not value.strip().lstrip("-").isdigit() \
+                    else int(value.strip())
+                if isinstance(value, int):
+                    return value, None
+            if isinstance(value, float):
+                if math.isfinite(value) and value.is_integer():
+                    return int(value), None
+                return None, f"{value} isn't a whole number (CV5)"
+        if to is bool:
+            if isinstance(value, str) and value.strip().lower() in _TRUE | _FALSE:
+                return value.strip().lower() in _TRUE, None
+            if isinstance(value, int) and value in (0, 1):
+                return bool(value), None                                  # CV10
+            return None, f"{value!r} isn't yes or no (CV9, CV10)"
+        if to is str:
+            if isinstance(value, (list, dict, tuple)):
+                return json.dumps(value), None                            # CV12: JSON
+            return str(value), None
+    except (ValueError, OverflowError) as e:
+        return None, f"{value!r}: {e} (CV3)"
+    return None, f"{type(value).__name__} doesn't convert to {to.__name__}"
+
+
+# ── helpers ─────────────────────────────────────────────────────────────────
+
+def _row_ids(pick: Pick, table: Table) -> list[int]:
+    ids = list(table.row_ids)
+    rows = pick.rows
+    if rows is None:
+        return ids
+    if isinstance(rows, int):
+        return [ids[rows]]
+    if isinstance(rows, tuple):
+        return [ids[r] for r in rows]
+    return ids[rows]
+
+
+def _names(pick: Pick, table: Table) -> tuple[str, ...]:
+    if pick.columns is None:
+        return table.names
+    return (pick.columns,) if isinstance(pick.columns, str) else pick.columns
+
+
+def _key(v: Any) -> Any:
+    if is_gap(v):
+        return ("gap",)
+    try:
+        hash(v)
+        return ("v", strict(v))
+    except TypeError:
+        return ("v", repr(v))
+
+
+def _is_kept(v: Any) -> bool:
+    return isinstance(v, tuple) and len(v) == 2 and v[0] == "__kept__"
+
+
+def _record_items(v: Any) -> dict | None:
+    import dataclasses
+    if isinstance(v, tuple) and hasattr(type(v), "_fields"):
+        return dict(zip(type(v)._fields, v))
+    if dataclasses.is_dataclass(v) and not isinstance(v, type):
+        return {f.name: getattr(v, f.name) for f in dataclasses.fields(v)}
+    return None
+
+
+def _kept_series(src: Table, name: str, ids: list) -> pd.Series:
+    """A kept column: the source's values on those rows, its dtype kept."""
+    present = [i for i in ids if i is not None]
+    if len(present) == len(ids):
+        return src.data.loc[ids, name].reset_index(drop=True)
+    values = [None if i is None else src.data.at[i, name] for i in ids]
+    return _series(values)
+
+
+def _series(values: list) -> pd.Series:
+    """A written column, typed by what it holds: ints stay ints with a gap
+    (Int64), bools stay bools (boolean); a gap is None."""
+    present = [v for v in values if v is not None]
+    gaps = len(present) < len(values)
+    try:
+        if present and all(type(v) is bool for v in present):
+            return pd.Series(values, dtype="boolean" if gaps else bool)
+        if present and all(isinstance(v, int) and not isinstance(v, bool) for v in present):
+            return pd.Series(values, dtype="Int64" if gaps else "int64")
+        if present and all(type(v) is float for v in present):
+            return pd.Series([np.nan if v is None else v for v in values], dtype="float64")
+    except (OverflowError, TypeError, ValueError):
+        pass
+    return pd.Series(values, dtype=object)

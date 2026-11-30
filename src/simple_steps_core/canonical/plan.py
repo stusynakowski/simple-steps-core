@@ -53,10 +53,17 @@ class Plan:
 
 def plan(expression: Expression, inputs: Mapping[str, Schema], step: str) -> Plan:
     """The plan of *expression* as step *step*, reading the steps in *inputs*."""
+    return planned(expression, inputs, step)[0]
+
+
+def planned(expression: Expression, inputs: Mapping[str, Schema], step: str
+            ) -> tuple[Plan, "_Planner | None"]:
+    """The plan, and the planner's working (for the run, which reuses it)."""
     problems = list(check(expression))
     if problems:
-        return Plan(None, tuple(problems))
-    return _Planner(expression, inputs, step).run()
+        return Plan(None, tuple(problems)), None
+    planner = _Planner(expression, inputs, step)
+    return planner.run(), planner
 
 
 @dataclass(frozen=True)
@@ -75,6 +82,10 @@ class _Planner:
         self.problems: list[Problem] = []
         self.warnings: list[str] = []
         self.calls = e.of_class("calls")[0].word
+        # what the run reuses, so the plan and the run take one path (foundation 4)
+        self.args: list[_Arg] = []
+        self.source: tuple[Pick, Schema] | None = None
+        self.raw: list[Column] = []          # the written columns, before rename and suffix
 
     def stop(self, condition: str, message: str, fix: str | None = None) -> Plan:
         return Plan(None, (*self.problems, Problem(condition, message, fix)), tuple(self.warnings))
@@ -93,7 +104,8 @@ class _Planner:
         args = [self.arg(param, src) for param, src in e.bindings]
         if self.problems:
             return Plan(None, tuple(self.problems), tuple(self.warnings))
-        source = self.row_source(args)
+        self.args = args
+        source = self.source = self.row_source(args)
         if self.problems:
             return Plan(None, tuple(self.problems), tuple(self.warnings))
         for a in args:
@@ -233,6 +245,7 @@ class _Planner:
         written, known = self.written(into)
         if written is None:
             return None
+        self.raw = list(written)
         written, known = self.renamed(written, known, out_mods.get("rename"))
         if written is None:
             return None

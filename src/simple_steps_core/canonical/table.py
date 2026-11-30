@@ -33,7 +33,7 @@ import pandas as pd
 
 from .components import Pick
 from .conditions import Problem
-from .types import is_gap
+from .types import _python, is_gap
 
 #: model.md §2's cell states.
 CELL_STATES = ("absent", "known", "maybe", "pending", "blocked", "failed", "invalid")
@@ -65,6 +65,47 @@ class CellState:
 KNOWN, ABSENT = CellState("known"), CellState("absent")
 
 
+@dataclass(frozen=True)
+class Lineage:
+    """Where a step's cells came from, kept compactly and exactly (identity.md
+    §1; hook 7). Each output column names the input columns it came from, each
+    at a **scope**: ``"row"`` (the cell of the output row's input row),
+    ``("group", g)`` (the rows of its group in grouping *g*), ``"all"``
+    (every row read from that table) or ``("window", n)`` (its row and the n
+    before). ``came_from`` turns these into cell ids, so no entry per cell is
+    kept: a nest over everything would otherwise make rows × rows."""
+
+    #: output column id → (table id, column id, scope) for each input column
+    columns: Mapping[int, tuple[tuple[str, int, Any], ...]] = field(
+        default_factory=lambda: MappingProxyType({}))
+    #: output row id → its input row id
+    rows: Mapping[int, int] = field(default_factory=lambda: MappingProxyType({}))
+    #: grouping → (output row id → group number), and each group's input row ids
+    groups: Mapping[str, Mapping[int, int]] = field(default_factory=lambda: MappingProxyType({}))
+    group_rows: Mapping[str, tuple[tuple[int, ...], ...]] = field(
+        default_factory=lambda: MappingProxyType({}))
+    #: table id → the row ids read from it, in order (for "all" and windows)
+    all_rows: Mapping[str, tuple[int, ...]] = field(default_factory=lambda: MappingProxyType({}))
+
+    def came_from(self, cell: "CellId") -> tuple["CellId", ...]:
+        out: list[CellId] = []
+        for table, column, scope in self.columns.get(cell.column, ()):
+            if scope == "row":
+                rows = (self.rows[cell.row],) if cell.row in self.rows else ()
+            elif scope == "all":
+                rows = self.all_rows.get(table, ())
+            elif scope[0] == "group":
+                g = self.groups.get(scope[1], {}).get(cell.row)
+                rows = () if g is None else self.group_rows[scope[1]][g]
+            else:                                    # ("window", n), in the order read
+                order = self.all_rows.get(table, ())
+                me = self.rows.get(cell.row)
+                at = order.index(me) if me in order else None
+                rows = () if at is None else order[max(0, at - scope[1]):at + 1]
+            out += [CellId(table, r, column) for r in rows]
+        return tuple(out)
+
+
 @dataclass(frozen=True, eq=False)
 class Table:
     """Data, its ids, and its state table. Made with :meth:`of`; each edit
@@ -79,6 +120,8 @@ class Table:
     next_column: int = 0
     #: how many times the table was replaced with no key to match its rows by
     replaced: int = 0
+    #: where a step's cells came from (None for data given)
+    lineage: Lineage | None = None
 
     # ── making one ──────────────────────────────────────────────────────────
     @classmethod
@@ -134,7 +177,16 @@ class Table:
         return CellId(self.id, self.row_id(number), self.column_id(name))
 
     def value(self, cell: CellId) -> Any:
-        return self.data.at[cell.row, self.name_of(cell.column)]
+        """A cell's value, as a Python value (numpy's scalars made Python's)."""
+        return _python(self.data.at[cell.row, self.name_of(cell.column)])
+
+    def came_from(self, cell: CellId) -> tuple[CellId, ...]:
+        """The input cells *cell* came from: its lineage, and any its state
+        table entry names."""
+        self.state(cell)
+        found = self.lineage.came_from(cell) if self.lineage is not None else ()
+        extra = self.states[cell].came_from if cell in self.states else ()
+        return tuple(dict.fromkeys((*found, *extra)))
 
     def state(self, cell: CellId) -> CellState:
         """A cell's entry in the state table; with none, ``known`` for a

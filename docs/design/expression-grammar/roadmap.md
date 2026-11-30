@@ -71,8 +71,21 @@ rename, add, drop; replace matched by a declared key); `hold` and `resolve`
 keep a pick of particular rows by row id and its columns by column id
 (ID1 a row gone, ID2 a column gone, ID3 another table). A property: through
 20,000 random edit sequences a held pick finds the same cell, or says its
-row is gone. **Next:** running it (each call, each cell's state, lineage per cell: hooks 5 and 7),
-the run checked against its plan by `conforms` (foundation 4).
+row is gone. **Running** (2026-11-29, `canonical/run.py`): `run(e, inputs,
+step)` plans, then runs on the plan's own working (one path), each cell's
+state written (known; failed with its reason; blocked naming the input
+cell; pending when cancelled; a returned `None` known, a gap absent), lineage
+per cell kept compactly and exactly (`Lineage`: each output column's input
+columns at a scope, each output row's input row or group; `came_from`), the
+output checked against the plan (PL1). The run loop (hook 5): a `Cancel`
+looked at before each call, an `Event` after each. `on_failure` retry,
+default and stop_after; convert by convert.md's defaults; keep_if by TK12's.
+A time limit, pace and a call's own progress refused until phase 5 (RN0). A
+property at 20,000: every run of a generated valid expression, real tools on
+generated tables, conforms to its plan, and its lineage names real cells (it
+found a group's rows landing out of order, R20, and a zero-row grouping).
+**Next:** steps and a kernel on the new core: a workflow of steps, staleness
+read off stored results (foundation 1), saving with the state table.
 
 **How the owner works** (memory, and these pages): small pieces; a test
 that fails before; every check (`scripts/sweep.py`); the stress run before a

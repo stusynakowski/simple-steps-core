@@ -231,6 +231,13 @@ def fits(value: Any, hint: Any) -> bool:
         return isinstance(value, dict) and all(fits(a, k) and fits(b, v) for a, b in value.items())
     if origin is not None:
         return isinstance(value, origin)
+    if _is_record_class(hint) and not issubclass(hint, dict):
+        if not isinstance(value, hint):
+            return False
+        hints = typing.get_type_hints(hint)          # each field fits its type
+        fields = (hint._fields if issubclass(hint, tuple) else
+                  [f.name for f in dataclasses.fields(hint)])
+        return all(fits(getattr(value, f), hints.get(f)) for f in fields)
     if hint is int:
         return isinstance(value, int) and not isinstance(value, bool)
     if hint is float:
