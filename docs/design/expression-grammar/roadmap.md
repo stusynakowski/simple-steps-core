@@ -11,7 +11,7 @@
 shorthand map, is **done** (every shorthand mapped, the methods on picks
 built, the round-trip property green). Next: the app's surface on the new
 core (step 2 below). Today's engine is untouched and still what the app
-runs on. Branch `core-handover`, every check green (1663 tests passed, 6
+runs on. Branch `core-handover`, every check green (1672 tests passed, 6
 known failures; core asks 36/39; the core-asks probe 85/85).
 
 ### Where the new core is

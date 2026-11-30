@@ -111,7 +111,7 @@ def spec_of(e: Expression, schemas: Mapping[str, Schema], problems: list) -> Spe
             refuse("RF8", "core.rename's to= is a dict, old name: new name", 'to={"t": "temp"}')
             return None
         missing = [k for k in to if k not in names]
-        if missing:
+        if missing and schema.columns_known:          # not known until it runs: checked then
             refuse("RP5", f"core.rename names {missing[0]!r}, which the table doesn't have",
                    f"its columns: {', '.join(names)}")
             return None
@@ -128,7 +128,7 @@ def spec_of(e: Expression, schemas: Mapping[str, Schema], problems: list) -> Spe
             refuse("RF8", "core.convert's to= is a dict, column: type", 'to={"age": int}')
             return None
         missing = [k for k in to if k not in names]
-        if missing:
+        if missing and schema.columns_known:          # not known until it runs: checked then
             refuse("C2", f"core.convert names {missing[0]!r}, which the table doesn't have")
         bad = [v for v in to.values() if v not in TYPES.values()]
         if bad:

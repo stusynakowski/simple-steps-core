@@ -164,7 +164,7 @@ def take_spec(e: Expression, schema: Schema | None, problems: list,
         for kind, cols in (("sort", sort), ("distinct", distinct or ())):
             for c in cols:
                 col = schema.column(c)
-                if c not in out_names:
+                if c not in out_names and schema.columns_known:    # unknown until it runs: checked then
                     refuse("TK23", f"core.take's {kind}= names {c!r}, which the table "
                                    f"{'picked ' if pick.columns is not None else ''}doesn't have",
                            f"its columns: {', '.join(out_names) or 'none'}")

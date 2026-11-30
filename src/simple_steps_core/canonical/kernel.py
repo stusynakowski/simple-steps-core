@@ -122,6 +122,8 @@ class _Step:
     held: dict[tuple, Held] = field(default_factory=dict)
     empty: bool = False
     said: tuple[str, ...] = ()                 # what the resolver chose, opening a shorthand
+    provisional: Any = None                    # the shorthand as written, opened before its
+                                               # input's columns were known: opened again then
 
 
 def _sha(*parts: Any) -> str:
@@ -165,6 +167,7 @@ class Kernel:
         self.store: Store = store if store is not None else MemoryStore()
         self._steps: dict[str, _Step] = {}
         self._next_table = 0
+        self._plans: dict[str, Plan] = {}          # each step's plan, kept until the workflow changes
 
     # ── the workflow ────────────────────────────────────────────────────────
     @property
@@ -178,6 +181,13 @@ class Kernel:
         (identity.md §2). Runs nothing."""
         if not isinstance(name, str) or not name.isidentifier():
             raise ValueError(f"a step's name is a Python name, not {name!r}")
+        self._changed(name)
+        try:
+            self._set(name, value)
+        finally:
+            self._changed(name)
+
+    def _set(self, name: str, value: Any) -> None:
         from .surface import Computed, Packed, TableWritten, Written, open_, read
         if isinstance(value, str):                         # text: read as Python builds it (shorthand
             value = read(value, self.tools)                # or longhand: app-surface.md §8)
@@ -197,12 +207,14 @@ class Kernel:
                                      f"as a step of its own")
                 self[helper] = expression
                 self._before(helper, name)
+            provisional = value if opened.provisional else None      # opened again once known
             value = opened.expression
             said = opened.said
         else:
-            said = ()
+            said, provisional = (), None
         step = self._steps.get(name) or _Step(name, self._table_id())
         step.said = tuple(said)
+        step.provisional = provisional
         if isinstance(value, Expression):
             step.data, step.empty, step.expression = None, False, value
             step.held = {}
@@ -232,6 +244,7 @@ class Kernel:
             raise ValueError("an edit gives the step's table, edited (Table.insert_rows, "
                              "set_value, …)")
         step.data = out
+        self._changed(name)
 
     def table(self, name: str) -> Table | None:
         """A step's table now: its data, or its current output (else its
@@ -256,9 +269,33 @@ class Kernel:
 
     # ── states ──────────────────────────────────────────────────────────────
     def plan(self, name: str) -> Plan:
+        """The step's plan. Planning a step plans the earlier ones it may read,
+        so plans are kept until the workflow or its results change (else it
+        grows exponentially with steps declared and not yet run)."""
+        if name not in self._plans:
+            self._plans[name] = self._plan(name)
+        return self._plans[name]
+
+    def _changed(self, step: str | None = None) -> None:
+        """The workflow or its results changed at *step*: its plan and every
+        later step's are worked out again (a plan reads only earlier steps);
+        with no step, every plan."""
+        if step is None or step not in self._steps:
+            if step is None:
+                self._plans = {}
+            return
+        names = list(self._steps)
+        after = set(names[names.index(step):])
+        self._plans = {n: p for n, p in self._plans.items() if n not in after}
+
+    def _plan(self, name: str) -> Plan:
         step = self._step(name)
         if step.expression is None:
             return Plan(schema_of(step.data.frame()))
+        if step.provisional is not None:                 # bound before its input's columns were
+            problems = self._reopen(step)                # known: opened again, now they may be
+            if problems:
+                return Plan(None, problems)
         e, problems = self._resolved(step)
         if problems:
             return Plan(None, problems)
@@ -316,6 +353,7 @@ class Kernel:
         self.store.put(Record(self._run_key(name), name, self._spec_id(name),
                               tool_code(e.tool), self._input_versions(name), result.output,
                               result.warnings, result.problems, result.cancelled))
+        self._changed(name)
         if result.cancelled:
             return StepState(name, "stale", "the last run was cancelled", warnings=result.warnings)
         return self.state(name)
@@ -351,6 +389,23 @@ class Kernel:
             raise ValueError(f"{name!r} isn't a data step")
         return step
 
+    def _reopen(self, step: _Step) -> tuple[Problem, ...]:
+        """A step bound by name before its input had run (owner, 2026-12-01):
+        its shorthand opened again on the schemas there are now; once its
+        inputs' columns are known it is exact, and a missing column (R5) or a
+        clash (R6) is a problem on the step."""
+        from .surface import open_
+        opened = open_(step.provisional, self._schemas(step.name), step.name)
+        if opened.expression is None:
+            return opened.problems
+        if not opened.provisional:
+            step.provisional = None
+        if opened.expression != step.expression:
+            step.expression, step.held = opened.expression, {}
+            self._hold(step)
+        step.said = opened.said
+        return ()
+
     def _before(self, first: str, then: str) -> None:
         """*first* moved just before *then*, when *then* is a step already."""
         names = list(self._steps)
@@ -359,6 +414,7 @@ class Kernel:
         names.remove(first)
         names.insert(names.index(then), first)
         self._steps = {n: self._steps[n] for n in names}
+        self._changed(first)
 
     def _earlier(self, name: str) -> list[str]:
         names = list(self._steps)

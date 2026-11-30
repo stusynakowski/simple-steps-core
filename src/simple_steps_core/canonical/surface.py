@@ -336,6 +336,9 @@ class Opened:
     #: the steps it adds before its own, each (name, expression): a method
     #: on a pick given as an argument, a step named <step>__<parameter>
     steps: tuple[tuple[str, Expression], ...] = ()
+    #: bound by name to an input whose columns aren't known yet (it hasn't
+    #: run): to be opened again once they are (owner, 2026-12-01)
+    provisional: bool = False
 
 
 def open_(w: Any, schemas: Mapping[str, Schema], step: str) -> Opened:
@@ -370,7 +373,8 @@ def open_(w: Any, schemas: Mapping[str, Schema], step: str) -> Opened:
         said.append(f"{first} ← {_shown(w.positional[0])}, the whole table (pipe)")
         w = Written(w.tool, w.parts, (), ((first, w.positional[0]), *w.keywords))
     packs: dict[str, Any] = {}
-    bindings = _bind(w, schemas, said, problems, packs)
+    flags: dict[str, bool] = {}
+    bindings = _bind(w, schemas, said, problems, packs, flags)
     computed = {n: c for n, c in packs.items() if isinstance(c, Computed)}
     packs = {n: c for n, c in packs.items() if isinstance(c, Packed)}
     steps, lookups = _computed_steps(computed, bindings, step, said, problems)
@@ -383,7 +387,7 @@ def open_(w: Any, schemas: Mapping[str, Schema], step: str) -> Opened:
     extra = lookups + _packed(extra, packs, said)
     wraps = [m for v in verbs if v.name in WRAPS for m in _wrap(v, said)]
     return Opened(w.tool[tuple(extra + wraps + modifiers)](**binds), tuple(said), tuple(problems),
-                  tuple(steps))
+                  tuple(steps), flags.get("provisional", False))
 
 
 def _computed_steps(computed: Mapping[str, Computed], bindings: dict, step: str, said: list,
@@ -503,7 +507,7 @@ def _value_text(value: Any) -> str:
 
 
 def _bind(w: Written, schemas: Mapping[str, Schema], said: list, problems: list,
-          packs: dict | None = None) -> dict[str, Any]:
+          packs: dict | None = None, flags: dict | None = None) -> dict[str, Any]:
     tool = w.tool
     params = list(tool.parameters)
     bound: dict[str, Any] = {}
@@ -521,7 +525,8 @@ def _bind(w: Written, schemas: Mapping[str, Schema], said: list, problems: list,
     for value in w.positional:
         if isinstance(value, Pick) and _width(value, schemas) != 1:
             rest = [p for p in queue if p.name not in bound]
-            _by_name(value, rest, bound, schemas, said, problems)    # R1, R2, R5, R6
+            if _by_name(value, rest, bound, schemas, said, problems) and flags is not None:
+                flags["provisional"] = True                          # R1, R2, R5, R6
             queue = []
             continue
         if not queue:
@@ -555,6 +560,17 @@ def _by_name(pick: Pick, queue: list, bound: dict, schemas: Mapping[str, Schema]
     schema = schemas.get(pick.step)
     names = (list(pick.columns) if isinstance(pick.columns, tuple)
              else list(schema.names) if schema is not None else [])
+    if pick.columns is None and (schema is None or not schema.columns_known):
+        # its columns aren't known until it runs: each required parameter is read
+        # from the column of its name, said, and checked again once they are
+        for p in list(queue):
+            if p.required and p.name not in names:
+                bound[p.name] = Pick(pick.step, pick.rows, p.name)
+                said.append(f"{p.name} ← {_shown(bound[p.name])}: {pick.step!r} hasn't run, so "
+                            f"{p.name!r} is read from its column {p.name!r}, checked when it runs")
+                queue.remove(p)
+        if not any(p.name in names for p in queue):
+            return True
     for p in list(queue):
         if p.name in names:
             if not p.required:
@@ -681,6 +697,11 @@ def _table(w: TableWritten, schemas: Mapping[str, Schema], said: list, problems:
     p = picks[0]
     names = list(schemas[p.step].names) if p.step in schemas else []
     n = w.name
+    known = p.step in schemas and schemas[p.step].columns_known
+    if n in ("drop", "widen") and p.columns is None and not known and not (n == "widen" and w.setting("column")):
+        problems.append(Problem("RP0", f"{n} needs {p.step!r}'s columns, which aren't known until it runs",
+                                f"run {p.step!r} first; {n} on a step that hasn't run comes next"))
+        return None
     if n == "select":
         rows, cols = w.setting("rows"), w.setting("columns")
         return core.take[once](table=Pick(p.step, rows if rows is not None else p.rows,

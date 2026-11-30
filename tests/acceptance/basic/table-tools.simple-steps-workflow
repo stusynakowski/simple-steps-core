@@ -1,0 +1,87 @@
+{
+  "format_version": 2,
+  "id": "table-tools",
+  "name": "Table tools",
+  "meta": {
+    "about": "The app's basic example, table-tools, in the new core's syntax (2026-12-01). Changed spellings: mod.table() is mod.pipe(); identity[mod.rename(...)](...) is the table verb mod.rename(...)(...).",
+    "twin": "tests/acceptance/basic/pipeline.py: build_table_tools()"
+  },
+  "steps": [
+    {
+      "name": "numbers",
+      "expression": "make_range[mod.source()](n=6, start=1)"
+    },
+    {
+      "name": "doubled",
+      "expression": "slow_double[mod.map()](wf[\"numbers\"], delay_ms=0)"
+    },
+    {
+      "name": "checked",
+      "expression": "sometimes_fails[mod.map(), mod.try_except(default=-1)](wf[\"numbers\"])"
+    },
+    {
+      "name": "series",
+      "expression": "make_series[mod.expand(), mod.name(\"item\")](wf[\"numbers\"], length=2)"
+    },
+    {
+      "name": "people",
+      "expression": "sample_people[mod.source()](count=8, seed=0)"
+    },
+    {
+      "name": "staged",
+      "expression": "classify_age[mod.map(), mod.name(\"stage\")](wf[\"people\"])"
+    },
+    {
+      "name": "banded",
+      "expression": "bucket_score[mod.map(), mod.name(\"band\")](wf[\"people\"], scheme=\"halves\")"
+    },
+    {
+      "name": "top3",
+      "expression": "top_n[mod.pipe()](wf[\"people\"], column=\"score\", n=3)"
+    },
+    {
+      "name": "per_city",
+      "expression": "count_by[mod.pipe()](wf[\"people\"], column=\"city\")"
+    },
+    {
+      "name": "ages",
+      "expression": "add_computed[mod.pipe()](wf[\"people\"], source_column=\"age\", new_column=\"age_x2\", operation=\"double\")"
+    },
+    {
+      "name": "described",
+      "expression": "describe_table[mod.pipe()](wf[\"people\"])"
+    },
+    {
+      "name": "words",
+      "expression": "split_text[mod.source()](text=\"alpha beta,gamma,delta epsilon zeta\")"
+    },
+    {
+      "name": "counted",
+      "expression": "word_count[mod.map(), mod.name(\"words\")](wf[\"words\"])"
+    },
+    {
+      "name": "shout",
+      "expression": "to_upper[mod.map(), mod.name(\"upper\")](wf[\"words\"])"
+    },
+    {
+      "name": "backward",
+      "expression": "reverse_text[mod.map(), mod.name(\"reversed\")](wf[\"words\"])"
+    },
+    {
+      "name": "as_values",
+      "expression": "mod.rename(columns={\"text\": \"value\"})(wf[\"words\"])"
+    },
+    {
+      "name": "records",
+      "expression": "build_record[mod.map(), mod.name(\"record\")](wf[\"as_values\"])"
+    },
+    {
+      "name": "empty",
+      "expression": "empty_table[mod.source()](columns=\"a,b\")"
+    },
+    {
+      "name": "empty_described",
+      "expression": "describe_table[mod.pipe()](wf[\"empty\"])"
+    }
+  ]
+}
