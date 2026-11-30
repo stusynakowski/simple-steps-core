@@ -43,6 +43,8 @@ def test_a_save_is_exact_values_ids_states_lineage(tmp_path):
                            "arr": pd.Series([np.arange(3, dtype="int16"), None], dtype=object),
                            "when": pd.to_datetime(["2026-01-01", None])})
     k["f"] = 'to_f[mod.calls.each_row(), mod.output.keep_input()](temp_c=wf["p"]["t"])'
+    assert k.state("p").state == "invalid"          # only in memory (D16): saved first, then read
+    assert k.save(tmp_path) == []
     k.run("f")
     assert k.save(tmp_path) == []
     k2 = Kernel.load(tmp_path, tools=[to_f])

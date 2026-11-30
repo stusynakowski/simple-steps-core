@@ -314,6 +314,9 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
             entry["data"] = keep(s.data, name, "its data")
             if entry["data"] is None:
                 entry["data_lost"] = True
+            elif s.source != "inline":                   # D16: now in a file, the step reads it
+                s.source = f"{entry['data']}/table.parquet"
+            entry["source"] = s.source
         if s.provisional is not None:             # what was written: opened again once known (D12, D17)
             from .surface import surface_text
             entry["written"] = surface_text(s.provisional)
@@ -399,6 +402,7 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
             step.data, step.empty = Table.of(pd.DataFrame({name: ["empty"]}), id=entry["table_id"]), True
         elif entry.get("data"):
             step.data = table(entry["data"])
+            step.source = entry.get("source", f"{entry['data']}/table.parquet")
         if "written" in entry:
             from .surface import read
             step.provisional, step.waits_for = read(entry["written"], k.tools), entry.get("waits_for")

@@ -39,7 +39,7 @@ from typing import Any, Protocol
 
 import pandas as pd
 
-from .components import Expression, Group, Literal, Modifier, Pick, Tool
+from .components import Expression, Group, Literal, Modifier, Pick, Tool, mod
 from .conditions import Problem
 from .plan import Plan, plan
 from .run import Cancel, Event, run
@@ -125,6 +125,8 @@ class _Step:
     provisional: Any = None                    # the shorthand as written, opened before its
                                                # input's columns were known: opened again then
     waits_for: str | None = None               # not opened until this step has run (D17)
+    source: str | None = None                  # a data step's values: "inline" (its text), a
+                                               # file it was saved to, or None (only in memory: D16)
 
 
 def _sha(*parts: Any) -> str:
@@ -222,6 +224,9 @@ class Kernel:
         step = self._steps.get(name) or _Step(name, self._table_id())
         step.said = tuple(said)
         step.provisional, step.waits_for = provisional, None
+        inline = _inline_data(value)
+        if inline is not None:                           # load_table(data=…): a data step's own form
+            value = inline
         if isinstance(value, Expression):
             step.data, step.empty, step.expression = None, False, value
             step.held = {}
@@ -240,6 +245,8 @@ class Kernel:
             else:
                 step.data = Table.of(frame, id=step.table_id)
             step.empty = False
+        step.source = "inline" if step.data is not None and not step.empty and \
+            inline_json(step.data.frame()) is not None else None
         self._steps[name] = step
 
     def edit(self, name: str, change: Callable[[Table], Table]) -> None:
@@ -251,6 +258,7 @@ class Kernel:
             raise ValueError("an edit gives the step's table, edited (Table.insert_rows, "
                              "set_value, …)")
         step.data = out
+        step.source = "inline" if inline_json(out.frame()) is not None else None   # edited: in step
         self._changed(name)
 
     def table(self, name: str) -> Table | None:
@@ -277,6 +285,10 @@ class Kernel:
         if step.waits_for is not None:
             from .surface import surface_text
             return surface_text(step.provisional)
+        if step.data is not None and not step.empty:     # a data step: loading it (D0, D14)
+            if step.source == "inline":
+                return to_text(_load(data=inline_json(step.data.frame())))
+            return None if step.source is None else to_text(_load(path=step.source))
         e = self.expression(name)
         return None if e is None else to_text(e)
 
@@ -326,12 +338,22 @@ class Kernel:
         if step.empty:
             return StepState(name, "staged", "an empty step: give it an expression")
         if step.data is not None:
+            if step.source is None:                      # D16: only literals or resources start a workflow
+                return StepState(name, "invalid", problems=(_in_memory(name),))
             return StepState(name, "completed")
         pl = self.plan(name)
         if step.waits_for is not None and not pl.problems:      # D17: staged until its input runs
             return StepState(name, "staged", pl.warnings[0] if pl.warnings else None)
         if not pl.valid:
             return StepState(name, "invalid", problems=pl.problems, warnings=pl.warnings)
+        memory = [r for r in self._reads(step) if self._steps[r].data is not None
+                  and not self._steps[r].empty and self._steps[r].source is None]
+        if memory:
+            return StepState(name, "invalid", problems=(Problem(
+                "RW1", f"reads {memory[0]!r}, which holds a table only in memory: a workflow starts "
+                       f"only from literals or resources", "save the session: k.save(folder) writes it "
+                                                           "to a file the step then reads"),),
+                warnings=pl.warnings)
         key = self._run_key(name)
         current = self.store.get(key) if key is not None else None
         if current is not None:
@@ -668,3 +690,57 @@ def _files_read(e: Expression) -> tuple:
         except OSError:
             out.append((f, None, None))
     return tuple(out)
+
+
+# ── data steps: loading a value, in the canonical form (owner, 2026-12-01) ──
+INLINE_CELLS = 1000                     # D15: up to about 1,000 cells in the text
+
+
+def inline_json(frame: pd.DataFrame) -> str | None:
+    """*frame* as JSON text (``{"column": [values]}``) when it fits inline
+    and JSON keeps it exactly (its columns, dtypes and values read back the
+    same); else None."""
+    import json
+    import math
+    if frame.size > INLINE_CELLS or not all(isinstance(c, str) for c in frame.columns):
+        return None
+
+    def plain(v: Any) -> Any:
+        if hasattr(v, "item") and not isinstance(v, (list, dict, str)):
+            v = v.item()
+        if v is None or v is pd.NA or (isinstance(v, float) and math.isnan(v)):
+            return None
+        return v
+    try:
+        text = json.dumps({c: [plain(v) for v in frame[c].tolist()] for c in frame.columns},
+                          allow_nan=False)
+        back = pd.DataFrame(json.loads(text))
+    except (TypeError, ValueError):
+        return None
+    mine = frame.reset_index(drop=True)
+    if list(back.columns) != list(mine.columns) or not back.dtypes.equals(mine.dtypes) \
+            or not back.equals(mine):
+        return None
+    return text
+
+
+def _load(**binding: Any) -> Expression:
+    from .components import core
+    return core.load_table[mod.calls.once(), mod.output.unnest(into="table")](**binding)
+
+
+def _inline_data(value: Any) -> pd.DataFrame | None:
+    """``core.load_table[…](data='…')``: the value it writes, as a frame."""
+    if not (isinstance(value, Expression) and value.tool.core and value.tool.name == "load_table"):
+        return None
+    data, path = value.binding("data"), value.binding("path")
+    if path is not None or not isinstance(data, Literal) or not isinstance(data.value, str):
+        return None
+    import json
+    return pd.DataFrame(json.loads(data.value))
+
+
+def _in_memory(name: str) -> Problem:
+    return Problem("RW1", f"{name!r} holds a table only in memory: a workflow starts only from "
+                          f"literals or resources",
+                   "save the session: k.save(folder) writes it to a file the step then reads")

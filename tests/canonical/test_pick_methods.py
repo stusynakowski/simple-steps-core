@@ -263,6 +263,9 @@ def test_an_aggregate_as_an_argument_is_pandas_transform(data, m, grouped):
     f = pd.DataFrame(data, columns=["k", "x"]).astype({"x": float})
     k = Kernel(tools=[minus])
     k["p"] = f
+    if k.state("p").state == "invalid":                 # only in memory (D16): saved, then read
+        import tempfile
+        k.save(tempfile.mkdtemp())
     k["s"] = Tool.of(minus)[mod.map()](X, s=getattr(X, m)(by="k" if grouped else None))
     k.run("s")
     theirs = f.groupby("k")["x"].transform(m) if grouped else pd.Series([getattr(f["x"], m)()] * len(f))

@@ -87,6 +87,9 @@ def test_the_methods_that_keep_the_rows_as_an_argument_are_pandas(data, m, group
     f = pd.DataFrame(data, columns=["k", "x"]).astype({"x": float})
     k = Kernel(tools=[minus])
     k["p"] = f
+    if k.state("p").state == "invalid":                 # only in memory (D16): saved, then read
+        import tempfile
+        k.save(tempfile.mkdtemp())
     by = "k" if grouped else None
     k["s"] = Tool.of(minus)[mod.map()](X, s=getattr(X, m)(by=by))
     assert k.steps == ("p", "s__s", "s")

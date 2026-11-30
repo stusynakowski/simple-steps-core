@@ -13,10 +13,23 @@ READERS = {".csv": pd.read_csv, ".tsv": lambda p: pd.read_csv(p, sep="\t"), ".pa
            ".json": pd.read_json, ".xlsx": None, ".xls": None}
 
 
-def load_table(path: str, sheet: str | None = None) -> pd.DataFrame | dict:
+def load_table(path: str | None = None, data: str | None = None,
+               sheet: str | None = None) -> pd.DataFrame | dict:
     """The table in the file at *path*: CSV, TSV, Parquet, JSON, Excel (one
-    sheet, or *sheet*). Several tables, an Excel file's sheets or a pattern
-    matching several files (``data/*.csv``), come back as a dict, each a cell."""
+    sheet, or *sheet*); a table core saved (``tables/…/table.parquet``) read
+    exactly. Several tables, an Excel file's sheets or a pattern matching
+    several files (``data/*.csv``), come back as a dict, each a cell. Or the
+    table written in the text as JSON, *data* (``'{"n": [1, 2]}'``): a data
+    step's own form (owner, 2026-12-01, D14)."""
+    if (path is None) == (data is None):
+        raise ValueError("load_table reads path= or data=, one of them")
+    if data is not None:
+        import json
+        return pd.DataFrame(json.loads(data))
+    folder = Path(path).parent
+    if Path(path).name == "table.parquet" and (folder / "meta.json").exists():
+        from .saving import read_table                      # core's own: ids, states, tagged cells
+        return read_table(folder).frame()
     if any(ch in path for ch in "*?["):
         files = sorted(glob.glob(path))
         if not files:
