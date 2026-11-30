@@ -107,6 +107,45 @@ def cross(left: Pick, right: Pick) -> TableWritten:
 
 
 @dataclass(frozen=True)
+class Packed:
+    """``wf["p"]["y"].tolist(…)``: a method on a pick that is an input
+    modifier for its argument (grammar.md §5): the pick, and the scope its
+    cells are nested over (``"all"``, ``group(by=…)``, ``window(n, by=…)``)."""
+
+    pick: Pick
+    over: Any
+    written: str
+    said: str | None = None
+    is_method_on_pick = True
+
+    @classmethod
+    def of(cls, pick: Pick, by: Any, window: Any) -> "Packed":
+        from .components import Group, Window
+        if not isinstance(pick.columns, str):
+            raise TypeError(f'tolist() packs one column: wf["{pick.step}"]["…"].tolist()')
+        if isinstance(by, str):
+            by = Pick(pick.step, pick.rows, by)
+        if by is not None and not isinstance(by, Pick):
+            raise TypeError(f'tolist(by=…) takes a column\'s name or a pick, not {by!r}')
+        args = ", ".join(a for a in (f"by={_shown(by)}" if by is not None else "",
+                                     f"window={window}" if window is not None else "") if a)
+        written = f"{_shown(pick)}.tolist({args})"
+        if window is None:
+            return cls(pick, "all" if by is None else Group(by), written)
+        if isinstance(window, bool) or not isinstance(window, int) or window < 1:
+            raise TypeError(f"tolist(window=n): window=n is 1 or more rows, counting this one, "
+                            f"not {window!r}")
+        return cls(pick, Window(window - 1, by), written,
+                   f"window={window}: {window} rows counting this one, as pandas' rolling, "
+                   f"so window({window - 1})")
+
+    @property
+    def fix(self) -> str:
+        from .text import _value_text
+        return f"mod.input.nest(\"…\", over={_value_text(self.over)})"
+
+
+@dataclass(frozen=True)
 class SurfaceApplied:
     """``tool[mod.map()]``: a shorthand waiting for its arguments."""
 
@@ -194,13 +233,15 @@ def open_(w: Any, schemas: Mapping[str, Schema], step: str) -> Opened:
         first = w.tool.parameters[0].name                    # the whole table, to the first parameter
         said.append(f"{first} ← {_shown(w.positional[0])}, the whole table (pipe)")
         w = Written(w.tool, w.parts, (), ((first, w.positional[0]), *w.keywords))
-    bindings = _bind(w, schemas, said, problems)
+    packs: dict[str, Packed] = {}
+    bindings = _bind(w, schemas, said, problems, packs)
     if problems:
         return Opened(None, tuple(said), tuple(problems))
     opened = _verb(verb, w.tool, bindings, schemas, said, problems)
     if opened is None:
         return Opened(None, tuple(said), tuple(problems))
     extra, binds = opened
+    extra = _packed(extra, packs, said)
     wraps = [m for v in verbs if v.name in WRAPS for m in _wrap(v, said)]
     return Opened(w.tool[tuple(extra + wraps + modifiers)](**binds), tuple(said), tuple(problems))
 
@@ -233,12 +274,47 @@ def _wrap(v: Verb, said: list) -> list[Modifier]:
 
 # ── binding (R1–R8) ─────────────────────────────────────────────────────────
 
-def _bind(w: Written, schemas: Mapping[str, Schema], said: list, problems: list) -> dict[str, Any]:
+def _packed(extra: list, packs: Mapping[str, Packed], said: list) -> list:
+    """A method on a pick (``.tolist(…)``) is its argument's nest: it takes
+    the place of any nest the verb gives that argument, else comes first."""
+    if not packs:
+        return extra
+    out, placed = [], set()
+    for m in extra:
+        name = m.arg("param") if m.cls == "input" and m.word == "nest" else None
+        if name in packs:
+            if name not in placed:
+                out.append(mod.input.nest(name, over=packs[name].over))
+                placed.add(name)
+            continue
+        out.append(m)
+    first = [mod.input.nest(n, over=pk.over) for n, pk in packs.items() if n not in placed]
+    for n, pk in packs.items():
+        said.append(f"{n} ← {pk.written}: nested over {_value_text(pk.over)}"
+                    + (f" ({pk.said})" if pk.said else ""))
+    return first + out
+
+
+def _value_text(value: Any) -> str:
+    from .text import _value_text as text
+    return text(value)
+
+
+def _bind(w: Written, schemas: Mapping[str, Schema], said: list, problems: list,
+          packs: dict | None = None) -> dict[str, Any]:
     tool = w.tool
     params = list(tool.parameters)
     bound: dict[str, Any] = {}
+    packs = {} if packs is None else packs
+
+    def unpack(name: str, value: Any) -> Any:
+        if isinstance(value, Packed):
+            packs[name] = value
+            return value.pick
+        return value
+
     for name, value in w.keywords:                                   # R4
-        bound[name] = source(value)
+        bound[name] = source(unpack(name, value))
     queue = list(params)                                             # positions fill in order
     for value in w.positional:
         if isinstance(value, Pick) and _width(value, schemas) != 1:
@@ -254,9 +330,9 @@ def _bind(w: Written, schemas: Mapping[str, Schema], said: list, problems: list)
         if p.name in bound:
             problems.append(Problem("R8", f"{p.name!r} is given twice, by position and by name"))
             return bound
-        bound[p.name] = source(value)
-        if isinstance(value, Pick):
-            said.append(f"{p.name} ← {_shown(value)}, by position")
+        bound[p.name] = source(unpack(p.name, value))
+        if isinstance(value, (Pick, Packed)):
+            said.append(f"{p.name} ← {_shown(bound[p.name])}, by position")
     return bound
 
 

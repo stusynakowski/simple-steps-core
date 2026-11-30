@@ -144,6 +144,16 @@ has it.
 | `mod.rename(columns=)`, `mod.widen(column=)`, `mod.pack(columns=, name=)` | `core.rename(to=…)`, `core.unnest(column=…, into="columns")` (D31: the one dict column), `core.nest(columns=…, into=…)` |
 | `join(a, b, on=, how=)`, `stack(a, b)`, `zip_(a, b)`, `cross(a, b)` | `core.join`, `core.append(tables=[…])`, `core.align`, `core.cross` |
 
+| `wf["p"]["y"].tolist()`, `.tolist(by="k")`, `.tolist(window=n)`, `.tolist(window=n, by="k")` | that argument's `mod.input.nest("ys", over="all")`, `over=group(by=wf["p"]["k"])`, `over=window(n-1)`, `over=window(n-1, by=…)`: n rows counting this one, as pandas' `rolling(n)`, and said. It takes the place of the nest a verb would give that argument (under `collapse`, a whole column beside the group's). Checked against pandas (`sum`, `groupby().transform`, `rolling`) |
+
+**Methods on picks** (owner, 2026-11-30: "pick needs to work"; the list
+"a good start"; a result usable as a step of its own or as an argument,
+"both are fine"; in the table's current order, as windows: "yes"):
+`.tolist` built; `.sum`, `.mean`, `.min`, `.max`, `.count`, `.cumsum`,
+`.rank`, `.shift`, each with `by=` (the cumulative ones `window=`), next,
+on core's cell tools. The canonical form has no methods: one given to a
+canonical expression is refused, naming the `mod.input.nest(…)` to write.
+
 **Still to map:** `copy` (lineage made data), `auto` (the resolver writing
 the most likely call, and saying why), and the missing ones above
 (a group's value beside each row, windows, pivot, melt, fill).

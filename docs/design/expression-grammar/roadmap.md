@@ -10,7 +10,7 @@
 **The one-line state:** the new core (phase 3) is **built**; phase 4, the
 shorthand map, is **about half built**. Today's engine is untouched and
 still what the app runs on. Branch `core-handover`, last commit `487068b`,
-every check green (1574 tests passed, 6 known failures; core asks 36/39;
+every check green (1581 tests passed, 6 known failures; core asks 36/39;
 the core-asks probe 85/85).
 
 ### Where the new core is
@@ -48,20 +48,22 @@ the core-asks probe 85/85).
    rows_in="p")` (lineage as a column named `p_row`), and **`auto`** (port
    today's choice rules, checked against today's choices). **Methods on
    picks are part of phase 4** (owner, 2026-11-30: "pick needs to work");
-   none is built yet (`Pick` has no methods). Two kinds (grammar.md §5):
-   - **an input modifier for that argument**: `wf["p"]["y"].tolist()`,
-     `.tolist(by="k")`, `.tolist(window=n)` open into
-     `mod.input.nest("ys", over="all" | group(by=…) | window(n))`
-     (canonical.md §5). Built on what exists.
+   two kinds (grammar.md §5):
+   - **an input modifier for that argument**: **built** (2026-11-30):
+     `wf["p"]["y"].tolist()`, `.tolist(by="k")`, `.tolist(window=n)` open
+     into `mod.input.nest("ys", over="all" | group(by=…) | window(n-1))`
+     (n rows counting this one, as pandas; said), checked against pandas.
    - **a column computed from the pick** (pandas-style): `.cumsum()`,
      `.rank()`, `.sum(by=)`, `.mean(by=)`, `.shift(n)`, each opening into
      one of core's cell tools at a scope, e.g. `.cumsum()` into
      `core.total[mod.input.nest(…, over=window()), mod.calls.each_row(),
      mod.output.place("row")]`. Needs core's cell tools (`identity`,
      `gather`, `total`, and one per method that isn't a total), not built.
-   **To decide first** (names before building): the list of methods and
-   their pandas names; whether a method's result is a step of its own
-   (`wf["q"] = wf["p"]["x"].cumsum()`), an argument to a tool, or both.
+   **Decided** (owner, 2026-11-30): the list `.tolist`, `.sum`, `.mean`,
+   `.min`, `.max`, `.count`, `.cumsum`, `.rank`, `.shift`, pandas' names,
+   each with `by=`, the cumulative ones `window=` ("those look like a good
+   start"); a result stands as a step of its own and as an argument ("both
+   are fine"); in the table's current order, as windows ("yes").
 2. **The app's surface on the new core**, gated by **the core-asks probe
    ported to it**: the view the app reads (`k.view`), a cell's recipe and
    `run_cell`, `clear`, media (images, Plotly figures).
@@ -93,8 +95,7 @@ the core-asks probe 85/85).
 
 ### Open with the owner
 
-- The spellings in step 1 above, and the methods on picks (which ones,
-  and where a method's result can stand).
+- The spellings in step 1 above.
 - The **run defaults** listed 2026-11-29, treated as accepted: `keep_if` on
   a failed test keeps the row's values with every cell marked failed; a
   gap in a group-by column is its own group; a list unnested into columns

@@ -230,6 +230,15 @@ class Pick:
         object.__setattr__(self, "rows", rows)
         object.__setattr__(self, "columns", columns)
 
+    # ── methods on picks: the surface (roadmap phase 4; grammar.md §5) ──────
+    def tolist(self, by: Any = None, window: int | None = None) -> Any:
+        """``wf["p"]["y"].tolist()``: this argument's cells as one list, of
+        every row; ``by="k"``, of the row's group; ``window=n``, of the *n*
+        rows ending at this one (as pandas' ``rolling(n)``). A shorthand for
+        ``mod.input.nest(…)``: it opens into that and nothing else."""
+        from .surface import Packed
+        return Packed.of(self, by, window)
+
 
 def _row_number(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
@@ -326,6 +335,9 @@ def window(n: int | None = None, by: Pick | None = None) -> Window:
 def source(value: Any) -> Source:
     """*value* as a source: a pick or a resource as it is, anything else a
     literal."""
+    if getattr(value, "is_method_on_pick", False):
+        raise TypeError(f"{value.written} is a shorthand, and the canonical form has none: "
+                        f"write {value.fix}, or use it with a verb (tool[mod.map()](…))")
     return value if isinstance(value, (Pick, Literal, Resource)) else Literal(value)
 
 
