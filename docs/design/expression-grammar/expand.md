@@ -106,3 +106,5 @@ V7 (a 1-D array a unit for now: passed through whole, under V6).
   unit, and a tool says what its parts are.
 - **Recursive expansion**: nested lists opened every level down, a layer
   on the one-level primitive, as widen's (widen.md, *Later*).
+
+**Built in the new core** (2026-11-29, `canonical/steps.py`, as `core.unnest`): into rows, V1–V8 (an empty list or a gap keeps its row, absent). Checked against pandas (`explode`) where pandas is right; a property at 20,000: every step conforms to its plan, its lineage naming real cells.

@@ -89,3 +89,5 @@ and a written argument for the other:
 
 CV4, CV6, CV9, CV12 (the owner's answers); CV1, CV7, CV10, CV17 (by the
 principle), each with its argument for the other way (§E).
+
+**Built in the new core** (2026-11-29, `canonical/steps.py`, as `core.convert`): CV2–CV15, with `round=`, `strict=`, `lossy=`, `nonzero=`, `format=`; a cell that doesn't convert fails, naming why. Checked against pandas (`astype`) where pandas is right; a property at 20,000: every step conforms to its plan, its lineage naming real cells.

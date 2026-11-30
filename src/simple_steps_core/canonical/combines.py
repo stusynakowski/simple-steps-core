@@ -462,7 +462,12 @@ def _build(table_id: str, previous: Table | None, names: tuple[str, ...],
                         states[CellId(table_id, ids[i], cid)] = t.states[cell]
                     break
             values.append(None if is_gap(v) else v)
-        data[name] = _series(values)
+        whole = [sides[sources[name][0][0]] for sides in out_rows] if len(sources[name]) == 1 else None
+        if whole and None not in whole:                    # one side's cells, every row: its dtype
+            side, src = sources[name][0]
+            data[name] = tables[side].data.loc[whole, src].reset_index(drop=True)
+        else:
+            data[name] = _series(values)
     data.index = pd.Index(ids, dtype="int64")
     sides = tuple((t.id, MappingProxyType({ids[i]: rs[j] for i, rs in enumerate(out_rows)
                                            if rs[j] is not None}))

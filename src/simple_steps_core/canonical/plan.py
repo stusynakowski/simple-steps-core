@@ -108,6 +108,16 @@ class _Planner:
                 return Plan(None, tuple(self.problems))
             self.take = spec
             return Plan(take_schema(spec, schema), (), tuple(self.warnings))
+        from .steps import SETTINGS as STEPS
+        if e.tool.core and e.tool.name in STEPS:
+            from .steps import schema_of_step, spec_of as step_spec
+            spec = step_spec(e, self.inputs, self.problems)
+            if spec is not None:
+                self.condition_fits(spec.pick, self.inputs[spec.pick.step])
+            if spec is None or self.problems:
+                return Plan(None, tuple(self.problems), tuple(self.warnings))
+            self.step_spec = spec
+            return Plan(schema_of_step(spec, self.inputs, self.warnings), (), tuple(self.warnings))
         from .combines import SETTINGS as COMBINES
         if e.tool.core and e.tool.name in COMBINES:
             from .combines import schema_of_combine, spec_of

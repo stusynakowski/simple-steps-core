@@ -112,3 +112,5 @@ with its default and its argument for the other way:
 | FL3 | one run over the whole column; no guessing at groups | `by=` |
 | FL5 | every gap in a run filled | `limit=n` |
 | PC4 | an output of another length fails its cells | `place="list"` |
+
+**Built in the new core** (2026-11-29, `canonical/steps.py`, as `core.pivot, unpivot, fill`): PV1–PV9 (agg "list", "first", "last"; a tool for agg later), UP1–UP6, FL1–FL7 (a filled cell's lineage names the cell it was copied from). Checked against pandas (`pivot`, `melt`, `ffill`/`bfill` with `limit=` and groups; pivot then unpivot gives the rows back) where pandas is right; a property at 20,000: every step conforms to its plan, its lineage naming real cells.

@@ -135,9 +135,39 @@ def _python(v: Any) -> Any:
     return v
 
 
+class _Gap:
+    """A gap inside a nested list (nest.md NS10): core's own marker, never shown
+    as a value. A tool sees ``None`` in its place (owner, 2026-11-29); unnest
+    turns it back into an absent cell, so nest and unnest undo each other."""
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return "GAP"
+
+    def __reduce__(self) -> str:
+        return "GAP"
+
+
+GAP = _Gap()
+
+
+def for_tool(v: Any) -> Any:
+    """*v* as a tool gets it: a nested gap is ``None`` (NS10)."""
+    if v is GAP:
+        return None
+    if isinstance(v, list):
+        return [for_tool(x) for x in v]
+    if isinstance(v, tuple) and not hasattr(type(v), "_fields"):
+        return tuple(for_tool(x) for x in v)
+    if isinstance(v, dict):
+        return {k: for_tool(x) for k, x in v.items()}
+    return v
+
+
 def is_gap(v: Any) -> bool:
-    """``None``, ``NaN``, ``pd.NA``, ``NaT``: a gap."""
-    if v is None or v is pd.NA or v is pd.NaT:
+    """``None``, ``NaN``, ``pd.NA``, ``NaT``, a nested gap: a gap."""
+    if v is None or v is pd.NA or v is pd.NaT or v is GAP:
         return True
     if isinstance(v, float) and math.isnan(v):
         return True
@@ -165,7 +195,9 @@ def type_of(value: Any) -> Any:
     """One value's type, as a hint: a list's items' union inside, as
     ``list[int | str]``; a dict's keys and values likewise; a record its class."""
     if isinstance(value, list):
-        inner = union({type_of(v) for v in value})
+        inner = union({type_of(v) for v in value if v is not GAP})
+        if inner is not None and any(v is GAP for v in value):
+            inner = inner | None
         return list[inner] if inner is not None else list
     if isinstance(value, dict) and not _is_record_class(type(value)):
         keys = union({type_of(k) for k in value})

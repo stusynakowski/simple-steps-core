@@ -48,7 +48,7 @@ from .components import Expression, Group, Literal, Pick, Resource, Window, stri
 from .conditions import Problem
 from .plan import KEY, Plan, _record_fields, planned
 from .table import CellId, CellState, Lineage, Table
-from .types import conforms, fits, is_gap, schema_of
+from .types import conforms, fits, for_tool, is_gap, schema_of
 
 
 # ── the run loop's hooks ────────────────────────────────────────────────────
@@ -124,6 +124,18 @@ def run(expression: Expression, inputs: Mapping[str, Table], step: str, *,
             out = run_take(planner.take, inputs[pick.step], table_id or (
                 previous.id if previous is not None else uuid.uuid4().hex), previous, warnings)
         except TakeFails as e:
+            return Run(None, pl, (e.problem,), tuple(warnings))
+        differs = conforms(pl.schema, out.frame())
+        return Run(out, pl, tuple(Problem("PL1", f"the run differs from its plan: {d}")
+                                  for d in differs), tuple(warnings), False, 1)
+    from .steps import SETTINGS as STEPS
+    if expression.tool.core and expression.tool.name in STEPS:
+        from .steps import StepFails, run_step
+        warnings = list(pl.warnings)
+        try:
+            out = run_step(planner.step_spec, inputs, pl.schema, table_id or (
+                previous.id if previous is not None else uuid.uuid4().hex), previous, warnings)
+        except StepFails as e:
             return Run(None, pl, (e.problem,), tuple(warnings))
         differs = conforms(pl.schema, out.frame())
         return Run(out, pl, tuple(Problem("PL1", f"the run differs from its plan: {d}")
@@ -434,6 +446,7 @@ class _Runner:
     def call(self, kwargs: dict) -> _Outcome:
         fn = self.e.tool.fn
         error = None
+        kwargs = {k: for_tool(v) for k, v in kwargs.items()}        # NS10: a tool sees None
         for _attempt in range(1 + (self.retries or 0)):
             try:
                 value = fn(**kwargs)

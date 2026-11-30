@@ -138,3 +138,5 @@ U29 (50), the input place (the spread, §J, limited).
   the one-level primitive (owner, 2026-11-23: "we can add features to widen
   recursively, but we can do that layer; just make a note"). Roadmap
   phase 5.
+
+**Built in the new core** (2026-11-29, `canonical/steps.py`, as `core.unnest`): into columns: records by field, mappings by key, sequences by place (`var0`, …), a unit fails its row, names clashing with kept columns suffixed. Checked against pandas (`json_normalize`, one level) where pandas is right; a property at 20,000: every step conforms to its plan, its lineage naming real cells.
