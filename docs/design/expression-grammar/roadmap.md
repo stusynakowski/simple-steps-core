@@ -84,7 +84,12 @@ known failures; core asks 36/39; the core-asks probe 85/85).
    are fine"); in the table's current order, as windows ("yes").
 2. **The app's surface on the new core**, gated by **the core-asks probe
    ported to it**: the view the app reads (`k.view`), a cell's recipe and
-   `run_cell`, `clear`, media (images, Plotly figures).
+   `run_cell`, `clear`, media (images, Plotly figures). **Its design:
+   [app-surface.md](app-surface.md)** (owner, 2026-12-01): one library for
+   the UI, a Python session and a script; the app pulls core's reader
+   (shorthand and longhand, `read(text) == eval(text)`); staging in the
+   browser, the rest on the server; many kernels, each versioned; the
+   order of work in its §9.
 3. **Phase 5's execution features**: a worker for `time_limit` and `pace`
    beyond one call at a time, a call's own progress (now refused, RN0).
 4. **Phase 6, the switch**, as 2.0, all at once, when the probe passes.
