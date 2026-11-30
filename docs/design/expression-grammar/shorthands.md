@@ -157,6 +157,7 @@ owner's yes before they land on `core-handover`):
 | `pivot(wf["w"], index=, columns=, values=, aggfunc=)` | `core.pivot[once](table=wf["w"], rows=, names_from=, values_from=, agg=)`: pandas' words |
 | `melt(wf["w"], id_vars=, var_name="variable", value_name="value")` | `core.unpivot[once](table=wf["w"], keep=, names_to=, values_to=)`: pandas' words and defaults, said |
 | `unpivot(wf["w"], keep=, names_to=, values_to=)`, `fill(wf["w"], columns=, direction=, by=, limit=)` | `core.unpivot`, `core.fill`, in core's own words |
+| `t[mod.auto()](…)` | the verb today's rules choose (`checks.infer_verb`), from the tool's signature when written, never the data, never stored: `source` (no step read), `pipe` (a `DataFrame` first), `expand` (a list returned), else `map` (a `bool` too: a column, `filter` said). Today's fold rule (`acc, x`) is refused (RP0): the new core has no fold; today's "a single row" rule is dropped (it read the data). Checked against today's choices |
 
 **Methods on picks** (owner, 2026-11-30: "pick needs to work"; the list
 "a good start"; a result usable as a step of its own or as an argument,

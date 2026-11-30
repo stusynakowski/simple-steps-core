@@ -43,7 +43,7 @@ from .types import Schema
 HOW = {"map": (), "filter": (), "expand": ("keep",), "collapse": ("by",), "assign": (),
        "sweep": None, "pipe": (), "source": (),
        # proposed (roadmap step 1, awaiting the owner's yes)
-       "transform": ("by",), "rolling": ("n", "by"), "expanding": ("by",)}
+       "transform": ("by",), "rolling": ("n", "by"), "expanding": ("by",), "auto": ()}
 WRAPS = {"retry": ("times",), "timeout": ("seconds",), "try_except": ("default",),
          "breaker": ("after",), "expect": ("rows",), "cast": None, "name": ("to",)}
 TABLE = {"select": ("columns", "rows"), "drop": ("columns",), "slice": ("start", "stop", "at"),
@@ -348,6 +348,10 @@ def open_(w: Any, schemas: Mapping[str, Schema], step: str) -> Opened:
                                 "keep one"))
         return Opened(None, (), tuple(problems))
     verb = how[0] if how else None
+    if verb is not None and verb.name == "auto":
+        verb = _auto(w, said, problems)
+        if verb is None:
+            return Opened(None, tuple(said), tuple(problems))
     if verb is not None and verb.name == "sweep":
         w = _sweep_values(verb, w)
     if verb is not None and verb.name == "pipe" and w.positional and w.tool.parameters:
@@ -394,6 +398,43 @@ def _computed_steps(computed: Mapping[str, Computed], bindings: dict, step: str,
             said.append(f"{name} ← {c.written}: the step {helper!r}, one row per group, each row's "
                         f"looked up on {c.by.columns!r}")
     return steps, lookups
+
+
+#: a first parameter named like an accumulator: a fold (today's rule 008 K2)
+ACCUMULATOR_NAMES = frozenset({"acc", "accumulator", "memo", "carry"})
+
+
+def _auto(w: Written, said: list, problems: list) -> Verb | None:
+    """``mod.auto()`` (proposed): today's choice rules (checks.infer_verb),
+    decided from the tool's signature when written, never from the data;
+    never stored: it opens into the verb it chose, and says why."""
+    import pandas as pd
+    tool = w.tool
+    params = [p for p in tool.parameters]
+    given = {k for k, _ in w.keywords}
+    needed = [p.name for p in params if p.required and p.name not in given]
+    if not any(isinstance(v, Pick) for v in (*w.positional, *(v for _, v in w.keywords))):
+        said.append("auto: source, as it reads no step")
+        return Verb("source")
+    first = params[0] if params else None
+    if first is not None and first.name not in given and first.type is pd.DataFrame:
+        said.append(f"auto: pipe, as {first.name!r} is a DataFrame: the tool gets the whole table")
+        return Verb("pipe")
+    if len(needed) >= 2 and needed[0] in ACCUMULATOR_NAMES:
+        problems.append(Problem("RP0", f"auto: {needed[0]!r} names an accumulator, a fold, which "
+                                       f"comes later", "write mod.collapse(…) with a tool taking a list"))
+        return None
+    returns = tool.returns
+    origin = typing.get_origin(returns) or returns
+    if returns is bool:
+        said.append("auto: map, as it returns a bool per row: a column of them; to keep rows, write "
+                    "mod.filter()")
+        return Verb("map")
+    if origin in (list, tuple, set):
+        said.append("auto: expand, as it returns many values per row: each its own row")
+        return Verb("expand")
+    said.append("auto: map, applying it per row")
+    return Verb("map")
 
 
 def _sweep_values(verb: Verb, w: Written) -> Written:

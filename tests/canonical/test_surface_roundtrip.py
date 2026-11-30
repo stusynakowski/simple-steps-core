@@ -77,7 +77,9 @@ def an_argument(draw):
 
 @st.composite
 def written(draw):
-    kind = draw(st.sampled_from(["how", "wrap", "table", "combine", "method", "load"]))
+    kind = draw(st.sampled_from(["how", "wrap", "table", "combine", "method", "load", "auto"]))
+    if kind == "auto":                              # proposed (branch phase4-proposed)
+        return draw(st.sampled_from(TOOLS))[mod.auto()](Pick("p"))
     if kind == "how":
         verb = draw(st.sampled_from(["map", "filter", "expand", "collapse", "assign", "pipe"]))
         tool = {"map": CATALOG["to_f"], "filter": CATALOG["hot"], "expand": CATALOG["parts"],
