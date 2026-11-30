@@ -62,8 +62,16 @@ output schema from the types (each_row, each_group, once; place, keep_if,
 unnest into rows or columns, rename, keep_input), with R11, R12, R17, R22,
 R23, R26, C2 and the plan's own RP0–RP6 (proposed, conditions.md). Two
 properties at 20,000: any expression is planned or refused, never a crash;
-every expression valid as written is planned, its names unique. **Next:**
-running it (each call, each cell's state, lineage per cell: hooks 5 and 7),
+every expression valid as written is planned, its names unique. **Identity**
+(2026-11-29, `canonical/table.py`, [identity.md](identity.md)): a `Table`
+holds pandas data, every cell's id (its table id, row id and column id) and
+the sparse state table (state, reason, the cells it came from); each edit
+gives a new table keeping every id it can (insert, delete, reorder, set,
+rename, add, drop; replace matched by a declared key); `hold` and `resolve`
+keep a pick of particular rows by row id and its columns by column id
+(ID1 a row gone, ID2 a column gone, ID3 another table). A property: through
+20,000 random edit sequences a held pick finds the same cell, or says its
+row is gone. **Next:** running it (each call, each cell's state, lineage per cell: hooks 5 and 7),
 the run checked against its plan by `conforms` (foundation 4).
 
 **How the owner works** (memory, and these pages): small pieces; a test
@@ -104,6 +112,7 @@ when it is switched over (phase 6). CLAUDE.md is unchanged.
 | when the app moves | **"all at once; this will be a full version change"** | one switch at phase 6, as **2.0**; the old syntax isn't kept beside the new |
 | a release for phase 2's fixes | (follows) no interim **1.0.x**; they reach the app in 2.0 | read from "a full version change"; to be confirmed |
 | phase 5's first feature | **"progress and cancel are still there"** | execution's progress and cancel (the app's K23) come first in phase 5 |
+| how a row keeps its identity (asked 2026-11-29) | **"yes make sure cell identity is defined in the core change"**; the owner's idea: identity tied to the cells, in the state table | [identity.md](identity.md): a cell id is its row id and column id, held with its state and lineage; picks of particular rows follow them; a replaced table matched by a declared key, else its picks re-apply their row numbers and say so |
 | what the new core's tables sit on (asked 2026-11-29) | **"pandas underneath"** | the data stays pandas (users' tools take and give `DataFrame`s; saving to Parquet works); the plan reasons in **core's own column types** on top, so pandas' quirks (an int column turned float, `NaN` as a gap) stay out of the rules |
 
 **Extensions, later**: writing to databases or files, streaming, work

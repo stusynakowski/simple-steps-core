@@ -53,6 +53,9 @@ column.
 | **state** | a **step state** (`staged`, `completed`, `stale`, `failed`, `invalid`) or a **cell state** (`absent`, `known`, `maybe`, `pending`, `blocked`, `failed`, `invalid`). The view marks a `known` cell of a stale step `stale`: a mark, not a cell state | step *status* |
 | **problem**, **warning** | a structured reason a step can't run or ran badly (code, message, step, row or argument); a warning doesn't block | plain-string problems |
 | **row id** | core's identity for a row. **Never shown or written** | — |
+| **column id** | core's identity for a column, kept through a rename. **Never shown or written** (the new core, 2026-11-29: [identity.md](expression-grammar/identity.md)) | — |
+| **table id** | core's identity for a step's table, kept when its data is replaced. **Never shown** (identity.md) | — |
+| **cell id** | a cell's identity: its table id, row id and column id. Held in the **state table** beside the data, with the cell's state, reason and lineage. **Never shown** (identity.md) | — |
 | **row number** | a row's position, `0…n-1`, in its step's current order, shown as `#<step>` | *placement* |
 | **lineage** | the `#<ancestor>` columns: for each ancestor, the row number(s) this row came from | *trace column* |
 | **aligned** | two steps whose rows are the same rows, in any order | *origin* |
