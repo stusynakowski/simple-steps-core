@@ -125,7 +125,7 @@ and distinct.
 `core.take(table=…, sample=10, seed=1)`: n rows drawn at random, **`seed=`
 required**, so the same inputs give the same rows and a rerun reuses its
 result. Drawn after the pick, before sort and distinct; their order kept as
-in the table. `sample=` above the row count: refused, naming the count.
+in the table. `sample=` above the row count: refused, naming the count. **TK27**: `sample=` with no `seed=`, or more rows than there are, refused. **Built** 2026-11-30.
 
 ## H. The three places
 

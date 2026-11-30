@@ -73,6 +73,8 @@ def test_nest_a_rows_columns_a_gap_a_missing_key():
 def test_nest_rows_then_unnest_gives_the_rows_back_a_gap_absent_again():
     t = Table.of(pd.DataFrame({"g": ["a", "b", "a"], "x": [1.0, None, 3.0]}), id="P")
     nested = step("nest", t, by=["g"], columns=["x"]).output
+    extra = Table.of(pd.DataFrame({"g": ["a"], "x": [1.0], "y": [2]}), id="P")
+    refused("nest", extra, "NS23", by=["g"], columns=["x"])          # owner: an error, never assumed
     back = run(core.unnest[mod.calls.once()](table=Pick("n"), column="x", into="rows"), {"n": nested}, "s").output
     assert rows_of(back.frame(), ["g", "x"]) == rows_of(t.frame(), ["g", "x"])
     assert back.state(back.cell(2, "x")).state == "absent"                            # NS10
@@ -168,7 +170,7 @@ def step_cases(draw):
     kind = draw(st.sampled_from(["rename", "convert", "nest_cols", "nest_rows", "unnest", "unpivot",
                                  "fill", "pivot"]))
     s = {"rename": dict(to={"v": "w"}), "convert": dict(to={"v": int}, round="down"),
-         "nest_cols": dict(columns=["n", "v"], into="info"), "nest_rows": dict(by=["k"], columns=["v"]),
+         "nest_cols": dict(columns=["n", "v"], into="info"), "nest_rows": dict(by=["k"], columns=["n", "v", "l"]),
          "unnest": dict(column="l", into=draw(st.sampled_from(["rows", "columns"]))),
          "unpivot": dict(keep=["k", "n"], names_to="col", values_to="val"),
          "fill": dict(columns=["v"], direction=draw(st.sampled_from(["down", "up"])),

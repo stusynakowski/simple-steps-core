@@ -187,7 +187,7 @@ def _scope_fits(param: str, over: Any, calls: str, out: list) -> None:
 
 
 def _scope_text(over: Any) -> str:
-    return ("group(by=…)" if isinstance(over, Group) else "window(n)"
+    return ("group(by=…)" if isinstance(over, Group) else "a window"
             if isinstance(over, Window) else repr(over))
 
 

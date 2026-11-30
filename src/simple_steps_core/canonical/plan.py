@@ -306,6 +306,8 @@ class _Planner:
             if self.calls == "each_row":
                 if over is None or isinstance(over, Window):
                     picks.append((a.param, a.source))
+                    if isinstance(over, Window) and over.by is not None:
+                        picks.append((f"{a.param}'s window key", over.by))
                 elif isinstance(over, Group):
                     picks += [(a.param, a.source), (f"{a.param}'s group key", over.by)]
             elif self.calls == "each_group" and over == "group":

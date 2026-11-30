@@ -108,7 +108,9 @@ def _value_text(value: Any) -> str:
     if isinstance(value, Group):
         return f"group(by={_pick_text(value.by)})"
     if isinstance(value, Window):
-        return f"window({value.n})"
+        parts = ([str(value.n)] if value.n is not None else []) + (
+            [f"by={_pick_text(value.by)}"] if value.by is not None else [])
+        return f"window({', '.join(parts)})"
     raise TextError(f"a {type(value).__name__} can't be written as a literal: "
                     f"literals are None, True, False, numbers, text, lists, tuples, "
                     f"dicts, and the types {', '.join(TYPES)}")
@@ -337,9 +339,11 @@ class _Reader:
                 if node.args or [kw.arg for kw in node.keywords] != ["by"]:
                     self.refuse(node, "group takes by=, a pick: group(by=wf[\"p\"][\"k\"])")
                 return Group(self.value(node.keywords[0].value))
-            if node.keywords or len(node.args) != 1:
-                self.refuse(node, "window takes one whole number: window(3)")
-            return Window(self.value(node.args[0]))
+            if len(node.args) > 1 or any(kw.arg != "by" for kw in node.keywords):
+                self.refuse(node, "window takes a whole number and by=: window(3), window(), "
+                                  "window(3, by=wf[\"p\"][\"k\"])")
+            by = next((self.value(kw.value) for kw in node.keywords), None)
+            return Window(self.value(node.args[0]) if node.args else None, by)
         except TypeError as e:
             self.refuse(node, str(e))
 

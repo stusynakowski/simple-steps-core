@@ -266,21 +266,26 @@ class Group:
 
 @dataclass(frozen=True)
 class Window:
-    """``window(n)``: this row and the *n* before it."""
+    """``window(n)``: this row and the *n* before it; ``window()``, every row
+    from the first (a growing window: cumsum); ``by=`` keeps it inside the
+    row's group (owner, 2026-11-30). In the table's current order."""
 
-    n: int
+    n: int | None = None
+    by: Pick | None = None
 
     def __post_init__(self) -> None:
-        if not _row_number(self.n) or self.n < 0:
+        if self.n is not None and (not _row_number(self.n) or self.n < 0):
             raise TypeError(f"window(n) takes a whole number, 0 or more, not {self.n!r}")
+        if self.by is not None and not isinstance(self.by, Pick):
+            raise TypeError(f"window(by=…) takes a pick, wf[\"p\"][\"k\"], not {self.by!r}")
 
 
 def group(by: Pick) -> Group:
     return Group(by)
 
 
-def window(n: int) -> Window:
-    return Window(n)
+def window(n: int | None = None, by: Pick | None = None) -> Window:
+    return Window(n, by)
 
 
 def source(value: Any) -> Source:

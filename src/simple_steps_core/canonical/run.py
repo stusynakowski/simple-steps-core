@@ -429,8 +429,13 @@ class _Runner:
         if isinstance(over, Group):                   # this row's group, by its key
             of, groups = self.grouping(f"by:{over.by.columns}", src, rows, over.by.columns)
             return groups[of[members[0]]]
-        at = rows.index(members[0])                   # a window: this row and the n before
-        return rows[max(0, at - over.n):at + 1]
+        order = rows                                  # a window, in the current order
+        if over.by is not None:                       # … inside this row's group
+            of, groups = self.grouping(f"by:{over.by.columns}", src, rows, over.by.columns)
+            order = groups[of[members[0]]]
+        at = order.index(members[0])
+        start = 0 if over.n is None else max(0, at - over.n)  # window(): from the first row
+        return order[start:at + 1]
 
     def converted(self, param: str, value: Any, cell: CellId) -> tuple[Any, CellState | None]:
         to = self.converts.get(param)
@@ -728,7 +733,13 @@ class _Runner:
                 group_rows[name] = tuple(tuple(g) for g in gs)
                 scope = ("group", name)
             else:
-                scope = ("window", over.n)
+                gname = None
+                if over.by is not None:
+                    gname = f"by:{over.by.columns}"
+                    of, gs = self.grouping(gname, src, rows, over.by.columns)
+                    groups[gname] = MappingProxyType({o: of[r] for o, r in row_of.items()})
+                    group_rows[gname] = tuple(tuple(g) for g in gs)
+                scope = ("window", over.n, gname)
             for c in _names(a.source, table):
                 written_from.append((table.id, table.column_id(c), scope))
         for i, name in enumerate(names):

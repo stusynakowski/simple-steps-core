@@ -154,6 +154,15 @@ def spec_of(e: Expression, schemas: Mapping[str, Schema], problems: list) -> Spe
                           "into= is for a row's columns")
         if cols and by and set(cols) & set(by):
             refuse("RF8", "a column is nested, or a key: not both")
+        if cols and by:
+            left = [n for n in names if n not in cols and n not in by]
+            if left:                       # NS23: nothing assumed about a column with no one value
+                refuse("NS23", f"{', '.join(map(repr, left))} {'is' if len(left) == 1 else 'are'} neither "
+                               f"nested nor a key: one row per group has no one value for "
+                               f"{'it' if len(left) == 1 else 'them'}",
+                       f"nest {'it' if len(left) == 1 else 'them'} (columns={list(cols) + left}), make "
+                       f"{'it' if len(left) == 1 else 'them'} a key, or pick only the columns wanted: "
+                       f"table=wf[{pick.step!r}][{list(by) + list(cols)}]")
         out.update(columns=cols, by=by, into=into)
     elif kind == "unnest":
         col = columns("column", required=True, one=True)
@@ -239,9 +248,6 @@ def schema_of_step(spec: Spec, schemas: Mapping[str, Schema], warnings: list) ->
         nested = [Column(n, (list[cols[n].type | None] if cols[n].gaps is not False else list[cols[n].type])
                          if cols[n].type is not None else list, "declared", False)
                   for n in s["columns"]]
-        dropped = [n for n in names if n not in s["by"] and n not in s["columns"]]
-        if dropped:
-            warnings.append(f"NS23: {', '.join(map(repr, dropped))} neither nested nor a key: left out")
         return Schema(tuple(keys + nested), Rows(min(1, rows.at_least), rows.at_most))
     if spec.kind == "unnest":
         c = cols[s["column"]]

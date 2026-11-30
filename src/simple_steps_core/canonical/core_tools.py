@@ -36,7 +36,7 @@ from .rows import Condition, evaluate
 from .table import CellId, CellState, Lineage, Table
 from .types import Column, Rows, Schema, is_gap
 
-TAKE_SETTINGS = ("table", "sort", "descending", "distinct", "undecided")
+TAKE_SETTINGS = ("table", "sort", "descending", "distinct", "undecided", "sample", "seed")
 
 
 @dataclass(frozen=True)
@@ -46,6 +46,8 @@ class TakeSpec:
     descending: frozenset[str]
     distinct: tuple[str, ...] | None          # None: no distinct; () never
     undecided: str
+    sample: int | None = None                 # n rows drawn, seeded (take.md §G.2)
+    seed: int | None = None
 
 
 def take_spec(e: Expression, schema: Schema | None, problems: list) -> TakeSpec | None:
@@ -106,6 +108,23 @@ def take_spec(e: Expression, schema: Schema | None, problems: list) -> TakeSpec 
     undecided = setting.get("undecided", "drop")
     if undecided not in ("drop", "keep"):
         refuse("RF8", f"core.take's undecided= is \"drop\" or \"keep\", not {undecided!r}")
+    sample, seed = setting.get("sample"), setting.get("seed")
+    whole = lambda v: isinstance(v, int) and not isinstance(v, bool)  # noqa: E731
+    if sample is not None:
+        if not (whole(sample) and sample > 0):
+            refuse("RF9", f"core.take's sample= is a whole number above 0, not {sample!r}")
+        if seed is None:
+            refuse("TK27", "core.take's sample= draws at random, so it needs seed=: the same inputs "
+                           "then give the same rows (owner, 2026-11-30)", "seed=1")
+        elif not whole(seed):
+            refuse("RF9", f"core.take's seed= is a whole number, not {seed!r}")
+        if schema is not None:
+            from .plan import _rows_of
+            exact = _rows_of((pick, schema)).exact
+            if exact is not None and whole(sample) and sample > exact:
+                refuse("TK27", f"core.take draws sample={sample} rows, and the table has {exact}")
+    elif seed is not None:
+        refuse("RF8", "core.take's seed= goes with sample=")
     if schema is not None:
         out_names = _picked_names(pick, schema)
         for kind, cols in (("sort", sort), ("distinct", distinct or ())):
@@ -122,7 +141,7 @@ def take_spec(e: Expression, schema: Schema | None, problems: list) -> TakeSpec 
                                else {"sort": "TK17", "distinct": "TK20"}[kind], f"{c!r} {why}")
     if problems:
         return None
-    return TakeSpec(pick, sort, descending, distinct, undecided)
+    return TakeSpec(pick, sort, descending, distinct, undecided, sample, seed)
 
 
 def _picked_names(pick: Pick, schema: Schema) -> tuple[str, ...]:
@@ -149,6 +168,8 @@ def take_schema(spec: TakeSpec, schema: Schema) -> Schema:
     names = _picked_names(spec.pick, schema)
     columns = tuple(schema.column(n) or Column(n) for n in names)
     rows = _rows_of((spec.pick, schema))
+    if spec.sample is not None:
+        rows = Rows.exactly(spec.sample) if rows.exact is not None else Rows(spec.sample, spec.sample)
     if spec.distinct is not None:
         rows = Rows(min(1, rows.at_least), rows.at_most)
     return Schema(columns, rows, schema.columns_known)
@@ -223,6 +244,14 @@ def run_take(spec: TakeSpec, table: Table, table_id: str, previous: Table | None
 
     def value(r: int, c: str) -> Any:
         return table.value(CellId(table.id, r, table.column_id(c)))
+
+    if spec.sample is not None:                      # drawn after the pick, seeded (§G.2)
+        import random
+        if spec.sample > len(rows):
+            raise TakeFails(Problem("TK27", f"core.take draws sample={spec.sample} rows, and the "
+                                            f"table has {len(rows)}"))
+        chosen = set(random.Random(spec.seed).sample(range(len(rows)), spec.sample))
+        rows = [r for i, r in enumerate(rows) if i in chosen]          # in the table's order
 
     for c in reversed(spec.sort):                    # stable, so the last key first (TK14)
         present = [r for r in rows if not is_gap(value(r, c))]

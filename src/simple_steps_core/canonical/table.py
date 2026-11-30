@@ -113,11 +113,15 @@ class Lineage:
             elif scope[0] == "group":
                 g = self.groups.get(scope[1], {}).get(cell.row)
                 rows = () if g is None else self.group_rows[scope[1]][g]
-            else:                                    # ("window", n), in the order read
+            else:                                    # ("window", n, grouping), in the order read
                 order = self.all_rows.get(table, ())
+                if len(scope) > 2 and scope[2] is not None:
+                    g = self.groups.get(scope[2], {}).get(cell.row)
+                    order = () if g is None else self.group_rows[scope[2]][g]
                 me = self.rows.get(cell.row)
                 at = order.index(me) if me in order else None
-                rows = () if at is None else order[max(0, at - scope[1]):at + 1]
+                start = 0 if at is None or scope[1] is None else max(0, at - scope[1])
+                rows = () if at is None else tuple(order[start:at + 1])
             out += [CellId(table, r, column) for r in rows]
         return tuple(out)
 

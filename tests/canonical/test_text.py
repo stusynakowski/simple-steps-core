@@ -157,7 +157,8 @@ picks = st.builds(
               st.builds(slice, st.one_of(st.none(), row_number), st.one_of(st.none(), row_number))),
     st.one_of(st.none(), st.text(max_size=5), st.lists(st.text(max_size=5), min_size=1, max_size=3)))
 values = st.one_of(literals, picks, st.builds(Resource, st.text(min_size=1, max_size=5)),
-                   st.builds(Group, picks), st.builds(Window, st.integers(0, 20)))
+                   st.builds(Group, picks),
+                   st.builds(Window, st.one_of(st.none(), st.integers(0, 20)), st.one_of(st.none(), picks)))
 tools = st.one_of(st.sampled_from([Tool.of(f) for f in TOOLS]),
                   st.sampled_from(sorted(CORE_TOOLS)).map(lambda n: getattr(core, n)))
 
