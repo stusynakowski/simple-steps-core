@@ -84,8 +84,19 @@ A time limit, pace and a call's own progress refused until phase 5 (RN0). A
 property at 20,000: every run of a generated valid expression, real tools on
 generated tables, conforms to its plan, and its lineage names real cells (it
 found a group's rows landing out of order, R20, and a zero-row grouping).
-**A computed step's ids across reruns** (2026-11-29): each output row's row key (its input row, group key or item); a rerun given the previous output keeps their row ids and its columns' ids by name (identity.md §2); a property at 20,000 through random input edits. **Next:** steps and a kernel on the new core: a workflow of steps, staleness
-read off stored results (foundation 1), saving with the state table.
+**A computed step's ids across reruns** (2026-11-29): each output row's row key (its input row, group key or item); a rerun given the previous output keeps their row ids and its columns' ids by name (identity.md §2); a property at 20,000 through random input edits. **A kernel** (2026-11-29, `canonical/kernel.py`; model.md §8.1, SM): the
+workflow and a store of results by run key (spec id and the inputs' data
+versions), and **every state read off the two**, no flags (foundation 1):
+staged, completed, failed, stale with its reason ("input 'p''s data
+changed", "the step changed", "its tool changed", "the last run was
+cancelled"), invalid. `run(x)` makes x current, its inputs first. A spec id
+holds a pick's rows by row id, so a sort upstream leaves it; a data step's
+spec is its table id, its data in the run key. Picks follow their rows and
+renamed columns, the text showing their numbers now. The store is a part
+(hook 6: `get`, `put`, `latest`). Undo is free. The law L40c as a property
+at 20,000: after any edits and runs, a fresh kernel with the same workflow
+and store reaches the same states. **Next:** core's own tools (take, join,
+…) on the new core, each primitive against its page; then saving.
 
 **How the owner works** (memory, and these pages): small pieces; a test
 that fails before; every check (`scripts/sweep.py`); the stress run before a

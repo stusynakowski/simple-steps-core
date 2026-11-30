@@ -1,0 +1,476 @@
+"""A kernel on the new core: steps in a workflow, results in a store, and
+every state read off the two (model.md §8.1, the session model SM;
+roadmap phase 3, foundation 1).
+
+**Two things are kept, and nothing else:** the workflow (each step's data,
+or its expression and the picks in it, held by identity) and a **store** of
+results, each filed under its **run key**: a hash of the step's **spec id**
+and the **data versions** of the inputs it read. The store is a part that
+can be swapped (hook 6): anything with ``get``, ``put`` and ``latest``.
+
+**Every state is derived when asked**, never kept as a flag:
+
+| A step is | When |
+|---|---|
+| ``invalid`` | its expression has problems now (its plan, or a pick whose row is gone) |
+| ``completed`` | the store holds a result for its run key now |
+| ``failed`` | as ``completed``, and that result has failed cells |
+| ``stale`` | no result for its run key now, but an earlier one; with the reason, the difference between the two keys |
+| ``staged`` | no result at all |
+
+A data step is ``completed``: its data is its result. An **empty step** (no
+expression yet) is a 1×1 table holding ``"empty"``, its column named after
+the step, ``staged``, and nothing can read it.
+
+The **spec id** hashes the expression's canonical text with each pick's rows
+held by **row id**, never row number, so an input sorted leaves the step's
+spec as it was; with the tool's code and the spec ids of what it reads. A
+**data version** hashes a table's values, names, row and column ids and
+states: lineage names ids, so they are part of what a result was made from.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import inspect
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field, replace
+from typing import Any, Protocol
+
+import pandas as pd
+
+from .components import Expression, Group, Modifier, Pick, Tool
+from .conditions import Problem
+from .plan import Plan, plan
+from .run import Cancel, Event, run
+from .table import Held, Table, hold, resolve
+from .text import from_text, to_text
+from .types import Schema, schema_of
+
+
+# ── the store (hook 6) ──────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class Record:
+    """One result in the store: the step's output for one run key, and what
+    the key was made of (so a stale step can say why)."""
+
+    run_key: str
+    step: str
+    spec_id: str
+    tool: str                                  # the tool's code, hashed
+    inputs: tuple[tuple[str, str], ...]        # (step, data version) of each read
+    output: Table
+    warnings: tuple[str, ...] = ()
+    problems: tuple[Problem, ...] = ()
+    cancelled: bool = False
+
+
+class Store(Protocol):
+    """Where results are kept: anything with these three."""
+
+    def get(self, run_key: str) -> Record | None: ...
+    def put(self, record: Record) -> None: ...
+    def latest(self, step: str) -> Record | None: ...
+
+
+class MemoryStore:
+    """Results kept in memory, every one of them (how many to keep is K22's)."""
+
+    def __init__(self) -> None:
+        self._by_key: dict[str, Record] = {}
+        self._by_step: dict[str, list[Record]] = {}
+
+    def get(self, run_key: str) -> Record | None:
+        r = self._by_key.get(run_key)
+        return None if r is None or r.cancelled else r
+
+    def put(self, record: Record) -> None:
+        if not record.cancelled:
+            self._by_key[record.run_key] = record
+        self._by_step.setdefault(record.step, []).append(record)
+
+    def latest(self, step: str) -> Record | None:
+        found = self._by_step.get(step)
+        return found[-1] if found else None
+
+
+# ── steps ───────────────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class StepState:
+    """What is true of a step now: its state, why (for stale), and what is
+    said."""
+
+    step: str
+    state: str
+    reason: str | None = None
+    problems: tuple[Problem, ...] = ()
+    warnings: tuple[str, ...] = ()
+
+
+@dataclass
+class _Step:
+    name: str
+    table_id: str
+    data: Table | None = None                  # a data step (or the empty step)
+    expression: Expression | None = None       # with its picks as last resolved
+    held: dict[tuple, Held] = field(default_factory=dict)
+    empty: bool = False
+
+
+def _sha(*parts: Any) -> str:
+    h = hashlib.sha256()
+    for p in parts:
+        h.update(repr(p).encode())
+        h.update(b"\x00")
+    return h.hexdigest()
+
+
+def data_version(table: Table) -> str:
+    """A hash of a table's values, names, ids and states."""
+    columns = [(name, [repr(v) for v in table.data[name].tolist()]) for name in table.names]
+    states = sorted((c.row, c.column, s.state, s.reason) for c, s in table.states.items())
+    return _sha(table.id, table.names, table.column_ids, table.row_ids, columns, states)
+
+
+def tool_code(tool: Tool) -> str:
+    """A hash of a tool's code: its source, or its bytecode when there is none."""
+    fn = tool.fn
+    if fn is None:
+        return _sha("core", tool.name)
+    try:
+        return _sha(inspect.getsource(fn))
+    except (OSError, TypeError):
+        code = getattr(fn, "__code__", None)
+        return _sha(code.co_code, code.co_consts) if code is not None else _sha(repr(fn))
+
+
+class Kernel:
+    """One live workflow: its catalog of tools, its resources, its steps in
+    order, and the store of their results."""
+
+    def __init__(self, tools: Iterable[Tool | Callable] = (), resources: Mapping[str, Any] | None = None,
+                 store: Store | None = None) -> None:
+        self.tools: dict[str, Tool] = {}
+        for t in tools:
+            tool = t if isinstance(t, Tool) else Tool.of(t)
+            self.tools[tool.name] = tool
+        self.resources = dict(resources or {})
+        self.store: Store = store if store is not None else MemoryStore()
+        self._steps: dict[str, _Step] = {}
+        self._next_table = 0
+
+    # ── the workflow ────────────────────────────────────────────────────────
+    @property
+    def steps(self) -> tuple[str, ...]:
+        return tuple(self._steps)
+
+    def __setitem__(self, name: str, value: Any) -> None:
+        """A step given: data (a DataFrame, a Table, one value), None (the
+        empty step), an expression, or its canonical text. Data given to a
+        data step that exists replaces its table, keeping its identity
+        (identity.md §2). Runs nothing."""
+        if not isinstance(name, str) or not name.isidentifier():
+            raise ValueError(f"a step's name is a Python name, not {name!r}")
+        step = self._steps.get(name) or _Step(name, self._table_id())
+        if isinstance(value, str):
+            value = from_text(value, self.tools)
+        if isinstance(value, Expression):
+            step.data, step.empty, step.expression = None, False, value
+            step.held = {}
+            self._steps[name] = step
+            self._hold(step)
+            return
+        step.expression, step.held = None, {}
+        if value is None:
+            step.data, step.empty = Table.of(pd.DataFrame({name: ["empty"]}), id=step.table_id), True
+        elif isinstance(value, Table):
+            step.data, step.empty, step.table_id = value, False, value.id
+        else:
+            frame = value if isinstance(value, pd.DataFrame) else pd.DataFrame({name: [value]})
+            if step.data is not None and not step.empty:
+                step.data = step.data.replace(frame)
+            else:
+                step.data = Table.of(frame, id=step.table_id)
+            step.empty = False
+        self._steps[name] = step
+
+    def edit(self, name: str, change: Callable[[Table], Table]) -> None:
+        """A data step's table edited in place, by *change* (a Table's own
+        edits keep every id they can: identity.md §2)."""
+        step = self._data_step(name)
+        out = change(step.data)
+        if not isinstance(out, Table) or out.id != step.table_id:
+            raise ValueError("an edit gives the step's table, edited (Table.insert_rows, "
+                             "set_value, …)")
+        step.data = out
+
+    def table(self, name: str) -> Table | None:
+        """A step's table now: its data, or its current output (else its
+        latest, stale; else None)."""
+        step = self._step(name)
+        if step.data is not None:
+            return step.data
+        record = self._current(name) or self.store.latest(name)
+        return record.output if record is not None else None
+
+    def expression(self, name: str) -> Expression | None:
+        """A step's expression, its picks at their rows' numbers now."""
+        step = self._step(name)
+        if step.expression is None:
+            return None
+        resolved, _ = self._resolved(step)
+        return resolved or step.expression
+
+    def text(self, name: str) -> str | None:
+        e = self.expression(name)
+        return None if e is None else to_text(e)
+
+    # ── states ──────────────────────────────────────────────────────────────
+    def plan(self, name: str) -> Plan:
+        step = self._step(name)
+        if step.expression is None:
+            return Plan(schema_of(step.data.frame()))
+        e, problems = self._resolved(step)
+        if problems:
+            return Plan(None, problems)
+        return plan(e, self._schemas(name), name)
+
+    def state(self, name: str) -> StepState:
+        step = self._step(name)
+        if step.empty:
+            return StepState(name, "staged", "an empty step: give it an expression")
+        if step.data is not None:
+            return StepState(name, "completed")
+        pl = self.plan(name)
+        if not pl.valid:
+            return StepState(name, "invalid", problems=pl.problems, warnings=pl.warnings)
+        key = self._run_key(name)
+        current = self.store.get(key) if key is not None else None
+        if current is not None:
+            failed = any(s.state == "failed" for s in current.output.states.values())
+            return StepState(name, "failed" if failed else "completed",
+                             warnings=current.warnings, problems=current.problems)
+        latest = self.store.latest(name)
+        if latest is None:
+            return StepState(name, "staged", warnings=pl.warnings)
+        return StepState(name, "stale", self._why_stale(name, latest), warnings=pl.warnings)
+
+    # ── running ─────────────────────────────────────────────────────────────
+    def run(self, name: str, *, on_event: Callable[[Event], None] | None = None,
+            cancel: Cancel | None = None) -> StepState:
+        """Make *name* current: first whatever it reads that isn't, then it,
+        unless the store already holds its result (model.md §8.1)."""
+        step = self._step(name)
+        if step.data is not None:
+            return self.state(name)
+        for upstream in self._reads(step):
+            if self.state(upstream).state in ("stale", "staged"):
+                up = self.run(upstream)
+                if up.state not in ("completed", "failed"):
+                    return StepState(name, "stale", f"its input {upstream!r} is {up.state}")
+        st = self.state(name)
+        if st.state != "stale" and st.state != "staged":
+            return st
+        e, _ = self._resolved(step)
+        inputs = {s: self.table(s) for s in self._reads(step)}
+        previous = self.store.latest(name)
+        result = run(e, inputs, name, resources=self.resources, on_event=on_event,
+                     cancel=cancel, table_id=step.table_id,
+                     previous=previous.output if previous is not None else None)
+        if result.output is None:
+            return StepState(name, "invalid", problems=result.problems, warnings=result.warnings)
+        self.store.put(Record(self._run_key(name), name, self._spec_id(name),
+                              tool_code(e.tool), self._input_versions(name), result.output,
+                              result.warnings, result.problems, result.cancelled))
+        if result.cancelled:
+            return StepState(name, "stale", "the last run was cancelled", warnings=result.warnings)
+        return self.state(name)
+
+    # ── inside ──────────────────────────────────────────────────────────────
+    def _table_id(self) -> str:
+        self._next_table += 1
+        return f"t{self._next_table}"
+
+    def _step(self, name: str) -> _Step:
+        if name not in self._steps:
+            raise KeyError(f"no step {name!r}: the steps are {', '.join(self._steps) or 'none'}")
+        return self._steps[name]
+
+    def _data_step(self, name: str) -> _Step:
+        step = self._step(name)
+        if step.data is None or step.empty:
+            raise ValueError(f"{name!r} isn't a data step")
+        return step
+
+    def _earlier(self, name: str) -> list[str]:
+        names = list(self._steps)
+        return names[:names.index(name)]
+
+    def _reads(self, step: _Step) -> list[str]:
+        """The steps an expression reads, in workflow order."""
+        found = {p.step for p in _picks(step.expression)}
+        return [s for s in self._earlier(step.name) if s in found]
+
+    def _schemas(self, name: str) -> dict[str, Schema]:
+        """The schema of each earlier step that can be read: its data's, its
+        current output's, or, not run yet, its plan's (model.md §8.1: an input
+        is checked as what its expression will produce)."""
+        out = {}
+        for s in self._earlier(name):
+            st = self._steps[s]
+            if st.empty:
+                continue                                   # nothing reads an empty step
+            if st.data is not None:
+                out[s] = schema_of(st.data.frame())
+                continue
+            current = self._current(s)
+            if current is not None:
+                out[s] = schema_of(current.output.frame())
+            else:
+                pl = self.plan(s)
+                if pl.schema is not None:
+                    out[s] = pl.schema
+        return out
+
+    def _hold(self, step: _Step) -> None:
+        """The expression's picks held by identity, in the tables there are now."""
+        for where, pick in _pick_places(step.expression):
+            table = self._table_of(pick.step, step.name)
+            if table is not None:
+                try:
+                    step.held[where] = hold(pick, table)
+                except (IndexError, KeyError):
+                    pass                                    # refused when planned (C2)
+
+    def _table_of(self, name: str, reader: str) -> Table | None:
+        if name not in self._steps or name not in self._earlier(reader) or self._steps[name].empty:
+            return None
+        return self.table(name)
+
+    def _resolved(self, step: _Step) -> tuple[Expression | None, tuple[Problem, ...]]:
+        """The expression, each held pick found in its table as it is now."""
+        e, problems, found = step.expression, [], {}
+        for where, held in step.held.items():
+            table = self._table_of(held.pick.step, step.name)
+            if table is None:
+                continue
+            r = resolve(held, table)
+            if r.problems:
+                problems += r.problems
+            else:
+                found[where] = (r.pick, r.held)
+        if problems:
+            return None, tuple(problems)
+        for where, (_, again) in found.items():
+            step.held[where] = again
+        # a pick not held yet (its step had no table when it was written): hold it now
+        for where, pick in _pick_places(e):
+            if where not in step.held:
+                table = self._table_of(pick.step, step.name)
+                if table is not None:
+                    try:
+                        step.held[where] = hold(pick, table)
+                    except (IndexError, KeyError):
+                        pass
+        return _with_picks(e, {w: p for w, (p, _) in found.items()}), ()
+
+    def _spec_id(self, name: str) -> str:
+        step = self._step(name)
+        if step.data is not None:
+            # a data step's spec is its identity; its data is in the run key, as a
+            # data version, so an edit says "input p's data changed"
+            return _sha("data", step.table_id)
+        held = sorted((w, h.row_ids, h.column_ids) for w, h in step.held.items())
+        # the text with each held pick's rows by id, not number: a sort upstream
+        # leaves the step's spec as it was
+        spec_e = _with_picks(step.expression, {w: replace(h.pick, rows=None)
+                                               for w, h in step.held.items()
+                                               if h.row_ids is not None})
+        upstream = [self._spec_id(s) for s in self._reads(step)]
+        return _sha("expression", to_text(spec_e), held, tool_code(step.expression.tool),
+                    sorted((k, type(v).__qualname__) for k, v in self.resources.items()), upstream)
+
+    def _input_versions(self, name: str) -> tuple[tuple[str, str], ...] | None:
+        out = []
+        for s in self._reads(self._step(name)):
+            st = self._steps[s]
+            if st.data is not None:
+                out.append((s, data_version(st.data)))
+                continue
+            current = self._current(s)
+            if current is None:
+                return None                                 # an input isn't current
+            out.append((s, data_version(current.output)))
+        return tuple(out)
+
+    def _run_key(self, name: str) -> str | None:
+        versions = self._input_versions(name)
+        return None if versions is None else _sha(self._spec_id(name), versions)
+
+    def _current(self, name: str) -> Record | None:
+        step = self._steps[name]
+        if step.expression is None:
+            return None
+        key = self._run_key(name)
+        return self.store.get(key) if key is not None else None
+
+    def _why_stale(self, name: str, latest: Record) -> str:
+        step = self._step(name)
+        if latest.cancelled:
+            return "the last run was cancelled"
+        if tool_code(step.expression.tool) != latest.tool:
+            return "its tool changed"
+        if self._spec_id(name) != latest.spec_id:
+            reads = self._reads(step)
+            changed = [s for s in reads if self._steps[s].expression is not None
+                       and self.state(s).state != "completed"]
+            return "the step changed" if not changed else f"input {changed[0]!r} changed"
+        now = dict(self._input_versions(name) or ())
+        was = dict(latest.inputs)
+        for s in self._reads(step):
+            if s not in now:
+                return f"input {s!r} isn't current"
+            if now.get(s) != was.get(s):
+                return f"input {s!r}'s data changed"
+        return "its inputs changed"
+
+
+# ── picks inside an expression ──────────────────────────────────────────────
+
+def _pick_places(e: Expression | None) -> list[tuple[tuple, Pick]]:
+    """Each pick in *e*, with where it is: a binding, or a modifier's argument
+    (or a scope's ``by``)."""
+    if e is None:
+        return []
+    out = [(("binding", n), s) for n, s in e.bindings if isinstance(s, Pick)]
+    for i, m in enumerate(e.modifiers):
+        for k, v in m.args:
+            if isinstance(v, Pick):
+                out.append((("modifier", i, k), v))
+            elif isinstance(v, Group):
+                out.append((("modifier", i, k, "by"), v.by))
+    return out
+
+
+def _picks(e: Expression | None) -> list[Pick]:
+    return [p for _, p in _pick_places(e)]
+
+
+def _with_picks(e: Expression, picks: Mapping[tuple, Pick]) -> Expression:
+    """*e* with the picks at those places replaced."""
+    if not picks:
+        return e
+    bindings = tuple((n, picks.get(("binding", n), s)) for n, s in e.bindings)
+    modifiers = []
+    for i, m in enumerate(e.modifiers):
+        args = []
+        for k, v in m.args:
+            if ("modifier", i, k) in picks:
+                v = picks[("modifier", i, k)]
+            elif ("modifier", i, k, "by") in picks:
+                v = Group(picks[("modifier", i, k, "by")])
+            args.append((k, v))
+        modifiers.append(Modifier(m.cls, m.word, tuple(args)))
+    return Expression(e.tool, tuple(modifiers), bindings)
