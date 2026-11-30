@@ -137,7 +137,8 @@ class _Planner:
             from .percolumn import plan_each_column
             return plan_each_column(self)
         if self.calls == "each_combination":
-            return self.stop("RP0", f"the plan of mod.calls.{self.calls}() is a later piece")
+            from .sweep import plan_each_combination
+            return plan_each_combination(self)
         later = [m.word for m in e.of_class("input") if m.word in ("as_keywords", "as_positions")]
         if later:
             return self.stop("RP0", f"the plan of mod.input.{later[0]} is a later piece")

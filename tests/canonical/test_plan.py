@@ -208,7 +208,7 @@ def test_rp1_several_columns_into_one_cell():
 
 def test_rp0_what_comes_later_says_so():
     refused(planned(core.combine[mod.calls.once()](table=Pick("p"))), "RP0", "core.combine")
-    refused(planned(Tool.of(to_f)[mod.calls.each_combination()](temp_c=1.0)), "RP0")
+    refused(planned(Tool.of(mean)[mod.input.nest("xs", form="dict"), mod.calls.once()](xs=X)), "RP0")
 
 
 def test_the_expressions_own_conditions_come_first():

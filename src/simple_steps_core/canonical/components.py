@@ -49,7 +49,7 @@ WORDS: typing.Mapping[str, typing.Mapping[str, tuple[str, ...]]] = MappingProxyT
         "once": (),
         "each_row": (),
         "each_group": ("by",),
-        "each_combination": (),
+        "each_combination": ("of",),
         "each_column": (),
     }),
     "run": MappingProxyType({
@@ -73,6 +73,7 @@ WORDS: typing.Mapping[str, typing.Mapping[str, tuple[str, ...]]] = MappingProxyT
 POSITIONAL: typing.Mapping[str, str] = MappingProxyType({
     "nest": "param", "convert": "param", "as_keywords": "param",
     "as_positions": "param", "lookup": "param", "place": "where", "rename": "to",
+    "each_combination": "of",
 })
 
 

@@ -152,6 +152,15 @@ def run(expression: Expression, inputs: Mapping[str, Table], step: str, *,
         differs = conforms(pl.schema, out.frame())
         return Run(out, pl, tuple(Problem("PL1", f"the run differs from its plan: {d}")
                                   for d in differs), tuple(warnings), False, 1)
+    if planner.calls == "each_combination":
+        from .sweep import run_each_combination
+        out, calls, cancelled = run_each_combination(
+            expression, planner, inputs, resources,
+            table_id or (previous.id if previous is not None else uuid.uuid4().hex),
+            previous, on_event, cancel or Cancel())
+        differs = conforms(pl.schema, out.frame())
+        return Run(out, pl, tuple(Problem("PL1", f"the run differs from its plan: {d}")
+                                  for d in differs), tuple(pl.warnings), cancelled, calls)
     if planner.calls == "each_column":
         from .combines import CombineFails
         from .percolumn import run_each_column
