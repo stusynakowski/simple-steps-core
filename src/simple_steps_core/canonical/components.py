@@ -230,6 +230,19 @@ class Pick:
         object.__setattr__(self, "rows", rows)
         object.__setattr__(self, "columns", columns)
 
+    def __getitem__(self, part: Any) -> "Pick":
+        """``wf["p"][rows][columns]`` (app-surface.md §8): a part as the reader
+        reads it: a condition, a range, a row number or a list of them is the
+        rows; a name or a list of names, the columns. Rows first, each once."""
+        from .rows import Condition
+        is_columns = isinstance(part, str) or (isinstance(part, list) and part
+                                               and all(isinstance(v, str) for v in part))
+        if is_columns and self.columns is None:
+            return Pick(self.step, self.rows, part)
+        if not is_columns and self.rows is None and self.columns is None:
+            return Pick(self.step, part, None)
+        raise TypeError('a pick is wf["step"][rows][columns]: rows first, each part once')
+
     # ── methods on picks: the surface (roadmap phase 4; grammar.md §5) ──────
     def tolist(self, by: Any = None, window: int | None = None) -> Any:
         """``wf["p"]["y"].tolist()``: this argument's cells as one list, of
@@ -272,6 +285,37 @@ class Pick:
     def _computed(self, method: str, by: Any, **settings: Any) -> Any:
         from .surface import Computed
         return Computed.of(self, method, by, **settings)
+
+
+class _Steps:
+    """``wf``: the workflow's steps by name, ``wf["p"]`` a pick of step p."""
+
+    __slots__ = ()
+
+    def __getitem__(self, step: Any) -> Pick:
+        if not isinstance(step, str):
+            raise TypeError(f'wf[…] takes a step\'s name as text: wf["p"], not {step!r}')
+        return Pick(step)
+
+    def __repr__(self) -> str:
+        return "wf"
+
+
+class _Resources:
+    """``res``: the workflow's resources by name, ``res["llm"]``."""
+
+    __slots__ = ()
+
+    def __getitem__(self, name: Any) -> "Resource":
+        if not isinstance(name, str):
+            raise TypeError(f'res[…] takes a resource\'s name as text: res["llm"], not {name!r}')
+        return Resource(name)
+
+    def __repr__(self) -> str:
+        return "res"
+
+
+wf, res = _Steps(), _Resources()
 
 
 def _row_number(value: Any) -> bool:
