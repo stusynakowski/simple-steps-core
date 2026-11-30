@@ -109,6 +109,36 @@ That is why `collapse` has crossed classes.
 |---|---|---|---|
 | **R26** | an output column's name clashes with an input column kept beside it | **suffixed**, `_1` (the next free number), and said; `replace=True` written: the output replaces it (tidy.md C2, widen.md U20) | decided |
 
+### The form's own (RF): proposed, 2026-11-29
+
+Checks that follow from canonical.md's decided shape rather than from a
+numbered condition, found while building `check` (phase 3). **Proposed**,
+for the owner.
+
+| # | When | Then |
+|---|---|---|
+| **RF1** | no call modifier, or more than one | refused: exactly one (canonical.md §2) |
+| **RF2** | `each_group` with no `by=` pick | refused, naming `by=wf["p"]["k"]` |
+| **RF3** | a binding to a parameter the tool doesn't have (and no `**keywords`) | refused, naming its parameters |
+| **RF4** | one input modifier twice for one parameter; one output modifier twice | refused: keep one |
+| **RF5** | an input modifier naming a parameter that isn't bound, or not by its name | refused, naming the bound ones |
+| **RF6** | `nest`, `convert`, `as_keywords`, `as_positions` on a parameter bound to a value | refused: write the value as it should arrive |
+| **RF7** | `convert` with no `to=` | refused |
+| **RF8** | a value outside its word's set: `place` `"row"`, `"new_row"`, `"group_rows"`; `unnest(into=)` `"rows"`, `"columns"`; `nest(over=)` `"all"`, `"group"`, `group(by=…)`, `window(n)`; `nest(form=)` list, dict, table, array; `rename` a name, list or dict | refused, naming the set |
+| **RF9** | execution's values: `time_limit` one of `seconds=`, `minutes=`; `on_failure` one of `retry=`, `default=`, `stop_after=`; `pace` one of `at_once=`, `per_second=`; counts whole, numbers above 0 | refused |
+| **RF10** | `place` and `keep_if` both written | refused: both say where it lands |
+
+Also, with R25: **`per=` is written** on `time_limit`, `progress` and
+`on_failure`, which have both levels; `pace` and `cancel` have only the
+step's, so theirs may be left out. And core's table tools (`core.take`,
+`core.join`, …) are given their tables whole, so R13–R15a are for cell
+tools (grammar.md §6.1, `T-u`).
+
+**Built** (`canonical/conditions.py`, 2026-11-29): R7, R14, R15, R15a, R18,
+R19, R20, R25, R25b, R25c, RF1–RF10. **With the plan and the resolver**,
+since they need the data or the types: R1–R6, R9–R12, R16, R17, R22, R23,
+R25a, R26.
+
 ## Status, 2026-11-23
 
 **Every condition here is decided** (owner, 2026-11-23: "do all in one

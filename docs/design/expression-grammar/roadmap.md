@@ -42,8 +42,15 @@ a property test over generated expressions (100 examples; `STRESS=1` 500;
 run once at 20,000); canonical.md §5's canonical examples print back
 character for character. `1`, `1.0` and `True` are three expressions. Picks
 for now: a row number, a range or a list of them, then a name or a list of
-names. **Next:** the conditions (conditions.md), each with its problem text;
-then the resolver; conditions on a pick's rows come with the picks.
+names. **The conditions on the expression alone** (2026-11-29,
+`canonical/conditions.py`): `check(e)` gives every problem, each naming its
+condition and the fix: R7, R14, R15, R15a, R18–R20, R25, R25b, R25c, and the
+form's own RF1–RF10 (proposed, conditions.md). A property test: every
+generated expression is valid or refused naming a known condition, never a
+crash, and its text gives the same answer (run once at 20,000).
+**Next:** the plan and the resolver (the conditions that need data or
+types: R1–R6, R9–R12, R16, R17, R22, R23, R25a, R26), on foundation 4: each
+primitive states its output from the types.
 
 **How the owner works** (memory, and these pages): small pieces; a test
 that fails before; every check (`scripts/sweep.py`); the stress run before a

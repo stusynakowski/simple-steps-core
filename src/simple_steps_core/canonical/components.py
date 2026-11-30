@@ -56,8 +56,8 @@ WORDS: typing.Mapping[str, typing.Mapping[str, tuple[str, ...]]] = MappingProxyT
         "time_limit": ("seconds", "minutes", "per"),
         "progress": ("per",),
         "on_failure": ("retry", "default", "stop_after", "per"),
-        "cancel": (),
-        "pace": ("at_once", "per_second"),
+        "cancel": ("per",),
+        "pace": ("at_once", "per_second", "per"),
     }),
     "output": MappingProxyType({
         "place": ("where",),
@@ -336,6 +336,8 @@ class Tool:
     returns: Any = None
     fn: Callable | None = field(default=None, compare=False, repr=False)
     core: bool = False
+    #: takes ``**keywords``: any name may be bound
+    open: bool = False
 
     @classmethod
     def of(cls, fn: Callable, name: str | None = None) -> "Tool":
@@ -350,7 +352,8 @@ class Tool:
                       REQUIRED if p.default is p.empty else p.default)
             for p in signature.parameters.values()
             if p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD))
-        return cls(name or fn.__name__, parameters, hints.get("return"), fn)
+        is_open = any(p.kind is p.VAR_KEYWORD for p in signature.parameters.values())
+        return cls(name or fn.__name__, parameters, hints.get("return"), fn, open=is_open)
 
     def parameter(self, name: str) -> Parameter | None:
         return next((p for p in self.parameters if p.name == name), None)
