@@ -129,7 +129,8 @@ known failures; core asks 36/39; the core-asks probe 85/85).
 (transform, rolling, expanding; pivot, melt, unpivot, fill; auto), merged
 into `core-handover`, and (read as yes) to `copy`'s design (step 1).
 
-- The **run defaults** listed 2026-11-29, treated as accepted: `keep_if` on
+- *Settled 2026-12-01 (app-surface.md D18–D22): the run defaults and the
+  phase 3–4 choices below.* The **run defaults** listed 2026-11-29, treated as accepted: `keep_if` on
   a failed test keeps the row's values with every cell marked failed; a
   gap in a group-by column is its own group; a list unnested into columns
   names them `var0`, `var1`, …
