@@ -161,8 +161,8 @@ def test_methods_refuse_what_they_cant_do():
         Pick("p").sum()
     with pytest.raises(TypeError, match="shift"):
         X.shift(0)
-    o = open_(SCALE[mod.map()](X, s=Y.cumsum()), {"p": schema_of(P)}, "s")   # per row: next
-    assert o.expression is None and 'k["q"] = ' in o.problems[0].fix
+    o = open_(SCALE[mod.map()](X, s=Y.cumsum()), {"p": schema_of(P)}, "s")   # keeps the rows: R17 (a)
+    assert to_text(o.expression).endswith('(x=wf["p"]["x"], s=wf["s__s"]["s__s"])')
     with pytest.raises(TypeError, match="step of its own"):
         core.total[mod.calls.once()](values=X.sum())
 

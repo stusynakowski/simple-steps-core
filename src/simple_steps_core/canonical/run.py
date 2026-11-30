@@ -33,6 +33,7 @@ from __future__ import annotations
 import json
 import math
 import time
+import dataclasses
 import typing
 import uuid
 from collections.abc import Callable, Mapping
@@ -96,6 +97,45 @@ class Run:
     calls: int = 0
 
 
+def schemas_of(tables: Mapping[str, Table]) -> dict[str, Schema]:
+    """Each table's schema, with the step whose rows its rows are, one to
+    one, as its lineage records (Schema.rows_of; R17, a)."""
+    return {name: dataclasses.replace(schema_of(t.frame()), rows_of=rows_of(name, tables))
+            for name, t in tables.items()}
+
+
+def rows_of(name: str, tables: Mapping[str, Table], seen: frozenset = frozenset()) -> str | None:
+    """The step whose rows *name*'s are, one to one: its lineage names the
+    table its rows came from, each row from a different one, every one of
+    them; and so on back (None: its own)."""
+    t = tables[name]
+    lin = t.lineage
+    if lin is None or lin.rows_of is None or name in seen:
+        return None
+    src = next((s for s, u in tables.items() if u.id == lin.rows_of and s != name), None)
+    if src is None:
+        return None
+    back = dict(lin.rows)
+    if (set(back) != set(t.row_ids) or len(set(back.values())) != len(back)
+            or set(back.values()) != set(tables[src].row_ids)):
+        return None
+    return rows_of(src, tables, seen | {name}) or src
+
+
+def _back_to_origin(t: Table, tables: Mapping[str, Table]) -> dict[int, int]:
+    """Each of *t*'s rows, the row it was made from in the table its rows
+    first came from, following lineage row by row (rows_of's chain)."""
+    by_id = {u.id: u for u in tables.values()}
+    out = {r: r for r in t.row_ids}
+    seen = set()
+    while t.lineage is not None and t.lineage.rows_of in by_id and t.id not in seen:
+        seen.add(t.id)
+        back = dict(t.lineage.rows)
+        out = {r: back[x] for r, x in out.items() if x in back}
+        t = by_id[t.lineage.rows_of]
+    return out
+
+
 def run(expression: Expression, inputs: Mapping[str, Table], step: str, *,
         resources: Mapping[str, Any] | None = None,
         on_event: Callable[[Event], None] | None = None,
@@ -106,7 +146,7 @@ def run(expression: Expression, inputs: Mapping[str, Table], step: str, *,
     row, group key, or item) keeps its row id, and a column of the same name
     its column id, so a pick of a computed step's rows follows them across
     reruns (identity.md §2)."""
-    schemas = {name: schema_of(t.frame()) for name, t in inputs.items()}
+    schemas = schemas_of(inputs)
     pl, planner = planned(expression, schemas, step)
     if not pl.valid:
         return Run(None, pl, pl.problems, pl.warnings)
@@ -364,6 +404,15 @@ class _Runner:
         output, problems = self.land(table, rows, units, outcomes)
         return Run(output, self.plan, problems, tuple(self.warnings), cancelled, calls)
 
+    def matching(self, step: str, src: Table) -> dict[int, int]:
+        """Each row of the call's rows, the same row of *step* (relate)."""
+        cache = self.__dict__.setdefault("_matching", {})
+        if step not in cache:
+            mine = _back_to_origin(src, self.inputs)
+            theirs = {o: r for r, o in _back_to_origin(self.inputs[step], self.inputs).items()}
+            cache[step] = {r: theirs[o] for r, o in mine.items() if o in theirs}
+        return cache[step]
+
     # ── the arguments of one call ───────────────────────────────────────────
     def arguments(self, unit: Any, members: list[int], src: Table | None, rows: list[int]
                   ) -> tuple[dict, CellState | None]:
@@ -389,6 +438,12 @@ class _Runner:
                     if not 0 <= pick.rows < len(table.row_ids):   # one fixed cell, every call (R17)
                         return {}, CellState("failed", f"{a.param}: {pick.step!r} has no row {pick.rows}")
                     cell = table.cell(pick.rows, names[0])
+                elif pick.step in self.p.matched:     # the call's rows, one to one (R17, a)
+                    there = self.matching(pick.step, src).get(members[0])
+                    if there is None:
+                        return {}, CellState("failed", f"{a.param}: {pick.step!r} has no row matching "
+                                                       f"this one")
+                    cell = CellId(table.id, there, table.column_id(names[0]))
                 else:
                     cell = table.cell(table.row_number(members[0]), names[0])
                 state = table.state(cell)
@@ -846,6 +901,16 @@ class _Runner:
             if a.param in self.lookups:
                 found = self.found[a.param]
                 lookups[a.param] = MappingProxyType({o: found.get(r, ()) for o, r in row_of.items()})
+                scope = ("lookup", a.param)
+            elif over is None and fixed_cell(a.source) and (self.p.source is None
+                                                             or self.p.source[0] != a.source):
+                there = (table.row_ids[a.source.rows],) if 0 <= a.source.rows < len(table.row_ids) else ()
+                lookups[a.param] = MappingProxyType({o: there for o in row_of})   # one cell, every row
+                scope = ("lookup", a.param)
+            elif over is None and a.source.step in self.p.matched and src is not None:
+                matching = self.matching(a.source.step, src)                  # the same row there
+                lookups[a.param] = MappingProxyType({o: (matching[r],) if r in matching else ()
+                                                     for o, r in row_of.items()})
                 scope = ("lookup", a.param)
             elif over is None:
                 scope = "row"

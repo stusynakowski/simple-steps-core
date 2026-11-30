@@ -77,7 +77,7 @@ That is why `collapse` has crossed classes.
 | **R15** | one call in all | each argument nested over everything, or a literal | decided |
 | **R15a** | `nest(over="group")` with no `by`, under a call that isn't one per group | refused, naming the fix: `over=group(by=…)` (canonical.md §3.1) | decided (canonical.md §3.1) |
 | **R16** | arguments nested by two different keys, and no per-row argument | refused: no single piece to make one call per | decided (H2: no single reading) |
-| **R17** | an argument from **another step's rows**, per row | refused unless matched: **a join first, or a lookup in the call** (joins.md §E, JN18–JN21); whole, or one fixed cell, is fine (a row by number, one column: the same value for every call, from any step; built 2026-11-30, owner: "yes, as R17 is written") | decided |
+| **R17** | an argument from **another step's rows**, per row | refused unless matched: **a join first, or a lookup in the call** (joins.md §E, JN18–JN21); whole, or one fixed cell, is fine (a row by number, one column: the same value for every call, from any step; built 2026-11-30, owner: "yes, as R17 is written"); and **a whole step whose rows are the call's rows, one to one, as core recorded them** (made row by row from them, or from a step that was: `Schema.rows_of`), read row by row, each call its own row, lineage naming it (owner, 2026-11-30: "a) is fine") | decided |
 
 ### Call ↔ output
 

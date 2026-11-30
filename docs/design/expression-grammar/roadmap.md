@@ -10,7 +10,7 @@
 **The one-line state:** the new core (phase 3) is **built**; phase 4, the
 shorthand map, is **about half built**. Today's engine is untouched and
 still what the app runs on. Branch `core-handover`, last commit `487068b`,
-every check green (1596 tests passed, 6 known failures; core asks 36/39;
+every check green (1602 tests passed, 6 known failures; core asks 36/39;
 the core-asks probe 85/85).
 
 ### Where the new core is
@@ -61,8 +61,9 @@ the core-asks probe 85/85).
      (`canonical/cells.py`) at a scope (shorthands.md). **As an
      argument, built for the aggregates** (2026-11-30): a step of its own
      named `<step>__<parameter>` (owner: "s__sum"), read as one fixed cell
-     or looked up on its group's key. **Next**: `cumsum`, `rank`, `shift` as
-     an argument, which need their rows matched to the call's (R17).
+     or looked up on its group's key; `cumsum`, `rank`, `shift`, read row
+     by row (R17 (a), owner: "a) is fine": a step whose rows are the call's
+     one to one, `Schema.rows_of`). **Methods on picks are built.**
      **Decided**: a total of nothing is 0, so `cumsum` differs from pandas
      at a gap's row and on a window of only gaps (said).
    **Decided** (owner, 2026-11-30): the list `.tolist`, `.sum`, `.mean`,
@@ -102,8 +103,6 @@ the core-asks probe 85/85).
 ### Open with the owner
 
 - The spellings in step 1 above.
-- How `cumsum`, `rank`, `shift` given as an argument match their rows to
-  the call's (R17: a join first, or a lookup).
 - The **run defaults** listed 2026-11-29, treated as accepted: `keep_if` on
   a failed test keeps the row's values with every cell marked failed; a
   gap in a group-by column is its own group; a list unnested into columns

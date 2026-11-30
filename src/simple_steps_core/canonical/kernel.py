@@ -376,40 +376,36 @@ class Kernel:
         before it (all of them, for a step not there yet)."""
         if name in self._steps:
             return self._schemas(name)
-        out = {}
-        for s, st in self._steps.items():
-            if st.empty:
-                continue
-            if st.data is not None:
-                out[s] = schema_of(st.data.frame())
-            else:
-                cur = self._current(s)
-                pl = None if cur is not None else self.plan(s)
-                sc = schema_of(cur.output.frame()) if cur is not None else (pl.schema if pl else None)
-                if sc is not None:
-                    out[s] = sc
-        return out
+        return self._schemas_of(list(self._steps))
 
     def _schemas(self, name: str) -> dict[str, Schema]:
         """The schema of each earlier step that can be read: its data's, its
         current output's, or, not run yet, its plan's (model.md §8.1: an input
         is checked as what its expression will produce)."""
-        out = {}
-        for s in self._earlier(name):
+        return self._schemas_of(self._earlier(name))
+
+    def _schemas_of(self, names: Iterable[str]) -> dict[str, Schema]:
+        """Each step's schema: a table's (its data, or its current output),
+        with the rows its lineage says it shares (R17, a); else its plan's."""
+        from .run import schemas_of
+        tables, planned_ = {}, {}
+        for s in names:
             st = self._steps[s]
             if st.empty:
                 continue                                   # nothing reads an empty step
             if st.data is not None:
-                out[s] = schema_of(st.data.frame())
+                tables[s] = st.data
                 continue
             current = self._current(s)
             if current is not None:
-                out[s] = schema_of(current.output.frame())
+                tables[s] = current.output
             else:
                 pl = self.plan(s)
                 if pl.schema is not None:
-                    out[s] = pl.schema
-        return out
+                    planned_[s] = pl.schema
+        from_tables = schemas_of(tables)
+        return {s: from_tables[s] if s in from_tables else planned_[s]
+                for s in names if s in from_tables or s in planned_}
 
     def _hold(self, step: _Step) -> None:
         """The expression's picks held by identity, in the tables there are now."""

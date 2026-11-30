@@ -87,6 +87,10 @@ class Schema:
     columns: tuple[Column, ...] = ()
     rows: Rows = Rows()
     columns_known: bool = True
+    #: these rows are, one to one, the rows of this step, as core records them
+    #: (made row by row from it, or from a step that was): None, their own.
+    #: R17 reads such a step row by row beside it (owner, 2026-11-30).
+    rows_of: str | None = None
 
     def __post_init__(self) -> None:
         names = [c.name for c in self.columns]

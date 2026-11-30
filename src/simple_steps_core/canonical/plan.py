@@ -24,13 +24,13 @@ from __future__ import annotations
 import collections.abc
 import typing
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
-from .components import Expression, Group, Literal, Modifier, Pick, Resource, Window
+from .components import Expression, Group, Literal, Modifier, Pick, Resource, Window, mod
 from .conditions import Problem, check
 from .types import DECLARED, UNKNOWN, Column, Rows, Schema, may_fit, type_of, union
 
@@ -101,6 +101,7 @@ class _Planner:
         # what the run reuses, so the plan and the run take one path (foundation 4)
         self.args: list[_Arg] = []
         self.source: tuple[Pick, Schema] | None = None
+        self.matched: set[str] = set()              # steps read row by row through relate (R17, a)
         self.raw: list[Column] = []          # the written columns, before rename and suffix
 
     def stop(self, condition: str, message: str, fix: str | None = None) -> Plan:
@@ -177,7 +178,20 @@ class _Planner:
         schema = self.output(source)
         if self.problems or schema is None:
             return Plan(None, tuple(self.problems), tuple(self.warnings))
-        return Plan(schema, (), tuple(self.warnings))
+        return Plan(replace(schema, rows_of=self.same_rows(source)), (), tuple(self.warnings))
+
+    def same_rows(self, source: tuple[Pick, Schema] | None) -> str | None:
+        """The step whose rows this step's are, one to one: one call per row
+        of a whole step, landing on its row, none kept out, none unnested
+        into more (Schema.rows_of)."""
+        if source is None or self.calls != "each_row" or source[0].rows is not None:
+            return None
+        out = {m.word: m for m in self.e.of_class("output")}
+        if "keep_if" in out or out.get("place", mod.output.place("row")).arg("where") != "row":
+            return None
+        if "unnest" in out and out["unnest"].arg("into") in ("rows", "table"):
+            return None
+        return source[1].rows_of or source[0].step
 
     # ── the arguments ───────────────────────────────────────────────────────
     def arg(self, param: str, src: Any) -> _Arg | None:
@@ -378,10 +392,16 @@ class _Planner:
                 "bind an argument to a pick: param=wf[\"…\"][\"…\"]"))
             return None
         first_name, first = picks[0]
+        unnested = {a.param for a in args if a.nest is None}
+        self.matched = set()                        # steps read row by row through relate (R17, a)
         for name, p in picks[1:]:
             if (p.step, p.rows) != (first.step, first.rows):
                 if self.calls == "once":
                     continue                        # each given whole: any steps (R15)
+                if (self.calls == "each_row" and name in unnested and p.rows is None
+                        and self.origin(p.step) == self.origin(first.step)):
+                    self.matched.add(p.step)        # the call's rows, one to one (owner, 2026-11-30)
+                    continue
                 self.problems.append(Problem(
                     "R17", f"{name} comes from {_rows_text(p)}, and {first_name} from "
                            f"{_rows_text(first)}: one call per row needs one set of rows",
@@ -389,6 +409,10 @@ class _Planner:
                 return None
         schema = self.inputs[first.step]
         return first, schema
+
+    def origin(self, step: str) -> str:
+        s = self.inputs.get(step)
+        return (s.rows_of if s is not None else None) or step
 
     # ── the types ───────────────────────────────────────────────────────────
     def fit(self, a: _Arg) -> None:

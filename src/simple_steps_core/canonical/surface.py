@@ -343,14 +343,13 @@ def _computed_steps(computed: Mapping[str, Computed], bindings: dict, step: str,
     group, looked up on its key (joins.md §E)."""
     steps, lookups = [], []
     for name, c in computed.items():
-        if c.method not in AGGREGATES:
-            problems.append(Problem(
-                "RP0", f"{name}={c.written}: a method keeping the rows, as an argument, comes next",
-                f'k["q"] = {c.written}, then join it beside (zip_)'))
-            continue
         helper = f"{step}__{name}"
         steps.append((helper, c.expression([])))
-        if c.by is None:
+        if c.method not in AGGREGATES:              # its rows the pick's, one to one (R17, a)
+            bindings[name] = Pick(helper, columns=helper)
+            said.append(f"{name} ← {c.written}: the step {helper!r}, its rows {c.pick.step!r}'s, "
+                        f"each call reading its own row")
+        elif c.by is None:
             bindings[name] = Pick(helper, 0, helper)
             said.append(f"{name} ← {c.written}: the step {helper!r}, its one cell for every call (R17)")
         else:

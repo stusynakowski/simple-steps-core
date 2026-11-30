@@ -178,10 +178,9 @@ before the step that reads it, so each row gets the value beside it
 | `f[mod.map()](x, t=wf["p"]["y"].sum())` | `s__t = core.total[nest("values", over="all"), once](values=wf["p"]["y"])` | `t=wf["s__t"][0]["s__t"]`: one fixed cell, every call (R17) |
 | `f[mod.map()](x, t=wf["p"]["y"].sum(by="k"))` | `s__t`: one row per group | `mod.input.lookup("t", on="k")`, `t=wf["s__t"]["s__t"]` |
 
-A step of the user's by that name is never replaced: refused, naming it.
-The methods that keep the rows (`cumsum`, `rank`, `shift`) as an argument:
-next (they need matching row by row: R17); refused for now, naming the
-step to write. The canonical form has no
+| `f[mod.map()](x, t=wf["p"]["y"].cumsum())` (`rank`, `shift`) | `s__t`: the pick's rows, one to one | `t=wf["s__t"]["s__t"]`: each call its own row (R17, a: owner, 2026-11-30, "a) is fine") |
+
+A step of the user's by that name is never replaced: refused, naming it. The canonical form has no
 methods: one given to a canonical expression is refused, naming what to
 write.
 
