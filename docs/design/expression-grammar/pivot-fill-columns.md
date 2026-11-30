@@ -82,8 +82,14 @@ recipe is that cell's pick (`wf["d"][1]["x"]`).
 everything, for that column); the outputs land by their length.
 
 ```python
-centre[mod.calls.each_column(cols[["a", "b"]])](values=…)
+centre[mod.calls.each_column()](values=wf["p"][["a", "b"]])
 ```
+
+*The columns are the pick's* (canonical.md: taking columns is the pick's
+job), so `each_column()` takes no argument (2026-11-30). **Built in the new
+core** (`canonical/percolumn.py`): PC1–PC7; the landing from the return
+type (a list: on the rows; one value: a summary row), else from the first
+result; checked against pandas' `agg`, column-wise `apply` and `rank`.
 
 | # | Condition | pandas | |
 |---|---|---|---|

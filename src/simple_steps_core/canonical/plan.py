@@ -133,7 +133,10 @@ class _Planner:
         if e.tool.core:
             return self.stop("RP0", f"core.{e.tool.name}'s plan comes with core's own tools "
                                     f"(a later piece)")
-        if self.calls in ("each_combination", "each_column"):
+        if self.calls == "each_column":
+            from .percolumn import plan_each_column
+            return plan_each_column(self)
+        if self.calls == "each_combination":
             return self.stop("RP0", f"the plan of mod.calls.{self.calls}() is a later piece")
         later = [m.word for m in e.of_class("input") if m.word in ("as_keywords", "as_positions")]
         if later:

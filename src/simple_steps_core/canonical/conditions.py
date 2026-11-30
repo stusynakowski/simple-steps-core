@@ -54,7 +54,7 @@ def check(expression: Expression) -> tuple[Problem, ...]:
     if expression.tool.core and expression.tool.name in CORE_TABLE_TOOLS:
         return ()                     # a table tool checks its own settings, with its tables
     calls = _calls(expression, out)
-    _bindings(expression, out)
+    _bindings(expression, out, calls)
     _input(expression, calls, out)
     _run(expression, calls, out)
     _output(expression, calls, out)
@@ -85,12 +85,14 @@ def _calls(e: Expression, out: list) -> str | None:
 
 # ── bindings ────────────────────────────────────────────────────────────────
 
-def _bindings(e: Expression, out: list) -> None:
+def _bindings(e: Expression, out: list, calls: str | None = None) -> None:
     tool = e.tool
     if not _knows_signature(tool):
         return
     bound = {n for n, _ in e.bindings}
     for p in tool.parameters:
+        if calls == "each_column" and p.name == "column":
+            continue                              # core gives it the column's name (PC1)
         if p.required and p.name not in bound:
             out.append(Problem("R7", f"{tool.name}'s parameter {p.name!r} has no default, "
                                      f"and nothing is bound to it",
