@@ -1,0 +1,139 @@
+# Core's review of the app's plan 142 ("Core 2.0: the move, the app's side, the tests")
+
+> **From simple-steps-core, 2026-12-01**, for the app's plan
+> `docs/dev_plan/142-core-2.0.md` (written 2026-11-30). Since 142 was written
+> the owner decided D0–D13 in core's
+> [app-surface.md §9](../expression-grammar/app-surface.md) (core
+> `core-handover`, `829bdaf`). 142's structure stands; these are the changes
+> that bring it in line, section by section.
+
+## The owner's decisions 142 needs to carry
+
+| # | Decided (owner, 2026-12-01) |
+|---|---|
+| D0 | **A step is an expression defined in a workflow object.** A value (data, the empty step) is the simplest expression, one with no tool: `k["p"] = df` and `k["f"] = to_f[mod.map()](wf["p"])` are both steps |
+| D1 | **A plain call of a tool runs its function** (`scale(3)`), to explore before making a step; a step always has brackets, `scale[mod.map()](…)`; core's reader refuses a bracketless call, naming the fix |
+| D2 | **`k.explore(text, rows=…)`**: runs a formula on the workflow's data without assigning it (no step, no store, no version change), the UI's "just run it"; "add as a step" sends the same text as an edit |
+| D3 | The new API lives in `simple_steps_core.lang` (pure, no pandas) and `simple_steps_core.engine` until 2.0; at 2.0 the top level re-exports what a terminal types |
+| D4 | **The decorators are `@simple_step_tool` and `@simple_step_resource`, core's own** (not `@tool`/`@resource`, which read like MCP's). A resource's method is a tool when marked `@simple_step_tool` |
+| D5 | A parameter's description is everything needed to run the tool well: type, default, required; choices from `Literal`/`Enum`; ranges and units from `Annotated`; docs from a Google, NumPy or reST docstring |
+| D6 | Resources: **one live object per kernel**, built on first use from its spec; the catalog's ready-made ones may be marked shared. The run key holds `env("KEY")` by name, never the value; a missing variable refuses the step |
+| D7 | Sections ([sections.md](../expression-grammar/sections.md)), calls as proposed in 016 M6; `run_section` **uses what's there**: inputs outside it aren't run, a stale one is read as it is, with a warning naming it |
+| D8 | Spans live in a side map from `read`, not inside the expression |
+| D9 | Core tags `2.0.0a1`, `a2`, … for each contract the app may pin; `2.0.0` at the switch |
+| D10 | **Staging is assigning a step to the workflow** (`k["f"] = …`). An expression whose arguments are all values runs at once, like any Python call; one with `wf[…]`/`res[…]` is a declaration, staged by assigning it |
+| D11 | **What assigning would give, without staging: `k.check(text)`**, its pure form `check_text(text, catalog description, schemas)`; what the browser runs as the user types (this was `stage(text, …)`) |
+| D12 | A workflow is declared whole, then run: on an input that hasn't run, a parameter binds to the column of its name, said, and is checked again once the columns are known |
+| D13 | **The app's examples are core's acceptance tests** (`tests/acceptance/<example>/`): the tools, the saved workflow in the new syntax, the Python twin (one line per step, nothing redundant), run three ways that must agree and against the old engine |
+
+Also agreed in conversation: the API's **protocol** is in core, a
+dispatcher `handle(kernel, message) → reply, events` mapping each message to
+the kernel call; the **transport** (socket, auth, sessions, files, the
+kernel manager) stays in the app.
+
+## Changes, section by section
+
+### §0 Where we are, and what is decided
+
+- "Pieces 1–2 of its nine are built" → core's order of work is now
+  app-surface.md §10 (17 pieces, 016's asks folded in). Built: `wf`/`res`
+  in Python; `read` with the parity property; the `basic` example's
+  `table-tools` as an acceptance test; a workflow declared whole (D12).
+- Add D0, D1, D2, D4, D6, D7, D10, D11, D12, D13 to the **Decided** table
+  (sources: core's app-surface.md §9).
+
+### §2 The shape at 2.0
+
+- In the diagram, `@tool · @resource` → `@simple_step_tool ·
+  @simple_step_resource`; `stage` → `check`; add `handle` beside
+  `messages`.
+- "The browser stages (predicts)" → "the browser **checks** (predicts what
+  assigning would give, D11)".
+
+### §3 Track C
+
+- **C1**: M4 (resource specs) needs a short design first, and comes before
+  M3 (the plan reads a resource's type from its spec). M12 (the two small
+  fixes) moves here from C4.
+- **C3**: M7 (the edits) before M6 (sections are kept valid through edits).
+- **C4**: add `handle(kernel, message)` and `k.explore` (D2); remove M12.
+- **C6 must come before 2.0**, except the Pyodide part. A4 deletes
+  `grid_runner.py` (replaced by `check`, M9), `engine.py` (by the `Store`,
+  whose disk half is M10) and `cell_types.py`'s registry (by M11); and C5's
+  corpus ("this text → this result") needs `check` to exist. Suggested
+  order, as core's §10: C1 → C2 → C3 → **check and spans (M9)** → C5 → C4
+  → **M10, M11** → probe → 2.0 → Pyodide.
+- C6's "M9 `stage`" → "M9 `k.check` / `check_text`" (D11).
+
+### §4.1 What the app manages
+
+- "the `Folder` resource (declared with core's `@resource`)" → "declared
+  with core's `@simple_step_resource`".
+- The kernel manager hosts kernels whose resources are per kernel (D6),
+  where the app today keeps one live object per (type, settings) for the
+  whole server.
+
+### §4.2 Phases
+
+- **A2**: on 1.x the app implements edit versions itself; say that this
+  counter is temporary, replaced at A4 by the kernel's (M8). The socket
+  handler becomes decode → `handle` → send (core's protocol).
+- **A3**: the `staging/` folder → `checking/` (D11), and in §6.1.
+- **A4**: "`@simple_step_tool` and `simple_step_resource` become thin
+  wrappers over core's `@tool`/`@resource` (or are retired for them)" →
+  "**`@simple_step_tool` and `@simple_step_resource` are core's own
+  decorators (D4); the app's wrappers (`decorators.py`) are deleted and
+  users' code keeps working unchanged**".
+- **A5**: "Staging in the browser" → "**Checking in the browser**"; its done
+  when: "the worker's `check_text` equals the server's `k.check` for the
+  whole corpus".
+- The UI's step editor writes brackets for a step (D1), and offers
+  "explore" (D2) before "add as a step".
+
+### §5 Track T
+
+- §5.1, way-in **B**: "the browser's staging: the worker's `stage` = the
+  server's `plan`" → "the browser's checking: the worker's `check_text` =
+  the server's `k.check`".
+- §5.1, way-in **S**: `k.run_all()` comes with M8; until then, run each step.
+- **T3** can run its U way in core, through `handle`, without a server;
+  the app's T3 then adds only the transport.
+- **T6**: the examples' single source is core (D13): core keeps each
+  example's tools, workflow, Python twin and checks; the app's example keeps
+  its `app.py` and workspace and imports core's. T6 runs core's examples
+  through P and U.
+- **T5**: with D9's `2.0.0aN` tags, the contract tests can start before
+  2.0.
+
+### §6.1 Seams
+
+- **Declaring**: `@tool`, `@resource` → `@simple_step_tool`,
+  `@simple_step_resource`.
+- **`staging/`** → **`checking/`**: "one function, server or worker
+  behind it".
+- Add **the protocol**: `handle(kernel, message)`, owner core, changed by
+  the contract version.
+
+### §7.1 Goes at A4
+
+- `grid_runner.py`: "replaced by `stage`; `auto` for the verb" →
+  "replaced by `k.check`; `auto` for the verb".
+- `decorators.py` goes entirely (the names live on in core, D4).
+- These deletions need M9, M10 and M11 before 2.0 (see §3).
+
+### §9 Decisions and Progress
+
+- **D5**: replace the Progress entry "retire tool … `@simple_step_tool` /
+  `simple_step_resource` are retired for core's `@tool` / `@resource`" with
+  "**owner, 2026-12-01: `@simple_step_tool` and `@simple_step_resource` are
+  core's decorators** (core's D4); the app's wrappers go at A4, the names
+  stay".
+- D1 (the app's interface to a kernel): the kernel's methods, reached
+  through core's `handle`.
+- D3 (`operation_type`): agreed, dropped; core's `auto` chooses.
+
+## What stays as written
+
+§4.1 (what the app manages, apart from the two edits above), §5.1's
+definition of equal and what it excludes, T4 (concurrency), §5.3's rules for
+tests, §6.2's enforced boundaries, §7's inventory, and D8 (A1–A3 on 1.x).
