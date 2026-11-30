@@ -39,17 +39,17 @@ class Workflow:
     """The steps, in order: what is staged, saved and replicated."""
 
     def __init__(self, tools: Iterable[Tool | Callable] = (), resources: Iterable[type] = (),
-                 loaded: Any = None) -> None:
-        from .resources import type_of_resource
-        self.tools: dict[str, Tool] = {}
-        for t in tools:
-            tool = t if isinstance(t, Tool) else Tool.of(t)
-            self.tools[tool.name] = tool
-        #: the resource types it may define (the catalog's, piece 8), by name
-        self.resource_types: dict[str, Any] = {}
-        for cls in resources:
-            rt = type_of_resource(cls)
-            self.resource_types[rt.name] = rt
+                 loaded: Any = None, *, catalog: Any = None) -> None:
+        from .catalog import Catalog
+        if catalog is None:
+            catalog = Catalog(tools, resources, loaded)
+        elif tools or resources or loaded:
+            raise TypeError("a workflow takes a catalog, or tools=/resources=/loaded=, not both")
+        #: what it may use (shared, read-only); its own copies below may grow (w.define(…, Type))
+        self.catalog = catalog
+        self.tools: dict[str, Tool] = dict(catalog.tools)
+        self.resource_types: dict[str, Any] = dict(catalog.resource_types)
+        loaded = catalog.loaded
         self._specs: dict[str, Any] = {}           # the resources defined: name -> ResourceSpec
         #: a deployment's ready-made resources (D29), never saved; and this workflow's
         #: changes to their unlocked settings, which are

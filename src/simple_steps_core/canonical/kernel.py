@@ -157,14 +157,22 @@ class Kernel:
         its workflow created with it, ``k.workflow`` (owner, 2026-12-01,
         D37). ``Kernel(workflow=w)``: another kernel running a workflow that
         exists (D28). ``live=``: objects given as they are, by name."""
-        if workflow is None:
+        from .catalog import Catalog
+        if isinstance(workflow, Catalog):               # Kernel(catalog): its workflow from it
+            if tools or resources or loaded:
+                raise TypeError("a kernel takes a catalog, or tools=/resources=/loaded=, not both")
+            workflow = Workflow(catalog=workflow)
+            if attach:
+                workflow._own = self
+        elif workflow is None:
             workflow = Workflow(tools=tools, resources=resources, loaded=loaded)
             if attach:
                 workflow._own = self                     # its own kernel is this one
         elif not isinstance(workflow, Workflow) or tools or resources or loaded:
-            raise TypeError("Kernel(tools=…, resources=…) creates its workflow; Kernel(workflow=w) runs "
-                            "one that exists, with its own tools")
+            raise TypeError("Kernel(catalog) or Kernel(tools=…, resources=…) creates its workflow; "
+                            "Kernel(workflow=w) runs one that exists, with its own catalog")
         self.workflow = workflow
+        self.catalog = workflow.catalog
         if attach:
             workflow._kernels.append(self)
         self.resources = dict(live or {})             # live objects given as they are
