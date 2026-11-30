@@ -207,7 +207,7 @@ def test_rp1_several_columns_into_one_cell():
 
 
 def test_rp0_what_comes_later_says_so():
-    refused(planned(core.take[mod.calls.once()](table=Pick("p"))), "RP0", "core.take")
+    refused(planned(core.join[mod.calls.once()](table=Pick("p"))), "RP0", "core.join")
     refused(planned(Tool.of(to_f)[mod.calls.each_combination()](temp_c=1.0)), "RP0")
 
 

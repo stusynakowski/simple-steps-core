@@ -1,4 +1,4 @@
-# The conditions between components
+# The expression conditions: what a valid step expression meets
 
 > **Draft, 2026-11-23, for the owner.** Level L3 of the grammar
 > ([grammar.md](grammar.md) §0, *The levels*): **how one component's state

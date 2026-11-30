@@ -81,7 +81,8 @@ class _Planner:
         self.e, self.inputs, self.step = e, inputs, step
         self.problems: list[Problem] = []
         self.warnings: list[str] = []
-        self.calls = e.of_class("calls")[0].word
+        written = e.of_class("calls")
+        self.calls = written[0].word if written else None       # take checks its own
         # what the run reuses, so the plan and the run take one path (foundation 4)
         self.args: list[_Arg] = []
         self.source: tuple[Pick, Schema] | None = None
@@ -92,6 +93,21 @@ class _Planner:
 
     def run(self) -> Plan:
         e = self.e
+        if e.tool.core and e.tool.name == "take":
+            from .core_tools import take_schema, take_spec
+            pick = dict(e.bindings).get("table")
+            schema = self.inputs.get(pick.step) if isinstance(pick, Pick) else None
+            if isinstance(pick, Pick) and schema is None:
+                self.schema_of(pick)
+                return Plan(None, tuple(self.problems))
+            if isinstance(pick, Pick) and (self.columns_of(pick, schema) is None
+                                           or not self.condition_fits(pick, schema)):
+                return Plan(None, tuple(self.problems))
+            spec = take_spec(e, schema, self.problems)
+            if spec is None:
+                return Plan(None, tuple(self.problems))
+            self.take = spec
+            return Plan(take_schema(spec, schema), (), tuple(self.warnings))
         if e.tool.core:
             return self.stop("RP0", f"core.{e.tool.name}'s plan comes with core's own tools "
                                     f"(a later piece)")

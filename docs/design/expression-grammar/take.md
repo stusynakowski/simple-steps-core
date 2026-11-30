@@ -96,6 +96,30 @@ a pick has no place to write it today.
 |---|---|---|
 | **TK25** | The **columns** are known, exactly. The **row count**: a position pick and `sort`, **exact**; a condition, `filter`, `distinct`, **at most the input's** | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
 
+## G.1 The canonical form (owner, 2026-11-29: "sounds good")
+
+```python
+core.take[mod.calls.once()](
+    table=wf["p"][cols["age"] > 60][["name", "age", "seen"]],   # the pick: rows, columns
+    sort=["seen", "name"], descending=["seen"],                 # TK13–TK17
+    distinct=["name"],                                          # TK18–TK20 (True: all columns)
+    undecided="keep")                                           # §C.1 (default "drop")
+```
+
+In a fixed order: the pick, then sort, then distinct, so "each patient's
+latest visit" is one step. `undecided="keep"` keeps rows a row condition
+can't decide, their cells marked `maybe`.
+
+| # | Condition | |
+|---|---|---|
+| **TK26** | `core.take` is **one call over its whole table** (grammar.md §6.3: a table tool makes one call), with no other modifier: its settings say what it does | decided (follows grammar.md §6.3) |
+
+**Built in the new core** (2026-11-29, `canonical/core_tools.py`): TK1–TK9,
+TK13–TK20, TK23–TK26; each output cell is its input cell, with its state,
+its lineage naming it; a taken row keeps its id across reruns. A property:
+every take conforms to its plan, its rows sorted by its keys (gaps last)
+and distinct.
+
 ## H. The three places
 
 | Place | Take there |

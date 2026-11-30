@@ -42,7 +42,8 @@ column.
 | **expression** | what a step does, as written: a literal, a pick, a tool call or a combine | *formula* |
 | **operation** | an expression as an object: tool, modifiers, input, arguments; nothing run | — |
 | **pick** | part of an earlier step: `wf['s']` with up to one row part and one column part | *selection* |
-| **condition** | a test that chooses rows, on data (`cols['x']`) or lineage (`row['s']`) | — |
+| **row condition** | a test that chooses rows, on data (`cols['x']`) or lineage (`row['s']`): the row part of a pick (owner, 2026-11-29: "data selection conditions", worded without the retired *selection*) | *condition*, alone |
+| **expression condition** | a rule a valid step expression meets, apart from any data: each has an id (`R7`, `RF1`, `TK23`, …) and the problem text it gives ([conditions.md](expression-grammar/conditions.md); owner, 2026-11-29: "valid step expression conditions") | *condition*, alone |
 | **modifier** | `mod.<name>(…)` in a tool call's brackets: a **picker** (narrows the input), a **verb** (how the tool is applied), a **column modifier** (rename, copy, name, widen, pack) or a **wrapper** (retry, timeout, breaker, try_except, expect) | *orchestration*, *mode*, *shape verb* |
 | **combine** | `join`, `zip_` or `stack`: reads several steps | — |
 | **binding** | which column reaches which tool parameter | — |

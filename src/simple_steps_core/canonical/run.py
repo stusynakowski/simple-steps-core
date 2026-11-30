@@ -116,6 +116,18 @@ def run(expression: Expression, inputs: Mapping[str, Table], step: str, *,
         for _, s in expression.bindings if isinstance(s, Resource) and s.name not in resources)
     if problems:
         return Run(None, pl, problems, pl.warnings)
+    if expression.tool.core and expression.tool.name == "take":
+        from .core_tools import TakeFails, run_take
+        warnings = list(pl.warnings)
+        pick = planner.take.pick
+        try:
+            out = run_take(planner.take, inputs[pick.step], table_id or (
+                previous.id if previous is not None else uuid.uuid4().hex), previous, warnings)
+        except TakeFails as e:
+            return Run(None, pl, (e.problem,), tuple(warnings))
+        differs = conforms(pl.schema, out.frame())
+        return Run(out, pl, tuple(Problem("PL1", f"the run differs from its plan: {d}")
+                                  for d in differs), tuple(warnings), False, 1)
     return _Runner(expression, inputs, step, pl, planner, resources, on_event,
                    cancel or Cancel(), table_id or (previous.id if previous is not None
                                                     else uuid.uuid4().hex), previous).go()
