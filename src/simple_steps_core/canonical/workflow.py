@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Iterable
 
-from .components import Expression, Literal, Tool, core, mod
+from .components import Expression, Literal, Pick, Tool, core, mod
 from .conditions import Problem
 
 if TYPE_CHECKING:                       # annotations only: the workflow imports no pandas
@@ -46,10 +46,33 @@ class Workflow:
         self._steps: dict[str, _Step] = {}
         self._next_table = 0
         self._kernels: list[Any] = []              # the kernels running it, told of each change
+        self._own: Any = None                      # its own kernel, built on first use (D31)
 
     @property
     def steps(self) -> tuple[str, ...]:
         return tuple(self._steps)
+
+    def __getitem__(self, name: str) -> "Step":
+        """``w["d"]``: a step handle (owner, 2026-12-01, D31, D32): run it,
+        read its state, table and text; and a pick of it, as ``wf["d"]`` is,
+        within this workflow only."""
+        if not isinstance(name, str):
+            raise TypeError(f'w[…] takes a step\'s name as text: w["p"], not {name!r}')
+        return Step(name, of=self)
+
+    @property
+    def kernel(self) -> Any:
+        """The workflow's own kernel, built on first use (D31): what
+        ``w["d"].run()`` runs on. A server runs others: ``Kernel(w)``."""
+        if self._own is None:
+            from .kernel import Kernel
+            self._own = Kernel(self)
+        return self._own
+
+    def run_all(self) -> None:
+        """Every step, in order, on the workflow's own kernel."""
+        for name in self.steps:
+            self.kernel.run(name)
 
     def __setitem__(self, name: str, value: Any) -> None:
         """A step given: data (a DataFrame, a Table, one value), None (the
@@ -58,6 +81,10 @@ class Workflow:
         (identity.md §2). Runs nothing."""
         if not isinstance(name, str) or not name.isidentifier():
             raise ValueError(f"a step's name is a Python name, not {name!r}")
+        foreign = _foreign_pick(value, self)
+        if foreign is not None:                    # workflows are isolated (owner, 2026-12-01, D32)
+            raise ValueError(f"{name!r} reads step {foreign.step!r} of another workflow: workflows are "
+                             f"isolated; read this workflow's own, wf[{foreign.step!r}]")
         self._tell(name)
         try:
             self._set(name, value)
@@ -237,3 +264,54 @@ def _inline_data(value: Any) -> Any:
     return pd.DataFrame(json.loads(data.value))
 
 
+@dataclass(frozen=True)
+class Step(Pick):
+    """``w["d"]``: a step of a workflow, by name (D31): ``.run()`` on the
+    workflow's own kernel, ``.state``, ``.table``, ``.text``, ``.expression``;
+    and a pick of it, ``w["d"]["x"]``, read within this workflow only (D32)."""
+
+    def run(self) -> Any:
+        return self.of.kernel.run(self.step)
+
+    @property
+    def state(self) -> str:
+        return self.of.kernel.state(self.step).state
+
+    @property
+    def table(self) -> Any:
+        t = self.of.kernel.table(self.step)
+        return None if t is None else t.frame()
+
+    @property
+    def text(self) -> str | None:
+        return self.of.kernel.text(self.step)
+
+    @property
+    def expression(self) -> Any:
+        return self.of.kernel.expression(self.step)
+
+
+def _foreign_pick(value: Any, workflow: Workflow, seen: int = 0) -> Pick | None:
+    """The first pick in *value* taken from another workflow, if any."""
+    if seen > 50:
+        return None
+    if isinstance(value, Pick):
+        return value if value.of is not None and value.of is not workflow else None
+    if isinstance(value, (list, tuple)):
+        values = value
+    elif isinstance(value, dict):
+        values = list(value.values())
+    elif isinstance(value, Expression):
+        values = [s for _, s in value.bindings] + [v for m in value.modifiers for _, v in m.args]
+    else:
+        values = []
+        for attr in ("pick", "by", "picks", "positional", "keywords", "parts", "args", "value", "over"):
+            if hasattr(value, attr) and not isinstance(value, (str, bytes)):
+                v = getattr(value, attr)
+                values += list(v) if isinstance(v, (list, tuple)) else [v]
+    for v in values:
+        found = _foreign_pick(v[1] if isinstance(v, tuple) and len(v) == 2 and isinstance(v[0], str)
+                              else v, workflow, seen + 1)
+        if found is not None:
+            return found
+    return None

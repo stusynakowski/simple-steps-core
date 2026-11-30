@@ -55,3 +55,41 @@ def test_the_workflow_is_language_no_pandas_to_import_it():
                           "w = Workflow(); print('pandas' in sys.modules)"],
                          capture_output=True, text=True, check=True).stdout
     assert out.strip() == "False"
+
+
+# ── 5d (owner, 2026-12-01: D31, D32): a step handle; the workflow's own kernel;
+# the handle as a pick, within its own workflow only ─────────────────────────
+def make():
+    w = Workflow(tools=[double])
+    w["p"] = pd.DataFrame({"n": [1, 2]})
+    w["d"] = double[mod.map()](wf["p"])
+    return w
+
+
+def test_a_step_runs_from_its_workflow():
+    w = make()
+    st = w["d"].run()                                     # p first, then d, on w's own kernel
+    assert st.state == "completed" and w["d"].state == "completed"
+    assert w["d"].table["d"].tolist() == [2, 4]
+    assert w["d"].text == 'double[mod.calls.each_row(), mod.output.place("row")](n=wf["p"])'
+    assert w.kernel is w.kernel                           # built once, on first use
+    w.run_all()
+    assert {w[s].state for s in w.steps} == {"completed"}
+
+
+def test_the_handle_is_a_pick_of_its_own_workflow():
+    w = make()
+    w["e"] = double[mod.map()](w["d"])                    # the same as wf["d"]
+    w["f"] = double[mod.map()](wf["d"])
+    assert w["e"].text.replace('"e"', '"f"') == w["f"].text.replace('"e"', '"f"')
+    assert 'wf["d"]' in w["e"].text
+    w["e"].run()
+    assert w["e"].table["e"].tolist() == [4, 8]
+
+
+def test_workflows_are_isolated():
+    a, b = make(), make()
+    with pytest.raises(ValueError, match="isolated.*'p'"):
+        b["x"] = double[mod.map()](a["p"])
+    b["x"] = double[mod.map()](wf["p"])                   # wf: the workflow it's assigned to
+    assert b.steps[-1] == "x"

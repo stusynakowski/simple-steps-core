@@ -207,6 +207,9 @@ class Pick:
     step: str
     rows: Any = None
     columns: Any = None
+    #: the workflow it was taken from (``w["p"]``), checked when assigned (workflows are
+    #: isolated, D32); None for ``wf``, the workflow it's assigned to. Not part of its meaning
+    of: Any = field(default=None, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         if not isinstance(self.step, str) or not self.step:
@@ -239,9 +242,9 @@ class Pick:
         is_columns = isinstance(part, str) or (isinstance(part, list) and part
                                                and all(isinstance(v, str) for v in part))
         if is_columns and self.columns is None:
-            return Pick(self.step, self.rows, part)
+            return Pick(self.step, self.rows, part, self.of)
         if not is_columns and self.rows is None and self.columns is None:
-            return Pick(self.step, part, None)
+            return Pick(self.step, part, None, self.of)
         raise TypeError('a pick is wf["step"][rows][columns]: rows first, each part once')
 
     # ── methods on picks: the surface (roadmap phase 4; grammar.md §5) ──────
@@ -414,6 +417,8 @@ def window(n: int | None = None, by: Pick | None = None) -> Window:
 def source(value: Any) -> Source:
     """*value* as a source: a pick or a resource as it is, anything else a
     literal."""
+    if isinstance(value, Pick) and type(value) is not Pick:      # a step handle, as its pick
+        return Pick(value.step, value.rows, value.columns, value.of)
     if getattr(value, "is_method_on_pick", False):
         raise TypeError(f"{value.written} is a shorthand, and the canonical form has none: "
                         f"write {value.fix}, or use it with a verb (tool[mod.map()](…))")
