@@ -16,7 +16,7 @@
   and `to_f[mod.calls.each_row(), mod.output.place("row")](temp=wf["p"]["temp"])`.
 - **Changes in core reach the frontend** without being reimplemented: tool
   docs, the words, the parser, the rules.
-- **Most computation on the server**; staging (the preview of a step before
+- **Most computation on the server**; checking (what a step would be before
   it runs) in the browser, so typing and selecting never wait on the API.
 - **Many kernels**: many workflows, many users.
 - Tools and resources are declared in Python on the server; the browser never
@@ -30,7 +30,7 @@
 | **Core's engine** | tables, running, the store, lineage, saving and loading, users' tools, pandas | the server |
 | **The app** | the UI; a thin server: sessions, the kernel manager, the WebSocket, files, auth, the agent | each in its own place |
 
-The server is the authority: the browser stages, the server re-reads every
+The server is the authority: the browser checks, the server re-reads every
 edit with the same core and its answer stands.
 
 ## 3. The server: many kernels
@@ -44,7 +44,7 @@ App (one per server: tools, resource types, the catalog: shared, read-only)
 
 - Kernels are isolated; a run in one never blocks another.
 - Each kernel has a **version**; every edit carries the version it was made
-  on, and an edit on an older one is refused: the client re-stages on the
+  on, and an edit on an older one is refused: the client re-checks on the
   new state and retries. Two users, or a user and a Python session, edit one
   workflow safely.
 - Events go to the clients attached to that kernel only.
@@ -66,13 +66,13 @@ App (one per server: tools, resource types, the catalog: shared, read-only)
 
 | While the user… | Core's language layer in the browser |
 |---|---|
-| types a formula | reads it (shorthand or longhand), opens it, checks it, plans it from the schemas: a **staged preview** (columns, types, rows), problems underlined at their column, what was chosen and why |
+| types a formula | reads it (shorthand or longhand), opens it, checks it, plans it from the schemas: **what assigning it would give** (columns, types, rows), problems underlined at their column, what was chosen and why |
 | types, in the editor | completions (the words, the catalog's tools, the steps, each step's columns); a tool's docs on hover |
 | selects cells | builds the `Pick` and prints it (`wf["p"][0:3]["x"]`), for a formula |
 | changes a step | re-plans the steps after it: which would turn invalid, before committing |
 | looks at loaded data | sorts and filters for display; highlights lineage from what is loaded |
 
-Until the worker is ready, staging is asked of the server: the same function.
+Until the worker is ready, checking is asked of the server: the same function.
 
 ## 6. What is sent to the server
 
@@ -92,14 +92,14 @@ schema observed after a run, the new version.
    them and a contract version. The app generates its TypeScript types from
    it: a field renamed in core stops the frontend compiling.
 2. **A corpus of cases, written by core's tests**: this text, these schemas,
-   this catalog → exactly this staged result. The frontend's tests read the
+   this catalog → exactly this checked result. The frontend's tests read the
    same files. A change in core's answers shows as a diff in the corpus.
 3. **The core-asks probe, ported to the new core**, gains the contract's
    tests and runs in `scripts/sweep.py`: a change in core that would break
    the app fails in core.
 4. **One script in the app** bumps the core pin, regenerates the types and
    the corpus, and runs the app's tests, with one end-to-end test (start the
-   server, type a formula, see the staged preview).
+   server, type a formula, see what it would give).
 5. **Versions in `hello`**: a frontend built for another contract says so.
 
 ## 8. Exactly as in a terminal
@@ -119,9 +119,11 @@ schema observed after a run, the new version.
 | # | Decided | So |
 |---|---|---|
 | D1 | **A plain call of a tool runs its function**: "users might want to invoke a function but just want to explore before they decide to make it a step" | `scale(3)` → the function's answer; a step always has brackets, `scale[mod.map()](…)`; `read` refuses a bracketless call, naming the fix |
-| D2 | **Exploring on the workflow's data: `k.explore(text, rows=…)`** | runs on a few rows and returns the result; no step, no store, no version change. The UI's "add as a step" sends the same text as an edit |
+| D10 | **Staging is assigning** (owner, 2026-12-01: "assigning the workflow stages it… if you dont assign it to a workflow object the expression would just be like any other expression you would run in python") | the kernel records the named expressions; `k["f"] = expr` stages it; then `k.run("f")`, `k.run_all()`, `k.run_section(…)`. **An expression whose arguments are all values runs at once**, like any Python call, attached to no workflow; **one with `wf[…]` or `res[…]` is a declaration**, staged by assigning it. Accepted edge: `k["f"] = to_f[mod.map()](temp=[1.0, 2.0])` typed in Python stores the result as data (Python ran it first), where the same text in the UI stages a recipe |
+| D2 | **Exploring on the workflow's data: `k.explore(text, rows=…)`**, in the API (owner: "it might be needed in the api"; "both, as named") | the UI's "just run it": runs a formula with `wf[…]` picks on a few rows and returns the result; no step, no store, no version change. "Add as a step" sends the same text as an edit |
+| D11 | **What assigning would give: `k.check(text)`** (owner: "both, as named"), its pure form `check_text(text, catalog description, schemas)` | the columns, types, rows, problems with spans, what was chosen and why, without staging; what the browser runs as the user types. (Was `stage(text, …)`: "staging" is assigning, D10) |
 | D3 | **The new API lives in `simple_steps_core.lang`** (pure, no pandas) **and `simple_steps_core.engine`** until 2.0 | at 2.0 the top level re-exports what a terminal types; the old engine leaves (M13) |
-| D4 | **The decorators are `@simple_steps_tool` and `@simple_steps_resource`**: not `@tool`, which could be taken for MCP's | a resource's method is a tool when marked `@simple_steps_tool` (M3) |
+| D4 | **The decorators are the app's: `@simple_step_tool` and `@simple_step_resource`** (owner: not `@tool`, which could be taken for MCP's; "core to use the app's existing spelling") | a resource's method is a tool when marked `@simple_step_tool` (M3); the app renames nothing |
 | D5 | **A parameter's description is everything needed to run the tool well** | its type, default, required; choices from `Literal` and `Enum`; ranges and units from `Annotated`; its doc from a Google, NumPy or reST docstring; the tool's summary and body |
 | D6 | **Resources: one live object per kernel**, built on first use from its spec; the catalog's ready-made ones may be marked shared | the run key holds `env("API_KEY")` by name, never the value (a new secret doesn't make results stale); a missing variable refuses the step, naming it; the spec is saved, the secret never |
 | D7 | **Sections**: [sections.md](sections.md), the calls as proposed; `run_section` **uses what's there** | inputs outside it aren't run; a stale one is read as it is, with a warning naming it |
@@ -140,16 +142,16 @@ through the edits).
 | 2 | `read`, shorthand and longhand, the parity property. **Built** 2026-12-01 (`tests/canonical/test_read.py`) | | core |
 | 3 | `lang` and `engine` importable apart, a lazy top level, `lang` pandas-free (`types` split, `plan` from schemas), a test it never imports pandas | M1, D3 | core |
 | 4 | a failed step says why; a pick on an unrun step warns its columns are unknown | M12 | core |
-| 5 | `@simple_steps_tool`: the description (D5), `extras` under a namespace and never hashed, the plain call (D1) | M2 | core |
-| 6 | resource specs: `@simple_steps_resource`, settings, `env()`, ready-made resources, saving and rebuilding, the run key (D6). **A short design first** | M4 | core |
+| 5 | `@simple_step_tool`: the description (D5), `extras` under a namespace and never hashed, the plain call (D1), a values-only expression run at once (D10) | M2 | core |
+| 6 | resource specs: `@simple_step_resource`, settings, `env()`, ready-made resources, saving and rebuilding, the run key (D6). **A short design first** | M4 | core |
 | 7 | a resource's methods as tools, `res["db"].query[…](…)` | M3 | core |
 | 8 | `Catalog`, shared, read-only; `describe()` as plain data | M5 | core |
 | 9 | the edits: insert, move, remove, rename (rewriting the picks) | M7 | core |
 | 10 | sections ([sections.md](sections.md)) | M6, D7 | core |
-| 11 | `stage(text, catalog description, schemas)`, spans (D8), `k.explore` (D2) | M9 | core |
+| 11 | `k.check(text)` and its pure form `check_text(text, catalog description, schemas)` (D11), spans (D8), `k.explore` (D2) | M9 | core |
 | 12 | the messages as dataclasses, the JSON Schema, the corpus; tags (D9) | M14 | core |
 | 13 | one app-facing interface: snapshot, view, a cell's recipe, versioned edits with who made them, events, the lock, the run worker, cancel | M8 | core |
 | 14 | cell types: the registry (on the catalog, never module state), a summary, a preview | M11 | core |
 | 15 | a store kept on disk | M10 | core |
 | 16 | the core-asks probe ported, with the contract's tests: the gate for 2.0 | M13 | core |
-| 17 | the server as a thin adapter; the kernel manager; the bump script; Pyodide staging | | the app |
+| 17 | the server as a thin adapter; the kernel manager; the bump script; checking in the browser (Pyodide) | | the app |
