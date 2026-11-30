@@ -48,9 +48,19 @@ condition and the fix: R7, R14, R15, R15a, R18–R20, R25, R25b, R25c, and the
 form's own RF1–RF10 (proposed, conditions.md). A property test: every
 generated expression is valid or refused naming a known condition, never a
 crash, and its text gives the same answer (run once at 20,000).
-**Next:** the plan and the resolver (the conditions that need data or
-types: R1–R6, R9–R12, R16, R17, R22, R23, R25a, R26), on foundation 4: each
-primitive states its output from the types.
+**Core's own column types over pandas** (2026-11-29,
+`canonical/types.py`): a `Schema` of `Column`s (name, a Python type hint,
+its certainty: declared, observed or unknown; whether it may have gaps) and
+`Rows` (exact, or bounds); `schema_of(frame)` reads one off data, pandas'
+quirks stopping there (an `int64` is an `int`, a `bool` never an `int`, an
+`object` column the union of its values' types, `NaN`/`None`/`NA`/`NaT`
+each a gap); `conforms(schema, frame)` names each way data differs from
+its plan (foundation 4). A property test: any frame conforms to its own
+schema (run once at 20,000). **Next:** the plan: for a cell tool's
+expression and its input's schema, the output's schema stated from the
+types (each_row, each_group, once; place, keep_if, unnest), and the
+conditions that need types (R9–R12, R22, R23, R26); then running it, the
+run checked against the plan.
 
 **How the owner works** (memory, and these pages): small pieces; a test
 that fails before; every check (`scripts/sweep.py`); the stress run before a
@@ -90,6 +100,7 @@ when it is switched over (phase 6). CLAUDE.md is unchanged.
 | when the app moves | **"all at once; this will be a full version change"** | one switch at phase 6, as **2.0**; the old syntax isn't kept beside the new |
 | a release for phase 2's fixes | (follows) no interim **1.0.x**; they reach the app in 2.0 | read from "a full version change"; to be confirmed |
 | phase 5's first feature | **"progress and cancel are still there"** | execution's progress and cancel (the app's K23) come first in phase 5 |
+| what the new core's tables sit on (asked 2026-11-29) | **"pandas underneath"** | the data stays pandas (users' tools take and give `DataFrame`s; saving to Parquet works); the plan reasons in **core's own column types** on top, so pandas' quirks (an int column turned float, `NaN` as a gap) stay out of the rules |
 
 **Extensions, later**: writing to databases or files, streaming, work
 across machines, charts beyond a figure in a cell (closure.md §1): outside
