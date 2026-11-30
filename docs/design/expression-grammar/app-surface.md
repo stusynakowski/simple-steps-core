@@ -162,7 +162,7 @@ through the edits).
 | | **Built** 2026-12-01: `simple_steps_core.lang` (reading, the canonical form and text, the resolver, the conditions, the plan from schemas) imports no pandas, numpy or old engine, tested in a fresh process; `simple_steps_core.engine` (the kernel, tables, running, the store); the top level loads the old engine lazily (PEP 562), whole and in its order on first use or on importing any of its modules, so 1.x is unchanged; the language's modules import pandas only inside the functions that read or make DataFrames | | |
 | 4 | a failed step says why; a pick on an unrun step warns its columns are unknown | M12 | core |
 | | **Built** 2026-12-01: a failed step's reason, "2 of 2 cells failed: RuntimeError: boom" (the commonest error); a pick of a column on a step that hasn't run is staged with a warning, "'r' hasn't run: its column 'tmp' is checked when it runs", and is C2 once it has. **Phase 2 done** | | |
-| — | **Phase 3: the interactive components' design**, [ui-components.md](ui-components.md) (proposed, for the owner's review) | | |
+| — | **Phase 3 done: the interactive components' design**, [ui-components.md](ui-components.md), decided 2026-12-01 (UD1–UD5); built with phases 4, 6 and 7 (its §6) | | |
 | 5 | `@simple_step_tool`: the description (D5), `extras` under a namespace and never hashed, the plain call (D1), a values-only expression run at once (D10) | M2 | core |
 | 6 | resource specs: `@simple_step_resource`, settings, `env()`, ready-made resources, saving and rebuilding, the run key (D6). **A short design first** | M4 | core |
 | 7 | a resource's methods as tools, `res["db"].query[…](…)` | M3 | core |

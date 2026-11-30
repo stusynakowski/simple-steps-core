@@ -10,7 +10,10 @@
 > (panels), written when core couldn't hold them. Since then core owns the
 > declaring (D4: `@simple_step_tool`, `@simple_step_resource`), describes
 > each parameter in full (D5), and can run a tool on data without a step
-> (D2, `k.explore`). Decisions here are **proposed** until the owner's yes.
+> (D2, `k.explore`). **Decided** (owner, 2026-12-01: yes to §7's four
+> recommendations): core declares and checks, the app renders and runs;
+> widgets checked against their types, narrowing never widening; custom
+> elements both ways; panels on 139's run model, held by core's catalog.
 
 ## 1. The principle: core declares and checks, the app renders
 
@@ -127,15 +130,12 @@ broken part, its parameters falling back to layer 1.
 Nothing in this design is built by core in the app's place: the renderers,
 the panel runner and the sandbox stay the app's (137, 139).
 
-## 7. Decisions for the owner
+## 7. Decided (owner, 2026-12-01)
 
-1. **Core owns the declaring and the rules** (UC1–UC8), the app the drawing
-   and the running: as §1?
-2. **Panels are held by core's catalog** (UC5: a function beside the
-   declaration, never saved), or by the app's registry as 139 has them?
-3. **Layer 2 is checked against the types** (UC3, UC8: a widget may narrow,
-   never widen), or carried unchecked?
-4. **Custom elements** (trusted): a frontend component registered by name,
-   plus sandboxed `html` for ad hoc pages; or only one of them?
-5. **The panel run model**: 139's (top to bottom on each interaction, values
-   by key, forms for slow work)?
+| # | Decided |
+|---|---|
+| UD1 | **Core owns the declaring and the rules** (UC1–UC8) and describes them; the app owns drawing and running (§1) |
+| UD2 | **Panels are held by core's catalog**, beside the declaration, never saved or hashed (UC5) |
+| UD3 | **A widget is checked against its parameter's type**: it may narrow what the type allows, never widen it; a mismatch is a warning and the parameter falls back to its type (UC3, UC8) |
+| UD4 | **Custom elements both ways**: a frontend component registered by name for lasting elements; `ui.html` in a sandboxed frame for ad hoc pages |
+| UD5 | **Panels run on 139's model**: top to bottom on each interaction, values by key, slow work in a form, `ui.cache`; trying a tool is `ctx.explore`; the only writes are `add_step` and `set_settings` |
