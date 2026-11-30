@@ -153,7 +153,7 @@ def test_a_kernel_given_text_reads_it_as_given_the_object():
     from simple_steps_core.canonical.kernel import Kernel
     from simple_steps_core.canonical.workflow import Workflow
     p = pd.DataFrame({"temp": [1.0, 2.0], "ward": ["a", "b"]})
-    by_text, by_python = Kernel(Workflow(tools=[to_f])), Kernel(Workflow(tools=[to_f]))
+    by_text, by_python = Kernel(tools=[to_f]), Kernel(tools=[to_f])
     for k in (by_text, by_python):
         k.workflow["p"] = p
     by_text.workflow["f"] = 'to_f[mod.map()](wf["p"], offset=wf["p"]["temp"].sum())'
@@ -169,7 +169,7 @@ def test_a_kernel_given_text_reads_it_as_given_the_object():
 def test_a_packed_argument_is_never_a_step():
     from simple_steps_core.canonical.kernel import Kernel
     from simple_steps_core.canonical.workflow import Workflow
-    k = Kernel(Workflow())
+    k = Kernel()
     k.workflow["p"] = pd.DataFrame({"y": [1.0]})
     for given in (C.wf["p"]["y"].tolist(), 'wf["p"]["y"].tolist()'):
         with pytest.raises(ValueError, match="goes in a tool's call"):

@@ -91,7 +91,7 @@ def test_every_step_completes(python):
 
 
 def test_text_and_saved_and_loaded_are_the_same(python, tmp_path):
-    text = Kernel(Workflow(tools=VERB_TOOLS))
+    text = Kernel(tools=VERB_TOOLS)
     for s in WORKFLOW["steps"]:
         text.workflow[s["name"]] = s["expression"]
     run_all(text)
@@ -108,7 +108,7 @@ def test_the_fold_is_the_sum_methods_and_auto_refuses_it(python):
     per_city = python.table("per_city").frame()
     assert dict(zip(per_city["bucket"], per_city["per_city"])) == readings.groupby("city")["n"].sum().to_dict()
     assert python.table("sum_n").frame()["sum_n"].tolist() == [readings["n"].sum()]
-    k = Kernel(Workflow(tools=VERB_TOOLS + [T.add_n]))
+    k = Kernel(tools=VERB_TOOLS + [T.add_n])
     k.workflow["readings"] = readings
     with pytest.raises(ValueError, match="RP0.*accumulator"):
         k.workflow["auto_collapse"] = 'add_n[mod.auto()](wf["readings"])'

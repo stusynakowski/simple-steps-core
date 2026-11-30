@@ -159,13 +159,13 @@ def test_a_tool_marked_runs_at_declaration_with_values_only():
 
 def test_assigned_to_a_kernel_it_is_a_recipe_as_in_the_ui(tmp_path):
     from simple_steps_core.engine import Kernel, Workflow
-    by_python, by_text = Kernel(Workflow(tools=[numbers])), Kernel(Workflow(tools=[numbers]))
+    by_python, by_text = Kernel(tools=[numbers]), Kernel(tools=[numbers])
     by_python.workflow["p"] = numbers[mod.source()](count=2)
     by_text.workflow["p"] = "numbers[mod.source()](count=2)"
     assert by_python.text("p") == by_text.text("p") and by_python.text("p").startswith("numbers[")
     f = tmp_path / "x.csv"
     pd.DataFrame({"a": [1]}).to_csv(f, index=False)
-    k = Kernel(Workflow())
+    k = Kernel()
     k.workflow["f"] = load_table(str(f))
     assert k.text("f").startswith("core.load_table[") and str(f) in k.text("f")
     assert load_table(str(f)).run()["a"].tolist() == [1]
@@ -173,7 +173,7 @@ def test_assigned_to_a_kernel_it_is_a_recipe_as_in_the_ui(tmp_path):
 
 def test_text_of_a_tool_that_runs_at_declaration_is_what_python_gives():
     from simple_steps_core.engine import Kernel, Workflow
-    by_python, by_text = Kernel(Workflow(tools=[constant])), Kernel(Workflow(tools=[constant]))
+    by_python, by_text = Kernel(tools=[constant]), Kernel(tools=[constant])
     by_python.workflow["c"] = constant[mod.source()](value=2.5)
     by_text.workflow["c"] = "constant[mod.source()](value=2.5)"
     assert by_python.text("c") == by_text.text("c") and "load_table" in by_text.text("c")

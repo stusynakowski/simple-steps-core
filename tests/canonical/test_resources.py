@@ -99,7 +99,7 @@ def test_saved_by_name_never_the_secret_and_rebuilt(monkeypatch, tmp_path):
     w.kernel.save(tmp_path)
     saved = "".join(f.read_text(errors="ignore") for f in tmp_path.rglob("*.json"))
     assert "top-secret" not in saved and "SCALER_KEY" in saved
-    loaded = Kernel.load(tmp_path, tools=[scale], resource_types=[Scaler])
+    loaded = Kernel.load(tmp_path, tools=[scale], resources=[Scaler])
     assert loaded.state("q").state == "completed"
     missing = Kernel.load(tmp_path, tools=[scale])                          # its type isn't given
     st = missing.state("q")
@@ -172,7 +172,7 @@ def test_unlocked_settings_set_by_a_workflow_are_saved_the_ready_made_never(monk
     w["q"].run()
     assert w["q"].table["q"].tolist() == [5.0]
     w.kernel.save(tmp_path)
-    again = Kernel.load(tmp_path, tools=[scale], resource_types=[Pair], loaded=loaded)
+    again = Kernel.load(tmp_path, tools=[scale], resources=[Pair], loaded=loaded)
     assert again.state("q").state == "completed"
-    without = Kernel.load(tmp_path, tools=[scale], resource_types=[Pair])     # the deployment's missing
+    without = Kernel.load(tmp_path, tools=[scale], resources=[Pair])     # the deployment's missing
     assert without.state("q").state == "invalid" and "'pair'" in str(without.state("q").problems[0])

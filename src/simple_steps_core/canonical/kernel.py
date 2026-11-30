@@ -149,15 +149,25 @@ class Kernel:
     """One live workflow: its catalog of tools, its resources, its steps in
     order, and the store of their results."""
 
-    def __init__(self, workflow: Workflow | None = None, resources: Mapping[str, Any] | None = None,
-                 store: Store | None = None, *, attach: bool = True, tools: Any = None) -> None:
-        if not isinstance(workflow, Workflow) or tools is not None:
-            raise TypeError("a kernel runs a workflow: Kernel(Workflow(tools=[…])), then w[\"f\"] = … "
-                            "(owner, 2026-12-01, D28)")
+    def __init__(self, workflow: Workflow | None = None, *, tools: Iterable[Any] = (),
+                 resources: Iterable[type] = (), loaded: Any = None,
+                 live: Mapping[str, Any] | None = None, store: Store | None = None,
+                 attach: bool = True) -> None:
+        """``Kernel(tools=[…], resources=[types], loaded={…})``: the parent,
+        its workflow created with it, ``k.workflow`` (owner, 2026-12-01,
+        D37). ``Kernel(workflow=w)``: another kernel running a workflow that
+        exists (D28). ``live=``: objects given as they are, by name."""
+        if workflow is None:
+            workflow = Workflow(tools=tools, resources=resources, loaded=loaded)
+            if attach:
+                workflow._own = self                     # its own kernel is this one
+        elif not isinstance(workflow, Workflow) or tools or resources or loaded:
+            raise TypeError("Kernel(tools=…, resources=…) creates its workflow; Kernel(workflow=w) runs "
+                            "one that exists, with its own tools")
         self.workflow = workflow
         if attach:
             workflow._kernels.append(self)
-        self.resources = dict(resources or {})      # live objects given as they are
+        self.resources = dict(live or {})             # live objects given as they are
         self._live: dict[str, Any] = {}               # built from the workflow's specs, on first use
         self._failed: dict[str, str] = {}             # a spec that couldn't be built: why
         self.store: Store = store if store is not None else MemoryStore()
@@ -444,13 +454,13 @@ class Kernel:
 
     @classmethod
     def load(cls, path: Any, tools: Iterable[Tool | Callable] = (),
-             resources: Mapping[str, Any] | None = None,
-             resource_types: Iterable[type] = (), loaded: Any = None) -> "Kernel":
+             resources: Iterable[type] = (), loaded: Any = None,
+             live: Mapping[str, Any] | None = None) -> "Kernel":
         """The kernel saved in *path*, its tools and resource types from the
         catalog given; runs nothing, imports nothing, unpickles nothing. A
         resource it can't rebuild leaves only its readers invalid (D26)."""
         from .saving import load
-        return load(path, tools, resources, resource_types, loaded)
+        return load(path, tools, live, resources, loaded)
 
     # ── inside ──────────────────────────────────────────────────────────────
     def _step(self, name: str) -> _Step:

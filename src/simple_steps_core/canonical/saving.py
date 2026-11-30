@@ -400,7 +400,7 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
         raise ValueError(f"this folder's format is {w.get('format')!r}; this core reads {FORMAT}")
     from .resources import Env, ResourceSpec
     from .workflow import Workflow
-    k = Kernel(Workflow(tools=tools, resources=resource_types, loaded=loaded), resources=resources)
+    k = Kernel(tools=tools, resources=resource_types, loaded=loaded, live=resources)
     for name, changes in w.get("changes", {}).items():  # a workflow's changes to ready-made ones
         k.workflow._changes[name] = changes
     from .workflow import LogEntry

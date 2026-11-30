@@ -26,7 +26,7 @@ def parts(name: str) -> list[str]:
 
 
 def kernel():
-    k = Kernel(Workflow(tools=[hot, parts]))
+    k = Kernel(tools=[hot, parts])
     k.workflow["p"] = P
     k.workflow["f"] = Tool.of(hot)[mod.calls.each_row(), mod.output.keep_if()](x=Pick("p", columns="x"))
     k.workflow["e"] = Tool.of(parts)[mod.calls.each_row(), mod.output.unnest(into="rows"),
@@ -97,7 +97,7 @@ from test_text import EXAMPLES_N  # noqa: E402
 def test_p_row_is_pandas_index_after_a_filter(xs, cut):
     def over(x: float) -> bool:
         return x > cut
-    k = Kernel(Workflow(tools=[over]))
+    k = Kernel(tools=[over])
     f = pd.DataFrame({"x": xs})
     k.workflow["p"] = f
     k.workflow["f"] = Tool.of(over)[mod.calls.each_row(), mod.output.keep_if()](x=Pick("p", columns="x"))

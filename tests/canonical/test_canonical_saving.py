@@ -39,7 +39,7 @@ def same(k: Kernel, k2: Kernel) -> None:
 
 
 def test_a_save_is_exact_values_ids_states_lineage(tmp_path):
-    k = Kernel(Workflow(tools=[to_f]))
+    k = Kernel(tools=[to_f])
     k.workflow["p"] = pd.DataFrame({"name": ["Ann", "Bob"], "t": [10.0, 200.0],
                            "n": pd.array([1, None], dtype="Int64"),
                            "mixed": pd.Series([1, (1, "a")], dtype=object),
@@ -60,7 +60,7 @@ def test_a_save_is_exact_values_ids_states_lineage(tmp_path):
 
 
 def test_loading_runs_nothing(tmp_path):
-    k = Kernel(Workflow(tools=[counted]))
+    k = Kernel(tools=[counted])
     k.workflow["p"] = pd.DataFrame({"t": [1.0, 2.0]})
     k.workflow["f"] = 'counted[mod.calls.each_row()](temp_c=wf["p"]["t"])'
     k.run("f")
@@ -73,7 +73,7 @@ def test_loading_runs_nothing(tmp_path):
 def test_what_cant_be_kept_is_reported_never_silent(tmp_path):
     class Thing:
         pass
-    k = Kernel(Workflow())
+    k = Kernel()
     k.workflow["p"] = pd.DataFrame({"a": [1, 2], "obj": pd.Series([Thing(), Thing()], dtype=object)})
     report = k.save(tmp_path)
     assert report and "Thing" in json.dumps(report)
@@ -84,7 +84,7 @@ def test_what_cant_be_kept_is_reported_never_silent(tmp_path):
 
 
 def test_a_tool_that_changed_makes_its_steps_stale_on_load(tmp_path):
-    k = Kernel(Workflow(tools=[to_f]))
+    k = Kernel(tools=[to_f])
     k.workflow["p"] = pd.DataFrame({"t": [1.0]})
     k.workflow["f"] = 'to_f[mod.calls.each_row()](temp_c=wf["p"]["t"])'
     k.run("f")

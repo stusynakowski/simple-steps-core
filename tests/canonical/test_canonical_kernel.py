@@ -38,7 +38,7 @@ F_KEEP = 'to_f[mod.calls.each_row(), mod.output.keep_input()](temp_c=wf["p"]["t"
 
 
 def kernel() -> Kernel:
-    k = Kernel(Workflow(tools=[to_f, mean]))
+    k = Kernel(tools=[to_f, mean])
     k.workflow["p"] = pd.DataFrame({"name": ["Ann", "Bob", "Cy"], "t": [10.0, 20.0, 30.0]})
     return k
 
@@ -138,7 +138,7 @@ def test_a_pick_whose_row_is_gone_makes_the_step_invalid_saying_so():
 
 
 def test_data_replaced_keeps_the_table_and_a_key_matches_rows():
-    k = Kernel(Workflow(tools=[to_f]))
+    k = Kernel(tools=[to_f])
     from simple_steps_core.canonical.table import Table
     k.workflow["p"] = Table.of(pd.DataFrame({"name": ["Ann", "Bob"], "t": [1.0, 2.0]}), key="name", id="P")
     k.workflow["bob"] = 'to_f[mod.calls.each_row()](temp_c=wf["p"][1]["t"])'
@@ -163,7 +163,7 @@ def test_the_store_is_a_part_that_can_be_swapped():
         def put(self, record):
             Counting.puts += 1
             super().put(record)
-    k = Kernel(Workflow(tools=[to_f]), store=Counting())
+    k = Kernel(tools=[to_f], store=Counting())
     k.workflow["p"] = pd.DataFrame({"t": [1.0]})
     k.workflow["f"] = F
     k.run("f")
@@ -197,7 +197,7 @@ def test_states_depend_only_on_the_workflow_and_the_store(actions):
             k.workflow.edit("p", lambda t: t.reorder(list(range(len(t)))[::-1]))
         else:
             k.run(a)
-    fresh = Kernel(Workflow(tools=[to_f, mean]), store=k.store)          # the same workflow and store
+    fresh = Kernel(tools=[to_f, mean], store=k.store)          # the same workflow and store
     fresh.workflow["p"] = k.table("p")
     for name in ("f", "g"):
         fresh.workflow[name] = k.expression(name)
@@ -215,7 +215,7 @@ def test_two_steps_with_one_expression_are_each_their_own():
 
     def scale(n: int) -> int:
         return n * 10
-    k = Kernel(Workflow(tools=[scale]))
+    k = Kernel(tools=[scale])
     k.workflow["p"] = pd.DataFrame({"n": [1, 2]})
     k.workflow["a"] = 'scale[mod.map()](wf["p"])'
     k.workflow["b"] = 'scale[mod.auto()](wf["p"])'                  # auto chooses map: the same expression
@@ -233,7 +233,7 @@ def test_a_failed_step_says_why():
 
     def boom(x: float) -> float:
         raise RuntimeError("boom")
-    k = Kernel(Workflow(tools=[boom]))
+    k = Kernel(tools=[boom])
     k.workflow["p"] = pd.DataFrame({"x": [1.0, 2.0]})
     k.workflow["b"] = 'boom[mod.map()](wf["p"]["x"])'
     k.run("b")
@@ -252,7 +252,7 @@ def test_a_pick_on_a_step_that_hasn_t_run_says_its_column_is_unchecked():
 
     def to_f(temp: float) -> float:
         return temp
-    k = Kernel(Workflow(tools=[src, to_f]))
+    k = Kernel(tools=[src, to_f])
     k.workflow["r"] = "src[mod.source()]()"
     k.workflow["f"] = 'to_f[mod.calls.each_row(), mod.output.place("row")](temp=wf["r"]["tmp"])'
     st = k.state("f")

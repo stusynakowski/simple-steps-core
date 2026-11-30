@@ -25,13 +25,13 @@ def double(n: int) -> int:
 
 
 def test_a_small_exact_table_is_its_own_text():
-    k = Kernel(Workflow())
+    k = Kernel()
     k.workflow["p"] = SMALL
     json_text = '{"n": [1, 2, 3], "x": [1.5, null, 2.0], "s": ["a", "b", null]}'
     assert k.text("p") == to_text(core.load_table[mod.calls.once(), mod.output.unnest(into="table")](
         data=json_text))
     assert k.state("p").state == "completed"
-    again = Kernel(Workflow())
+    again = Kernel()
     again.workflow["p"] = k.text("p")                                    # the text gives the same data step
     assert again.state("p").state == "completed"
     pd.testing.assert_frame_equal(again.table("p").frame(), k.table("p").frame())
@@ -44,7 +44,7 @@ def test_load_table_reads_inline_json():
 
 
 def test_python_spelling_is_the_same_step():
-    k, j = Kernel(Workflow()), Kernel(Workflow())
+    k, j = Kernel(), Kernel()
     k.workflow["p"] = pd.DataFrame({"n": [1, 2]})
     j.workflow["p"] = core.load_table[mod.calls.once(), mod.output.unnest(into="table")](data='{"n": [1, 2]}')
     assert k.text("p") == j.text("p")
@@ -52,7 +52,7 @@ def test_python_spelling_is_the_same_step():
 
 @pytest.mark.parametrize("frame", [DATES, pd.DataFrame({"n": range(1001)})], ids=["dates", "large"])
 def test_only_in_memory_is_invalid_with_its_readers_until_saved(frame, tmp_path):
-    k = Kernel(Workflow(tools=[double]))
+    k = Kernel(tools=[double])
     k.workflow["p"] = frame
     k.workflow["q"] = 'double[mod.map()](wf["p"]["n"])' if "n" in frame else 'mod.sort(by="when")(wf["p"])'
     st = k.state("p")
@@ -69,7 +69,7 @@ def test_only_in_memory_is_invalid_with_its_readers_until_saved(frame, tmp_path)
 
 
 def test_a_saved_table_file_is_read_exactly_by_load_table(tmp_path):
-    k = Kernel(Workflow())
+    k = Kernel()
     k.workflow["p"] = DATES
     k.save(tmp_path)
     path = k.text("p").split('path="')[1].split('"')[0]
@@ -77,7 +77,7 @@ def test_a_saved_table_file_is_read_exactly_by_load_table(tmp_path):
 
 
 def test_an_edit_keeps_the_text_in_step():
-    k = Kernel(Workflow())
+    k = Kernel()
     k.workflow["p"] = pd.DataFrame({"n": [1, 2]})
     k.workflow.edit("p", lambda t: t.set_value(0, "n", 5))
     assert '\\"n\\": [5, 2]' in k.text("p")

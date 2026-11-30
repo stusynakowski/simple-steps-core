@@ -42,12 +42,21 @@ def test_two_kernels_run_one_workflow_and_both_see_an_edit():
     assert a.table("d").frame()["d"].tolist() == [10] and b.state("d").state == "stale"
 
 
-def test_a_kernel_needs_a_workflow_and_edits_go_to_the_workflow():
-    with pytest.raises(TypeError, match="a kernel runs a workflow"):
-        Kernel(tools=[double])
-    k = Kernel(Workflow())
+def test_the_kernel_is_the_parent_its_workflow_comes_from_it(tmp_path):
+    # owner, 2026-12-01 (D37): "the kernel should be the parent… instantiate a workflow from it"
+    k = Kernel(tools=[double])
+    w = k.workflow
+    assert w.kernel is k and w.tools == k.tools
+    w["p"] = pd.DataFrame({"n": [1, 2]})
+    w["d"] = double[mod.map()](wf["p"])
+    assert w["d"].run().state == "completed" and k.table("d").frame()["d"].tolist() == [2, 4]
     with pytest.raises(TypeError):
-        k["p"] = pd.DataFrame({"n": [1]})                # no shortcut: edit k.workflow
+        k["p"] = pd.DataFrame({"n": [1]})                # edits go to the workflow
+    k.save(tmp_path)
+    back = Kernel.load(tmp_path, tools=[double])
+    assert back.workflow.kernel is back and back.state("d").state == "completed"
+    shared = Kernel(workflow=w)                           # several kernels on one workflow (D28)
+    assert shared.workflow is w and w.kernel is k
 
 
 def test_the_workflow_is_language_no_pandas_to_import_it():

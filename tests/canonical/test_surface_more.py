@@ -138,7 +138,7 @@ from simple_steps_core.canonical.surface import load_table  # noqa: E402
 def test_load_table_lands_a_file_as_the_step(tmp_path):
     f = tmp_path / "patients.csv"
     pd.DataFrame({"name": ["Ann", "Bob"], "0": [1, 2]}).to_csv(f, index=False)
-    k = Kernel(Workflow())
+    k = Kernel()
     k.workflow["p"] = load_table(str(f))
     assert k.text("p") == (f'core.load_table[mod.calls.once(), mod.output.unnest(into="table")]'
                            f'(path="{f}")')
@@ -150,7 +150,7 @@ def test_load_table_lands_a_file_as_the_step(tmp_path):
 def test_several_tables_are_each_a_cell(tmp_path):
     for i in range(2):
         pd.DataFrame({"x": [i]}).to_csv(tmp_path / f"part{i}.csv", index=False)
-    k = Kernel(Workflow())
+    k = Kernel()
     k.workflow["parts"] = load_table(str(tmp_path / "part*.csv"))
     k.run("parts")
     t = k.table("parts").frame()
@@ -164,7 +164,7 @@ def test_source_and_pipe_land_a_returned_table():
 
     def summary(table: pd.DataFrame) -> pd.DataFrame:
         return table.describe().reset_index()
-    k = Kernel(Workflow(tools=[make, summary]))
+    k = Kernel(tools=[make, summary])
     k.workflow["m"] = Tool.of(make)[mod.source()]()
     k.workflow["d"] = Tool.of(summary)[mod.pipe()](Pick("m"))
     assert k.run("d").state == "completed"
@@ -176,7 +176,7 @@ def test_source_and_pipe_land_a_returned_table():
 def test_a_returned_table_needs_one_call_and_must_be_a_table():
     def not_table() -> int:
         return 3
-    k = Kernel(Workflow(tools=[not_table]))
+    k = Kernel(tools=[not_table])
     k.workflow["x"] = Tool.of(not_table)[mod.source()]()
     assert k.run("x").state == "failed"
     o = run(Tool.of(double)[mod.calls.each_row(), mod.output.unnest(into="table")](t=Pick("p", columns="t")),
@@ -188,7 +188,7 @@ def test_a_file_edited_on_disk_makes_its_step_stale(tmp_path):
     import os
     f = tmp_path / "x.csv"
     pd.DataFrame({"a": [1]}).to_csv(f, index=False)
-    k = Kernel(Workflow())
+    k = Kernel()
     k.workflow["p"] = load_table(str(f))
     k.run("p")
     pd.DataFrame({"a": [1, 2]}).to_csv(f, index=False)
@@ -204,7 +204,7 @@ def test_a_file_s_contents_not_its_clock_make_its_step_stale(tmp_path):
     import os
     f = tmp_path / "x.csv"
     pd.DataFrame({"a": [1]}).to_csv(f, index=False)
-    k = Kernel(Workflow())
+    k = Kernel()
     k.workflow["p"] = load_table(str(f))
     k.run("p")
     spec = k._spec_id("p")

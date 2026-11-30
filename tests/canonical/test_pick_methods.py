@@ -150,7 +150,7 @@ def test_the_canonical_text_reads_back():
 
 
 def test_as_a_kernel_step():
-    k = Kernel(Workflow())
+    k = Kernel()
     k.workflow["p"] = P
     k.workflow["q"] = Pick("p", columns="x").cumsum()
     k.run("q")
@@ -229,7 +229,7 @@ def test_by_group_it_is_looked_up_on_the_key():
 
 
 def test_in_a_kernel_against_pandas():
-    k = Kernel(Workflow(tools=[scale]))
+    k = Kernel(tools=[scale])
     k.workflow["p"] = P
     k.workflow["s"] = SCALE[mod.map()](X, s=Y.sum())
     k.workflow["g"] = SCALE[mod.map()](X, s=Y.mean(by="k"))
@@ -245,7 +245,7 @@ def test_in_a_kernel_against_pandas():
 
 
 def test_a_step_of_yours_by_that_name_is_never_replaced():
-    k = Kernel(Workflow(tools=[scale]))
+    k = Kernel(tools=[scale])
     k.workflow["p"] = P
     k.workflow["s__s"] = pd.DataFrame({"mine": [1]})
     with pytest.raises(ValueError, match="'s__s' is a step of yours"):
@@ -262,7 +262,7 @@ def minus(x: float | None, s: float | None) -> float | None:
                 min_size=1, max_size=8), st.sampled_from(AGGREGATES), st.booleans())
 def test_an_aggregate_as_an_argument_is_pandas_transform(data, m, grouped):
     f = pd.DataFrame(data, columns=["k", "x"]).astype({"x": float})
-    k = Kernel(Workflow(tools=[minus]))
+    k = Kernel(tools=[minus])
     k.workflow["p"] = f
     if k.state("p").state == "invalid":                 # only in memory (D16): saved, then read
         import tempfile

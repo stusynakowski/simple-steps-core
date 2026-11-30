@@ -36,7 +36,7 @@ def hot(x: float) -> bool:
 
 
 def kernel():
-    k = Kernel(Workflow(tools=[minus, double, hot]))
+    k = Kernel(tools=[minus, double, hot])
     k.workflow["p"] = P
     return k
 
@@ -86,7 +86,7 @@ def test_planned_before_run_and_after_alike():
                 min_size=1, max_size=8), st.sampled_from(["cumsum", "rank", "shift"]), st.booleans())
 def test_the_methods_that_keep_the_rows_as_an_argument_are_pandas(data, m, grouped):
     f = pd.DataFrame(data, columns=["k", "x"]).astype({"x": float})
-    k = Kernel(Workflow(tools=[minus]))
+    k = Kernel(tools=[minus])
     k.workflow["p"] = f
     if k.state("p").state == "invalid":                 # only in memory (D16): saved, then read
         import tempfile
@@ -107,7 +107,7 @@ def test_the_methods_that_keep_the_rows_as_an_argument_are_pandas(data, m, group
 
 
 def test_lineage_names_the_cell_each_call_read_in_the_other_step():
-    k = Kernel(Workflow(tools=[minus, double]))
+    k = Kernel(tools=[minus, double])
     k.workflow["p"] = pd.DataFrame({"k": ["z", "a", "b", "a"], "x": [9.0, 1.0, 2.0, 3.0]})
     k.workflow.edit("p", lambda t: t.delete_rows([0]))                 # p's row ids are no longer d's
     k.workflow["d"] = Tool.of(double)[mod.calls.each_row(), mod.output.place("row")](x=X)
@@ -141,7 +141,7 @@ def tot(xs: list[float]) -> float:
 
 
 def wide():
-    k = Kernel(Workflow(tools=[minus, double, hot, parts, add, tot]))
+    k = Kernel(tools=[minus, double, hot, parts, add, tot])
     k.workflow["p"] = pd.DataFrame({"k": ["a", "b", "a"], "x": [1.0, 2.0, 3.0], "name": ["a-b", "c", "d-e"]})
     k.workflow["d"] = Tool.of(double)[mod.calls.each_row(), mod.output.place("row")](x=X)
     k.workflow["f"] = Tool.of(hot)[mod.calls.each_row(), mod.output.keep_if()](x=X)

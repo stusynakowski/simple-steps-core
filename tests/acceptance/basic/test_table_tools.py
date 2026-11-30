@@ -60,10 +60,10 @@ def run_all(k: Kernel) -> Kernel:
 
 
 def from_text() -> Kernel:
-    w = Workflow(tools=TOOLS)
+    k = Kernel(tools=TOOLS)
     for s in WORKFLOW["steps"]:
-        w[s["name"]] = s["expression"]
-    return Kernel(w)
+        k.workflow[s["name"]] = s["expression"]
+    return k
 
 
 def shown(frame: pd.DataFrame) -> tuple:

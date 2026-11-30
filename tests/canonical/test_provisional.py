@@ -35,7 +35,7 @@ def test_bound_by_name_and_said_when_the_columns_arent_known():
 
 
 def test_a_workflow_declared_whole_then_run():
-    k = Kernel(Workflow(tools=[numbers, double]))
+    k = Kernel(tools=[numbers, double])
     k.workflow["p"] = "numbers[mod.source()]()"
     k.workflow["d"] = 'double[mod.map()](wf["p"])'
     assert k.state("d").state == "staged"
@@ -44,7 +44,7 @@ def test_a_workflow_declared_whole_then_run():
 
 
 def test_once_known_a_missing_column_or_a_clash_is_a_problem():
-    k = Kernel(Workflow(tools=[other, double]))
+    k = Kernel(tools=[other, double])
     k.workflow["p"] = "other[mod.source()]()"
     k.workflow["d"] = 'double[mod.map()](wf["p"])'               # p will have no 'n', and a 'step' column
     k.run("p")
@@ -53,7 +53,7 @@ def test_once_known_a_missing_column_or_a_clash_is_a_problem():
 
 
 def test_table_verbs_on_an_input_that_hasn_t_run_are_checked_when_it_runs():
-    k = Kernel(Workflow(tools=[numbers]))
+    k = Kernel(tools=[numbers])
     k.workflow["p"] = "numbers[mod.source()]()"
     k.workflow["r"] = 'mod.rename(columns={"n": "m"})(wf["p"])'
     k.workflow["bad"] = 'mod.rename(columns={"nope": "m"})(wf["p"])'
@@ -65,7 +65,7 @@ def test_table_verbs_on_an_input_that_hasn_t_run_are_checked_when_it_runs():
 
 
 def test_sort_and_distinct_are_staged():
-    k = Kernel(Workflow(tools=[numbers]))
+    k = Kernel(tools=[numbers])
     k.workflow["p"] = "numbers[mod.source()]()"
     k.workflow["s"] = 'mod.sort(by="n")(wf["p"])'
     k.workflow["d"] = 'mod.distinct(columns=["n"])(wf["p"])'
@@ -79,7 +79,7 @@ def records() -> pd.DataFrame:
 
 
 def test_drop_and_widen_wait_for_their_input_then_open():
-    k = Kernel(Workflow(tools=[records]))
+    k = Kernel(tools=[records])
     k.workflow["p"] = "records[mod.source()]()"
     k.workflow["d"] = 'mod.drop(columns=["info"])(wf["p"])'
     k.workflow["w"] = 'mod.widen()(wf["p"])'
@@ -95,7 +95,7 @@ def test_drop_and_widen_wait_for_their_input_then_open():
 
 
 def test_once_open_a_missing_column_is_a_problem():
-    k = Kernel(Workflow(tools=[records]))
+    k = Kernel(tools=[records])
     k.workflow["p"] = "records[mod.source()]()"
     k.workflow["d"] = 'mod.drop(columns=["nope"])(wf["p"])'
     k.run("p")
@@ -103,7 +103,7 @@ def test_once_open_a_missing_column_is_a_problem():
 
 
 def test_saved_before_running_a_waiting_or_provisional_step_keeps_what_was_written(tmp_path):
-    k = Kernel(Workflow(tools=[records, double]))
+    k = Kernel(tools=[records, double])
     k.workflow["p"] = "records[mod.source()]()"
     k.workflow["d"] = 'mod.drop(columns=["info"])(wf["p"])'
     k.workflow["x"] = 'double[mod.map()](wf["p"])'                                   # bound by name (D12)

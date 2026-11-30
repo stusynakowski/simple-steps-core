@@ -82,7 +82,7 @@ def test_a_conditions_text_reads_and_prints_back():
 
 
 def test_a_condition_follows_a_renamed_column():
-    k = Kernel(Workflow(tools=[to_f]))
+    k = Kernel(tools=[to_f])
     k.workflow["p"] = P.frame()[["name", "age", "t"]]
     k.workflow["s"] = 'to_f[mod.calls.each_row()](temp_c=wf["p"][cols["age"] > 60]["t"])'
     k.workflow.edit("p", lambda t: t.rename_column("age", "years"))
@@ -93,7 +93,7 @@ def test_a_condition_follows_a_renamed_column():
 
 # ── row tests on another step's row numbers, through lineage ───────────────
 def test_a_row_test_traces_each_row_back_to_the_step_it_came_from():
-    k = Kernel(Workflow(tools=[to_f]))
+    k = Kernel(tools=[to_f])
     k.workflow["p"] = P.frame()[["name", "t"]]
     k.workflow["f"] = 'to_f[mod.calls.each_row(), mod.output.keep_input()](temp_c=wf["p"]["t"])'
     k.workflow["sorted"] = 'core.take[mod.calls.once()](table=wf["f"], sort=["t"], descending=True)'
@@ -103,7 +103,7 @@ def test_a_row_test_traces_each_row_back_to_the_step_it_came_from():
 
 
 def test_a_row_test_through_a_join_follows_its_side():
-    k = Kernel(Workflow())
+    k = Kernel()
     k.workflow["a"] = pd.DataFrame({"id": [1, 2, 3], "x": ["p", "q", "r"]})
     k.workflow["b"] = pd.DataFrame({"id": [3, 2], "y": [30, 20]})
     k.workflow["j"] = 'core.join[mod.calls.once()](left=wf["a"], right=wf["b"], on="id")'
@@ -115,7 +115,7 @@ def test_a_row_test_through_a_join_follows_its_side():
 def test_a_row_that_traces_to_several_rows_cant_be_decided_and_is_said():
     def total(xs: list[float]) -> float:
         return float(sum(xs))
-    k = Kernel(Workflow(tools=[total]))
+    k = Kernel(tools=[total])
     k.workflow["p"] = pd.DataFrame({"g": ["a", "a", "b"], "x": [1.0, 2.0, 3.0]})
     k.workflow["s"] = 'total[mod.input.nest("xs", over="group"), mod.calls.each_group(by=wf["p"]["g"])](xs=wf["p"]["x"])'
     k.workflow["t"] = 'core.take[mod.calls.once()](table=wf["s"][row["p"] == 0])'

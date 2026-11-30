@@ -7,7 +7,6 @@ from __future__ import annotations
 from simple_steps_core.canonical import Tool, core, mod, wf
 from simple_steps_core.canonical.surface import join, load_table, stack, zip_
 from simple_steps_core.canonical.kernel import Kernel
-from simple_steps_core.canonical.workflow import Workflow
 
 from . import tools as T
 
@@ -20,7 +19,8 @@ TOOLS = [T.make_range, T.slow_double, T.sometimes_fails, T.make_series, T.sample
 
 
 def build_table_tools() -> Kernel:
-    w = Workflow(tools=TOOLS)
+    k = Kernel(tools=TOOLS)
+    w = k.workflow
     w["numbers"] = make_range[mod.source()](n=6, start=1)
     w["doubled"] = slow_double[mod.map()](wf["numbers"], delay_ms=0)
     w["checked"] = sometimes_fails[mod.map(), mod.try_except(default=-1)](wf["numbers"])
@@ -40,7 +40,7 @@ def build_table_tools() -> Kernel:
     w["records"] = build_record[mod.map(), mod.name("record")](wf["as_values"])
     w["empty"] = empty_table[mod.source()](columns="a,b")
     w["empty_described"] = describe_table[mod.pipe()](wf["empty"])
-    return Kernel(w)
+    return k
 
 
 VERB_TOOLS = [T.scale, T.is_big, T.label_city, T.fan_out, T.make_coords, T.grid_cell, T.risky, T.make_pair]
@@ -49,7 +49,8 @@ VERB_TOOLS = [T.scale, T.is_big, T.label_city, T.fan_out, T.make_coords, T.grid_
 
 
 def build_all_orchestrations() -> Kernel:
-    w = Workflow(tools=VERB_TOOLS)
+    k = Kernel(tools=VERB_TOOLS)
+    w = k.workflow
     w["readings"] = load_table(data='{"city": ["SF", "NYC", "SF", "LA"], "n": [1, 2, 3, 2]}')
     w["records"] = load_table(data='{"value": [{"city": "SF", "temp": 18.0}, {"city": "NYC", "temp": 31.0}]}')
     w["score"] = scale[mod.map()](wf["readings"])
@@ -94,4 +95,4 @@ def build_all_orchestrations() -> Kernel:
     w["scores_only"] = mod.select(columns=["score"])(wf["scored"])
     w["zipped"] = zip_(wf["ns"], wf["scores_only"])
     w["failure"] = risky[mod.map(), mod.try_except(), mod.retry(times=1)](wf["readings"])
-    return Kernel(w)
+    return k

@@ -108,7 +108,7 @@ def test_the_expression_conditions():
 
 
 def test_its_text_and_its_kernel():
-    k = Kernel(Workflow())
+    k = Kernel()
     k.workflow["v"] = V.frame()[["name", "seen"]]
     k.workflow["latest"] = ('core.take[mod.calls.once()](table=wf["v"], sort=["seen"], '
                    'descending=["seen"], distinct=["name"])')

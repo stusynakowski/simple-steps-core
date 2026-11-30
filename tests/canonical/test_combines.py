@@ -192,7 +192,7 @@ def test_a_lookups_expression_conditions():
 
 
 def test_combines_in_a_kernel_follow_their_inputs():
-    k = Kernel(Workflow())
+    k = Kernel()
     k.workflow["a"], k.workflow["b"] = A.frame(), B.frame()
     k.workflow["s"] = 'core.append[mod.calls.once()](tables=[wf["a"], wf["b"]])'
     k.workflow.edit("a", lambda t: t.rename_column("x", "label"))
@@ -245,7 +245,7 @@ def test_zip_follows_lineage_through_another_zip():
 
     def scale(n: int) -> int:
         return n * 10
-    k = Kernel(Workflow(tools=[scale]))
+    k = Kernel(tools=[scale])
     k.workflow["readings"] = pd.DataFrame({"city": ["SF", "NYC"], "n": [1, 2]})
     k.workflow["score"] = 'scale[mod.map()](wf["readings"])'
     k.workflow["scored"] = 'zip_(wf["readings"], wf["score"])'
