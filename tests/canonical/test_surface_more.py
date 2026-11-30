@@ -129,6 +129,69 @@ def test_zip_and_cross():
     assert len(got) == 6
 
 
-def test_what_comes_later_says_so():
-    o = open_(Tool.of(double)[mod.pipe()](Pick("p")), {"p": schema_of(P)}, "s")
-    assert o.problems[0].condition == "RP0" and "owner" in o.problems[0].message
+# ── a returned table (owner, 2026-11-30): the step's, or each a cell ────────
+from simple_steps_core.canonical.kernel import Kernel  # noqa: E402
+from simple_steps_core.canonical.surface import load_table  # noqa: E402
+
+
+def test_load_table_lands_a_file_as_the_step(tmp_path):
+    f = tmp_path / "patients.csv"
+    pd.DataFrame({"name": ["Ann", "Bob"], "0": [1, 2]}).to_csv(f, index=False)
+    k = Kernel()
+    k["p"] = load_table(str(f))
+    assert k.text("p") == (f'core.load_table[mod.calls.once(), mod.output.unnest(into="table")]'
+                           f'(path="{f}")')
+    st_ = k.run("p")
+    assert st_.state == "completed" and list(k.table("p").names) == ["name", "var1"]
+    assert any("C1" in w for w in st_.warnings)                         # a numeric name, tidied, said
+
+
+def test_several_tables_are_each_a_cell(tmp_path):
+    for i in range(2):
+        pd.DataFrame({"x": [i]}).to_csv(tmp_path / f"part{i}.csv", index=False)
+    k = Kernel()
+    k["parts"] = load_table(str(tmp_path / "part*.csv"))
+    k.run("parts")
+    t = k.table("parts").frame()
+    assert len(t) == 2 and t["key"].tolist()[0].endswith("part0.csv")
+    assert isinstance(t["parts"][0], pd.DataFrame)
+
+
+def test_source_and_pipe_land_a_returned_table():
+    def make() -> pd.DataFrame:
+        return pd.DataFrame({"a": [1, 2]})
+
+    def summary(table: pd.DataFrame) -> pd.DataFrame:
+        return table.describe().reset_index()
+    k = Kernel(tools=[make, summary])
+    k["m"] = Tool.of(make)[mod.source()]()
+    k["d"] = Tool.of(summary)[mod.pipe()](Pick("m"))
+    assert k.run("d").state == "completed"
+    theirs = pd.DataFrame({"a": [1, 2]}).describe().reset_index()
+    assert k.table("d").frame()["a"].tolist() == theirs["a"].tolist()
+    assert 'mod.input.nest("table", over="all", form="table")' in k.text("d")
+
+
+def test_a_returned_table_needs_one_call_and_must_be_a_table():
+    def not_table() -> int:
+        return 3
+    k = Kernel(tools=[not_table])
+    k["x"] = Tool.of(not_table)[mod.source()]()
+    assert k.run("x").state == "failed"
+    o = run(Tool.of(double)[mod.calls.each_row(), mod.output.unnest(into="table")](t=Pick("p", columns="t")),
+            {"p": Table.of(P, id="P")}, "s")
+    assert o.problems[0].condition == "UT1"
+
+
+def test_a_file_edited_on_disk_makes_its_step_stale(tmp_path):
+    import os
+    f = tmp_path / "x.csv"
+    pd.DataFrame({"a": [1]}).to_csv(f, index=False)
+    k = Kernel()
+    k["p"] = load_table(str(f))
+    k.run("p")
+    pd.DataFrame({"a": [1, 2]}).to_csv(f, index=False)
+    os.utime(f, ns=(os.stat(f).st_atime_ns, os.stat(f).st_mtime_ns + 1_000_000))
+    assert k.state("p").state == "stale"
+    k.run("p")
+    assert k.table("p").frame()["a"].tolist() == [1, 2]

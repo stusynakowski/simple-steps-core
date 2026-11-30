@@ -362,7 +362,7 @@ class Parameter:
 CORE_TOOLS: frozenset[str] = frozenset({
     "take", "nest", "unnest", "combine", "append", "align", "join", "cross",
     "lookup", "convert", "rename", "pivot", "unpivot", "fill",
-    "identity", "gather", "total",
+    "identity", "gather", "total", "load_table",
 })
 
 
@@ -421,6 +421,10 @@ class _Core:
         if name not in CORE_TOOLS:
             raise AttributeError(f"core has no tool {name!r}: it has "
                                  f"{', '.join(sorted(CORE_TOOLS))}")
+        if name == "load_table":                         # core's own, with a function
+            from .loading import load_table
+            t = Tool.of(load_table)
+            return Tool(t.name, t.parameters, t.returns, t.fn, core=True)
         return Tool(name, core=True)
 
     def __setattr__(self, name: str, value: Any) -> None:

@@ -82,6 +82,14 @@ class TableWritten:
         return next((v for k, v in self.settings if k == name), default)
 
 
+def load_table(path: str, **settings: Any) -> "Written":
+    """``load_table("patients.csv")``: a file read into a table, landing as the
+    step by default (owner, 2026-11-30); several tables (an Excel file's
+    sheets) each a cell."""
+    from .components import core
+    return Written(core.load_table, (Verb("source"),), (), (("path", path), *settings.items()))
+
+
 def join(left: Pick, right: Pick, **settings: Any) -> TableWritten:
     return TableWritten("join", (left, right), tuple(settings.items()))
 
@@ -182,6 +190,10 @@ def open_(w: Any, schemas: Mapping[str, Schema], step: str) -> Opened:
     verb = how[0] if how else None
     if verb is not None and verb.name == "sweep":
         w = _sweep_values(verb, w)
+    if verb is not None and verb.name == "pipe" and w.positional and w.tool.parameters:
+        first = w.tool.parameters[0].name                    # the whole table, to the first parameter
+        said.append(f"{first} ← {_shown(w.positional[0])}, the whole table (pipe)")
+        w = Written(w.tool, w.parts, (), ((first, w.positional[0]), *w.keywords))
     bindings = _bind(w, schemas, said, problems)
     if problems:
         return Opened(None, tuple(said), tuple(problems))
@@ -311,10 +323,12 @@ def _verb(verb: Verb | None, tool: Tool, bindings: dict, schemas: Mapping[str, S
         of = list(dict(verb.args).get("__of__") or [k for k, _ in verb.args if k != "__of__"])
         nests = [mod.input.nest(n, over="all") for n, s in bindings.items() if isinstance(s, Pick)]
         return nests + [mod.calls.each_combination(of)], bindings
-    if verb.name in ("pipe", "source"):
-        problems.append(Problem("RP0", f"{verb.name} lands a returned table as the step's: its "
-                                       f"canonical word is asked of the owner (2026-11-30)"))
-        return None
+    if verb.name == "source":                        # one call, its table the step's
+        return [mod.calls.once(), mod.output.unnest(into="table")], bindings
+    if verb.name == "pipe":                          # the whole table to the tool, its table back
+        nests = [mod.input.nest(n, over="all", form="table")
+                 for n, s in bindings.items() if isinstance(s, Pick)]
+        return nests + [mod.calls.once(), mod.output.unnest(into="table")], bindings
     if verb.name == "collapse":
         by = verb.arg("by")
         picks = [s for s in bindings.values() if isinstance(s, Pick)]

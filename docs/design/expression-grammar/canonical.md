@@ -54,7 +54,7 @@ Placeholders, to show the shape. One modifier, one job.
 | **execution** | `mod.run.time_limit(seconds=30, per="call")` · `mod.run.time_limit(minutes=10, per="step")` · `mod.run.progress(per="step")` · `mod.run.progress(per="call")` (the tool reports its own) · `mod.run.on_failure(retry=3, per="call")` · `mod.run.on_failure(default=None, per="call")` (a change of value, shown) · `mod.run.on_failure(stop_after=5, per="step")` · `mod.run.cancel()` · `mod.run.pace(at_once=8, per_second=2)` | wraps each call; **within the level, left to right, outside in**: `retry(3), timeout(30)` is three attempts, each with thirty seconds |
 | **output** | `mod.output.place("row" \| "new_row" \| "group_rows")` | where each output goes |
 | | `mod.output.keep_if()` | the tool's `bool` keeps or drops its row |
-| | `mod.output.unnest(into="rows" \| "columns")` | a returned list into rows, or a record into columns |
+| | `mod.output.unnest(into="rows" \| "columns" \| "table")` | a returned list into rows, a record into columns, or **a returned table as the step's table** (owner, 2026-11-30); several tables returned, **each a cell** (one row per table, a dict's keys in `key`). `"table"` needs one call (UT1) |
 | | `mod.output.keep_input()` | the input's columns kept beside the output |
 | | `mod.output.rename("temp_f")` | the output columns' names |
 | | `mod.output.expect(rows=…)` | a check on the output |

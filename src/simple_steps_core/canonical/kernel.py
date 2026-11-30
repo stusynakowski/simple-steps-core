@@ -121,6 +121,7 @@ class _Step:
     expression: Expression | None = None       # with its picks as last resolved
     held: dict[tuple, Held] = field(default_factory=dict)
     empty: bool = False
+    said: tuple[str, ...] = ()                 # what the resolver chose, opening a shorthand
 
 
 def _sha(*parts: Any) -> str:
@@ -177,7 +178,18 @@ class Kernel:
         (identity.md §2). Runs nothing."""
         if not isinstance(name, str) or not name.isidentifier():
             raise ValueError(f"a step's name is a Python name, not {name!r}")
+        from .surface import TableWritten, Written, open_
+        if isinstance(value, (Written, TableWritten)):     # a shorthand: opened, its choices said
+            schemas = {s: sc for s, sc in self._schemas_before(name).items()}
+            opened = open_(value, schemas, name)
+            if opened.expression is None:
+                raise ValueError("; ".join(str(p) for p in opened.problems))
+            value = opened.expression
+            said = opened.said
+        else:
+            said = ()
         step = self._steps.get(name) or _Step(name, self._table_id())
+        step.said = tuple(said)
         if isinstance(value, str):
             value = from_text(value, self.tools)
         if isinstance(value, Expression):
@@ -342,6 +354,25 @@ class Kernel:
                 found |= set(steps_of(p.rows))
         return [s for s in self._earlier(step.name) if s in found]
 
+    def _schemas_before(self, name: str) -> dict[str, Schema]:
+        """The schemas of the steps a new step *name* may read: every step
+        before it (all of them, for a step not there yet)."""
+        if name in self._steps:
+            return self._schemas(name)
+        out = {}
+        for s, st in self._steps.items():
+            if st.empty:
+                continue
+            if st.data is not None:
+                out[s] = schema_of(st.data.frame())
+            else:
+                cur = self._current(s)
+                pl = None if cur is not None else self.plan(s)
+                sc = schema_of(cur.output.frame()) if cur is not None else (pl.schema if pl else None)
+                if sc is not None:
+                    out[s] = sc
+        return out
+
     def _schemas(self, name: str) -> dict[str, Schema]:
         """The schema of each earlier step that can be read: its data's, its
         current output's, or, not run yet, its plan's (model.md §8.1: an input
@@ -418,7 +449,8 @@ class Kernel:
                                                for w, h in step.held.items()
                                                if h.row_ids is not None})
         upstream = [self._spec_id(s) for s in self._reads(step)]
-        return _sha("expression", to_text(spec_e), held, tool_code(step.expression.tool),
+        files = _files_read(step.expression)       # a file read: edited on disk, the step is stale
+        return _sha("expression", to_text(spec_e), held, tool_code(step.expression.tool), files,
                     sorted((k, type(v).__qualname__) for k, v in self.resources.items()), upstream)
 
     def _input_versions(self, name: str) -> tuple[tuple[str, str], ...] | None:
@@ -511,3 +543,24 @@ def _with_picks(e: Expression, picks: Mapping[tuple, Pick]) -> Expression:
             args.append((k, v))
         modifiers.append(Modifier(m.cls, m.word, tuple(args)))
     return Expression(e.tool, tuple(modifiers), bindings)
+
+
+def _files_read(e: Expression) -> tuple:
+    """The files ``core.load_table`` reads, by size and last change: part of
+    the step's spec, so a file edited on disk makes its step stale."""
+    import glob
+    import os
+    if not (e.tool.core and e.tool.name == "load_table"):
+        return ()
+    path = e.binding("path")
+    path = path.value if isinstance(path, Literal) else None
+    if not isinstance(path, str):
+        return ()
+    out = []
+    for f in sorted(glob.glob(path)) or [path]:
+        try:
+            st = os.stat(f)
+            out.append((f, st.st_size, st.st_mtime_ns))
+        except OSError:
+            out.append((f, None, None))
+    return tuple(out)

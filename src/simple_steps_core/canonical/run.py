@@ -548,6 +548,8 @@ class _Runner:
         def kept(r: int) -> dict:
             return {name: ("__kept__", r) for name in beside_input}
 
+        if self.into == "table":
+            return self.land_table(outcomes[0] if outcomes else _Outcome(None, _PENDING))
         beside_input = (list(src.names) if src is not None and (self.keep_input or self.keep_if)
                         else [])
 
@@ -619,6 +621,53 @@ class _Runner:
         else:
             base = ("once",)
         return base + ((item,) if self.into == "rows" else ())
+
+    def land_table(self, o: _Outcome) -> tuple[Table, tuple[Problem, ...]]:
+        """``unnest(into="table")`` (owner, 2026-11-30): one table returned is
+        the step's, its names tidied and said; several (a list, or a dict:
+        sheets) are each a cell, one row per table."""
+        from .core_tools import assign_column_ids, assign_row_ids
+        if o.state is not None and o.state.state != "known":
+            frame, states, keys = pd.DataFrame({self.step: [None]}), {(0, self.step): o.state}, [("call",)]
+        elif isinstance(o.value, pd.DataFrame):
+            frame, said = tidy_frame(o.value)
+            self.warnings.extend(said)
+            states, keys = {}, [("table", i) for i in range(len(frame))]
+        elif isinstance(o.value, (list, tuple, dict)) and o.value and all(
+                isinstance(v, pd.DataFrame) for v in (o.value.values() if isinstance(o.value, dict) else o.value)):
+            items = list(o.value.items()) if isinstance(o.value, dict) else list(enumerate(o.value))
+            data = {self.step: pd.Series([v for _, v in items], dtype=object)}
+            if isinstance(o.value, dict):
+                data = {KEY: [str(k) for k, _ in items], **data}
+            frame, states = pd.DataFrame(data), {}
+            keys = [("table", str(k)) for k, _ in items]
+            self.warnings.append(f"{len(items)} tables returned: each is a cell (owner, 2026-11-30)")
+        else:
+            frame = pd.DataFrame({self.step: [None]})
+            states = {(0, self.step): CellState("failed", f"{self.e.tool.name} returned "
+                                                          f"{type(o.value).__name__}, not a table")}
+            keys = [("call",)]
+        names = list(frame.columns)
+        ids, next_row = assign_row_ids(keys, self.previous)
+        column_ids, next_column = assign_column_ids(names, self.previous)
+        frame = frame.copy()
+        frame.index = pd.Index(ids, dtype="int64")
+        written_from = []
+        for a in self.p.args:
+            if isinstance(a.source, Pick):
+                t = self.inputs[a.source.step]
+                written_from += [(t.id, t.column_id(c), "all") for c in _names(a.source, t)]
+        lineage = Lineage(columns=MappingProxyType({c: tuple(written_from) for c in column_ids}),
+                          all_rows=MappingProxyType({self.inputs[a.source.step].id:
+                                                     tuple(self.ids(a.source, self.inputs[a.source.step]))
+                                                     for a in self.p.args if isinstance(a.source, Pick)}),
+                          keys=MappingProxyType(dict(zip(ids, keys))))
+        out = Table(self.table_id, frame, column_ids, MappingProxyType({}), None, next_row,
+                    next_column, 0, lineage)
+        if states:
+            out = out.with_states({CellId(out.id, ids[i], column_ids[names.index(n)]): s
+                                   for (i, n), s in states.items()})
+        return out, ()
 
     def beside(self, src: Table | None) -> list[str]:
         if self.calls_kind == "each_group" and self.place == "new_row":
@@ -896,6 +945,28 @@ def _names(pick: Pick, table: Table) -> tuple[str, ...]:
     if pick.columns is None:
         return table.names
     return (pick.columns,) if isinstance(pick.columns, str) else pick.columns
+
+
+def tidy_frame(frame: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+    """A table's names made tidy (tidy.md C1–C3): text; a number or nothing
+    named var<n>; a leading # dropped; a duplicate suffixed; each said."""
+    said, out, seen = [], [], set()
+    for i, n in enumerate(frame.columns):
+        name = str(n) if not isinstance(n, tuple) else "_".join(str(x) for x in n if str(x))
+        if name.lstrip("-").replace(".", "", 1).isdigit() or not name.strip():
+            name = f"var{i}"
+        if name.startswith("#"):
+            name = name.lstrip("#") or f"var{i}"
+        base, k = name, 1
+        while name in seen:
+            name, k = f"{base}_{k}", k + 1
+        if name != (n if isinstance(n, str) else None):
+            said.append(f"C1: column {n!r} is named {name!r}")
+        seen.add(name)
+        out.append(name)
+    frame = frame.copy()
+    frame.columns = out
+    return frame.reset_index(drop=True), said
 
 
 def _match_key(values: list) -> tuple | None:

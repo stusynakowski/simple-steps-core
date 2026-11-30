@@ -118,3 +118,32 @@ Each built from the same primitives (primitives.md):
 2. Which missing ones are worth adding, and when (phase 5)?
 3. Names for the two renamed and the one merged: with the rest of the
    naming (phase 1).
+
+## The map, built (phase 4, 2026-11-30)
+
+Each shorthand is defined only by what it opens into (`canonical/surface.py`);
+`group` is now **`assign`**, `table` is now **`pipe`** (owner, 2026-11-30:
+"those work"). Checked against today's engine on the same data, where today
+has it.
+
+| Written | Opens into |
+|---|---|
+| `t[mod.map()](wf["p"])` | `t[mod.calls.each_row(), mod.output.place("row")](x=wf["p"]["x"], …)`, each parameter by name (R2) |
+| `t[mod.filter()](…)` | `each_row`, `mod.output.keep_if()` |
+| `t[mod.expand()](…)` | `each_row`, `unnest(into="rows")`, `keep_input()` (V10) |
+| `t[mod.collapse(by="k")](…)` | each argument `nest(…, over="group")`, `each_group(by=wf["p"]["k"])`, `place("new_row")` |
+| `t[mod.assign()](…)` | `each_row`, `place("row")`, `keep_input()` |
+| `t[mod.sweep(a=[1, 2])](…)` | `each_combination(["a"])`, the values in the call (D23) |
+| `t[mod.source()]()` | `once`, `unnest(into="table")` |
+| `t[mod.pipe()](wf["p"])` | the whole table to the first parameter, `nest(…, form="table")`, `once`, `unnest(into="table")` |
+| `load_table("x.csv")` | `core.load_table[once, unnest(into="table")](path="x.csv")`; several tables each a cell; the file's size and change time in the spec |
+| `retry(times=n)`, `try_except(default=v)`, `timeout(seconds=s)`, `breaker(after=n)` | `run.on_failure(retry=n, per="call")`, `(default=v, per="call")`, `run.time_limit(seconds=s, per="call")`, `run.on_failure(stop_after=n, per="step")` |
+| `expect(rows=n)`, `name("x")`, `cast(c="float")` | `output.expect(rows=n)`, `output.rename("x")`, `input.convert("c", to=float)` |
+| `mod.select(columns=, rows=)(wf["p"])`, `drop`, `slice` | `core.take(table=wf["p"][rows][columns])`, the columns kept, the rows by position |
+| `mod.sort(by=, ascending=)`, `mod.distinct(columns=)` | `core.take(table=…, sort=…, descending=…)`, `(distinct=…)` |
+| `mod.rename(columns=)`, `mod.widen(column=)`, `mod.pack(columns=, name=)` | `core.rename(to=…)`, `core.unnest(column=…, into="columns")` (D31: the one dict column), `core.nest(columns=…, into=…)` |
+| `join(a, b, on=, how=)`, `stack(a, b)`, `zip_(a, b)`, `cross(a, b)` | `core.join`, `core.append(tables=[…])`, `core.align`, `core.cross` |
+
+**Still to map:** `copy` (lineage made data), `auto` (the resolver writing
+the most likely call, and saying why), and the missing ones above
+(a group's value beside each row, windows, pivot, melt, fill).

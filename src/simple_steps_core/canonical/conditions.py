@@ -22,12 +22,12 @@ from typing import Any
 from .components import CORE_TOOLS, Expression, Group, Modifier, Pick, Tool, Window
 
 PLACES = ("row", "new_row", "group_rows")
-INTO = ("rows", "columns")
+INTO = ("rows", "columns", "table")
 FORMS = ("list", "dict", "table", "array")
 LEVELS = ("call", "step")
 #: Core's cell tools (grammar.md §6.1, T-u.cell): called like a user's tool.
 #: The rest of core's tools work on whole tables (T-u.table), each given whole.
-CORE_CELL_TOOLS = frozenset({"identity", "gather", "total"})
+CORE_CELL_TOOLS = frozenset({"identity", "gather", "total", "load_table"})
 CORE_TABLE_TOOLS = CORE_TOOLS - CORE_CELL_TOOLS
 
 #: The levels each execution primitive has (grammar.md §6.4's table).
@@ -113,7 +113,7 @@ def _bindings(e: Expression, out: list, calls: str | None = None) -> None:
 
 
 def _knows_signature(tool: Tool) -> bool:
-    return not tool.core          # core's signatures are declared with them, later
+    return not tool.core or tool.fn is not None   # core's table tools check their own
 
 
 # ── input ───────────────────────────────────────────────────────────────────
@@ -301,8 +301,12 @@ def _output(e: Expression, calls: str | None, out: list) -> None:
         elif m.word == "unnest":
             into = m.arg("into")
             if into not in INTO:
-                out.append(Problem("RF8", f"unnest's into= is \"rows\" or \"columns\", "
-                                          f"not {into!r}"))
+                out.append(Problem("RF8", f"unnest's into= is \"rows\", \"columns\" or "
+                                          f"\"table\", not {into!r}"))
+            elif into == "table" and calls is not None and calls != "once":
+                out.append(Problem("UT1", "a returned table lands as the step's table, which "
+                                          f"needs one call; the calls are {calls}",
+                                   "mod.calls.once(); a table per row lands as unnest(into=\"rows\")"))
         elif m.word == "rename":
             to = m.arg("to")
             if not (isinstance(to, str) and to) and not (

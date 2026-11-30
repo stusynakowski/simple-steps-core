@@ -145,7 +145,7 @@ class _Planner:
                 return Plan(None, tuple(self.problems), tuple(self.warnings))
             self.combine = spec
             return Plan(schema_of_combine(spec, self.inputs, self.warnings), (), tuple(self.warnings))
-        if e.tool.core:
+        if e.tool.core and e.tool.fn is None:
             return self.stop("RP0", f"core.{e.tool.name}'s plan comes with core's own tools "
                                     f"(a later piece)")
         if self.calls == "each_column":
@@ -404,6 +404,8 @@ class _Planner:
         into = out_mods["unnest"].arg("into") if "unnest" in out_mods else None
         rows_in = _rows_of(source) if source is not None else Rows.exactly(1)
 
+        if into == "table":                         # the returned table is the step's (or each a cell)
+            return Schema((), Rows(0, None), columns_known=False)
         if "keep_if" in out_mods:                   # take on the output (R19)
             pick, schema = source
             return Schema(schema.columns, Rows(0, rows_in.at_most), schema.columns_known)
