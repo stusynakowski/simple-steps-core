@@ -219,3 +219,38 @@ def test_two_steps_with_one_expression_are_each_their_own():
     assert k.state("b").state == "staged"
     k.run("b")
     assert list(k.table("b").frame().columns) == ["b"]
+
+
+def test_a_failed_step_says_why():
+    # the app's M12: the step's state summarises its cells' errors
+    import pandas as pd
+    from simple_steps_core.canonical.kernel import Kernel
+
+    def boom(x: float) -> float:
+        raise RuntimeError("boom")
+    k = Kernel(tools=[boom])
+    k["p"] = pd.DataFrame({"x": [1.0, 2.0]})
+    k["b"] = 'boom[mod.map()](wf["p"]["x"])'
+    k.run("b")
+    st = k.state("b")
+    assert st.state == "failed" and st.reason == "2 of 2 cells failed: RuntimeError: boom"
+
+
+def test_a_pick_on_a_step_that_hasn_t_run_says_its_column_is_unchecked():
+    # the app's M12: never silent before the run either
+    import pandas as pd
+    from simple_steps_core.canonical.kernel import Kernel
+
+    def src() -> pd.DataFrame:
+        return pd.DataFrame({"temp": [1.0]})
+
+    def to_f(temp: float) -> float:
+        return temp
+    k = Kernel(tools=[src, to_f])
+    k["r"] = "src[mod.source()]()"
+    k["f"] = 'to_f[mod.calls.each_row(), mod.output.place("row")](temp=wf["r"]["tmp"])'
+    st = k.state("f")
+    assert st.state == "staged"
+    assert any("'r' hasn't run" in w and "'tmp'" in w for w in st.warnings), st.warnings
+    k.run("r")
+    assert [p.condition for p in k.state("f").problems] == ["C2"]

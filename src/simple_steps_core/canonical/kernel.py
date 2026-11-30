@@ -358,8 +358,14 @@ class Kernel:
         key = self._run_key(name)
         current = self.store.get(key) if key is not None else None
         if current is not None:
-            failed = any(s.state == "failed" for s in current.output.states.values())
-            return StepState(name, "failed" if failed else "completed",
+            failed = [s for s in current.output.states.values() if s.state == "failed"]
+            reason = None
+            if failed:                                  # the cells' errors, summarised (the app's M12)
+                from collections import Counter
+                why, _ = Counter(s.reason for s in failed).most_common(1)[0]
+                cells = len(current.output) * len(current.output.names)
+                reason = f"{len(failed)} of {cells} cell{'s' if cells != 1 else ''} failed: {why}"
+            return StepState(name, "failed" if failed else "completed", reason,
                              warnings=current.warnings, problems=current.problems)
         latest = self.store.latest(name)
         if latest is None:

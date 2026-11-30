@@ -305,6 +305,10 @@ class _Planner:
                 "C2", f"{pick.step!r} has no column {missing[0]!r}",
                 f"its columns: {', '.join(schema.names) or 'none'}"))
             return None
+        if missing:                                 # never silent before the run (the app's M12)
+            said = f"{pick.step!r} hasn't run: its column {missing[0]!r} is checked when it runs"
+            if said not in self.warnings:
+                self.warnings.append(said)
         return tuple(schema.column(n) or Column(n) for n in names)
 
     # ── whose rows the calls go over ────────────────────────────────────────
