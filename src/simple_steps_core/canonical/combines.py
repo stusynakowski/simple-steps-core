@@ -57,6 +57,7 @@ class Spec:
     kind: str
     picks: tuple[Pick, ...]
     on: tuple[str, ...] = ()
+    reads: tuple = ()                           # each key's reading, or None (nest.md §A.1)
     how: str = "inner"
     expect: str = "one_to_one"
     columns: str = "all"
@@ -124,6 +125,18 @@ def spec_of(e: Expression, schemas: Mapping[str, Schema], problems: list) -> Spe
 
     # join
     on = bound.get("on")
+    from .components import Key
+    reads: dict[str, str] = {}
+    if isinstance(on, (Key, list, tuple)):
+        items = [on] if isinstance(on, Key) else list(on)
+        for x in items:
+            if isinstance(x, Key):
+                if not isinstance(x.of, str) or x.read == "each":
+                    refuse("JN14", "a join key reads a column by name, \"exact\" or \"set\" "
+                                   "(\"each\" would match a row many ways: unnest first)")
+                    return None
+                reads[x.of] = x.read
+        on = [x.of if isinstance(x, Key) else x for x in items]
     if on is None:
         refuse("JN7", "core.join's on= is written: no join on every shared column", 'on="id"')
         return None
@@ -144,13 +157,16 @@ def spec_of(e: Expression, schemas: Mapping[str, Schema], problems: list) -> Spe
         if problems:
             continue
         types_ = [c.type for c in cols]
+        if k in reads:
+            continue                                   # read as written: lists are fine
         if any(_holds_lists(t) for t in types_):
             refuse("JN14", f"the key {k!r} holds lists, matched by key(…, read=…), which comes later")
         elif all(t is not None for t in types_) and not _keys_agree(*types_):
             refuse("JN11", f"the key {k!r} is {_name(types_[0])} on the left and "
                            f"{_name(types_[1])} on the right",
                    f"convert one: mod.input.convert, or a convert step")
-    return None if problems else Spec(kind, picks, on=on, how=how, expect=expect)
+    return None if problems else Spec(kind, picks, on=on, how=how, expect=expect,
+                                      reads=tuple(reads.get(k) for k in on))
 
 
 def _named(p: Pick) -> tuple[str, ...]:
@@ -383,8 +399,10 @@ def _join_rows(spec: Spec, tables: list[Table], rows: list[list[int]], warnings:
         if any(is_gap(v) for v in vals):
             return None                                   # JN10: a missing key matches nothing
         # a number matches a number of the same value (2 and 2.0: JN11's one kind)
-        k = tuple(("number", float(v)) if isinstance(v, (int, float)) and not isinstance(v, bool)
-                  else _key(v) for v in vals)
+        from .run import read_key
+        k = tuple(read_key(v, read) if read else
+                  ("number", float(v)) if isinstance(v, (int, float)) and not isinstance(v, bool)
+                  else _key(v) for v, read in zip(vals, spec.reads or [None] * len(vals)))
         shown.setdefault(k, vals[0] if len(vals) == 1 else tuple(vals))
         return k
 

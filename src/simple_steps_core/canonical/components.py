@@ -281,6 +281,33 @@ class Window:
             raise TypeError(f"window(by=…) takes a pick, wf[\"p\"][\"k\"], not {self.by!r}")
 
 
+READINGS = ("exact", "set", "each")
+
+
+@dataclass(frozen=True)
+class Key:
+    """``key(of, read=…)``: how a key holding lists (or dicts) is read (nest.md
+    §A.1): ``"exact"`` the list as it is, ``"set"`` its items in any order,
+    ``"each"`` each item, so a row is in several groups. *of* is a pick (a
+    group key) or a column's name (a setting: ``sort=``, ``on=``)."""
+
+    of: Any
+    read: str
+
+    def __post_init__(self) -> None:
+        if not (isinstance(self.of, Pick) or (isinstance(self.of, str) and self.of)):
+            raise TypeError(f"key(…) reads a pick, wf[\"p\"][\"tags\"], or a column's name, "
+                            f"not {self.of!r}")
+        if callable(self.read):
+            raise TypeError("key(…, read=a tool) comes later; read is \"exact\", \"set\" or \"each\"")
+        if self.read not in READINGS:
+            raise TypeError(f"key(…, read=…) is {', '.join(map(repr, READINGS))}, not {self.read!r}")
+
+
+def key(of: Any, read: str) -> Key:
+    return Key(of, read)
+
+
 def group(by: Pick) -> Group:
     return Group(by)
 

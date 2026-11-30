@@ -77,7 +77,11 @@ def _calls(e: Expression, out: list) -> str | None:
                            "keep one"))
         return None
     call = written[0]
-    if call.word == "each_group" and not isinstance(call.arg("by"), Pick):
+    from .components import Key
+    by = call.arg("by")
+    if call.word == "each_group" and isinstance(by, Key) and isinstance(by.of, Pick):
+        by = by.of
+    if call.word == "each_group" and not isinstance(by, Pick):
         out.append(Problem("RF2", "each_group needs its key, by= a pick of the column",
                            'mod.calls.each_group(by=wf["p"]["ward"])'))
     return call.word

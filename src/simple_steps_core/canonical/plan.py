@@ -62,8 +62,23 @@ def planned(expression: Expression, inputs: Mapping[str, Schema], step: str
     problems = list(check(expression))
     if problems:
         return Plan(None, tuple(problems)), None
+    expression, by_read = _key_read(expression)
     planner = _Planner(expression, inputs, step)
+    planner.by_read = by_read
     return planner.run(), planner
+
+
+def _key_read(e: Expression) -> tuple[Expression, str | None]:
+    """``each_group(by=key(pick, read=…))`` as the plain pick and its reading,
+    so everything after reads one shape (nest.md §A.1)."""
+    from .components import Key, Modifier
+    calls = e.of_class("calls")
+    by = calls[0].arg("by") if calls else None
+    if not (calls and calls[0].word == "each_group" and isinstance(by, Key)):
+        return e, None
+    mods = tuple(Modifier(m.cls, m.word, tuple((k, by.of if k == "by" else v) for k, v in m.args))
+                 if m is calls[0] else m for m in e.modifiers)
+    return Expression(e.tool, mods, e.bindings), by.read
 
 
 @dataclass(frozen=True)
@@ -153,6 +168,8 @@ class _Planner:
         source = self.source = self.row_source(args)
         if not self.problems:
             self.lookup_fits(source)
+        if not self.problems and source is not None:
+            self.keys_readable(source)
         if self.problems:
             return Plan(None, tuple(self.problems), tuple(self.warnings))
         for a in args:
@@ -302,6 +319,26 @@ class _Planner:
                                                          f"{other.step!r} ({theirs!r})",
                                                  "convert one"))
 
+    def keys_readable(self, source: tuple[Pick, Schema]) -> None:
+        """nest.md §A.1, H2: a group key holding lists or dicts has several
+        readings, so with none written it is refused, naming them."""
+        from .combines import _holds_lists
+        keys = []
+        calls = self.e.of_class("calls")
+        if self.calls == "each_group" and getattr(self, "by_read", None) is None:
+            keys.append(calls[0].arg("by"))
+        for m in self.e.of_class("input"):
+            over = m.arg("over") if m.word == "nest" else None
+            if isinstance(over, (Group, Window)) and getattr(over, "by", None) is not None:
+                keys.append(over.by)
+        for k in keys:
+            col = source[1].column(k.columns) if isinstance(k.columns, str) else None
+            if col is not None and _holds_lists(col.type):
+                self.problems.append(Problem(
+                    "NS6", f"the key {k.columns!r} holds lists: grouped by each item, the exact "
+                           f"list, or its items in any order?",
+                    f'write one: key(wf["{k.step}"]["{k.columns}"], read="each" | "exact" | "set")'))
+
     def row_source(self, args: list[_Arg]) -> tuple[Pick, Schema] | None:
         """The pick whose rows the calls are made over: every argument given
         per row, or per group, must come from those rows (R17)."""
@@ -393,6 +430,11 @@ class _Planner:
         if self.calls == "each_group" and place == "new_row":
             by = e.of_class("calls")[0].arg("by")
             key = source[1].column(by.columns) if isinstance(by.columns, str) else None
+            read = getattr(self, "by_read", None)
+            if key is not None and read in ("each", "set"):
+                item = typing.get_args(key.type)[0] if typing.get_args(key.type) else None
+                key = Column(key.name, (item if read == "each" else list), "observed" if
+                             (item if read == "each" else list) is not None else "unknown")
             beside.append(key or Column(by.columns if isinstance(by.columns, str) else "group"))
         if "keep_input" in out_mods:
             if place == "new_row" and self.calls != "each_row":

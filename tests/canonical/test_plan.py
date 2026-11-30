@@ -256,6 +256,7 @@ def valid_cases(draw):
                           for c in names
                           for t in [draw(st.sampled_from([int, float, str, list[int], None]))]),
                     Rows.exactly(draw(st.integers(0, 5))) if draw(st.booleans()) else Rows(0, None))
+    schema = Schema(schema.columns + (Column("k", str, DECLARED, False),), schema.rows)
     col = lambda: Pick("p", columns=draw(st.sampled_from(names)))  # noqa: E731
     calls = draw(st.sampled_from(["each_row", "each_group", "once"]))
     tool = draw(st.sampled_from(CELL_TOOLS + LIST_TOOLS if calls == "each_row" else LIST_TOOLS))
@@ -270,9 +271,9 @@ def valid_cases(draw):
             mods.append(mod.input.nest(p.name, over="all"))
         elif tool in LIST_TOOLS:
             mods.append(mod.input.nest(p.name, over=draw(st.sampled_from(
-                [Group(col()), Window(2)]))))
+                [Group(Pick("p", columns="k")), Window(2)]))))
     mods.append(mod.calls.each_row() if calls == "each_row" else mod.calls.once() if calls == "once"
-                else mod.calls.each_group(by=col()))
+                else mod.calls.each_group(by=Pick("p", columns="k")))     # a key of values (H2)
     place = draw(st.sampled_from([None, "row", "new_row"] if calls == "each_row"
                                  else [None, "new_row", "group_rows"]))
     if place:

@@ -107,6 +107,9 @@ def _value_text(value: Any) -> str:
         return f"res[{_value_text(value.name)}]"
     if isinstance(value, Group):
         return f"group(by={_pick_text(value.by)})"
+    from .components import Key
+    if isinstance(value, Key):
+        return f"key({_value_text(value.of)}, read={_value_text(value.read)})"
     if isinstance(value, Window):
         parts = ([str(value.n)] if value.n is not None else []) + (
             [f"by={_pick_text(value.by)}"] if value.by is not None else [])
@@ -245,6 +248,14 @@ class _Reader:
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
                 and node.func.id in ("group", "window"):
             return self.scope(node)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "key":
+            from .components import Key
+            if len(node.args) != 1 or [kw.arg for kw in node.keywords] != ["read"]:
+                self.refuse(node, 'key takes what it reads and read=: key(wf["p"]["tags"], read="set")')
+            try:
+                return Key(self.value(node.args[0]), self.value(node.keywords[0].value))
+            except TypeError as e:
+                self.refuse(node, str(e))
         self.refuse(node, f"a source is a pick (wf[…]), a resource (res[…]) or a literal: "
                           f"found {_describe(node)}")
 

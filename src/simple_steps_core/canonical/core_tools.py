@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import typing
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType, UnionType
 from typing import Any
 
@@ -48,6 +48,7 @@ class TakeSpec:
     undecided: str
     sample: int | None = None                 # n rows drawn, seeded (take.md §G.2)
     seed: int | None = None
+    reads: Mapping[str, str] = field(default_factory=dict)   # a column's key(…, read=…)
 
 
 def take_spec(e: Expression, schema: Schema | None, problems: list) -> TakeSpec | None:
@@ -79,8 +80,21 @@ def take_spec(e: Expression, schema: Schema | None, problems: list) -> TakeSpec 
             return None
         if allow_true and v is True:
             return ()
-        if isinstance(v, str):
+        from .components import Key
+        if isinstance(v, (str, Key)):
             v = [v]
+        if isinstance(v, (list, tuple)):
+            for x in v:                                      # key("tags", read=…): nest.md §A.1
+                if isinstance(x, Key):
+                    if not isinstance(x.of, str):
+                        refuse("RF8", f"core.take's {name}= reads a column by name: key(\"tags\", read=…)")
+                    elif x.read == "each":
+                        refuse({"sort": "TK17", "distinct": "TK20"}.get(name, "RF8"),
+                               f"read=\"each\" puts a row in several places, which a {name} can't: "
+                               f"read=\"exact\" or \"set\"")
+                    else:
+                        reads[x.of] = x.read
+            v = [x.of if isinstance(x, Key) else x for x in v]
         if not (isinstance(v, (list, tuple)) and v and all(isinstance(x, str) and x for x in v)):
             refuse("RF8", f"core.take's {name}= is a column's name or a list of them"
                           + (", or True" if allow_true else "") + f", not {v!r}")
@@ -91,6 +105,7 @@ def take_spec(e: Expression, schema: Schema | None, problems: list) -> TakeSpec 
             return None
         return tuple(v)
 
+    reads: dict[str, str] = {}
     sort = names("sort") or ()
     desc = setting.get("descending")
     descending: frozenset[str] = frozenset()
@@ -134,14 +149,14 @@ def take_spec(e: Expression, schema: Schema | None, problems: list) -> TakeSpec 
                     refuse("TK23", f"core.take's {kind}= names {c!r}, which the table "
                                    f"{'picked ' if pick.columns is not None else ''}doesn't have",
                            f"its columns: {', '.join(out_names) or 'none'}")
-                elif col is not None and col.type is not None:
+                elif col is not None and col.type is not None and c not in reads:
                     why = _comparable(col.type, kind)
                     if why:
                         refuse({"sort": "TK16", "distinct": "TK20"}[kind] if "list" not in why
                                else {"sort": "TK17", "distinct": "TK20"}[kind], f"{c!r} {why}")
     if problems:
         return None
-    return TakeSpec(pick, sort, descending, distinct, undecided, sample, seed)
+    return TakeSpec(pick, sort, descending, distinct, undecided, sample, seed, MappingProxyType(reads))
 
 
 def _picked_names(pick: Pick, schema: Schema) -> tuple[str, ...]:
@@ -243,7 +258,12 @@ def run_take(spec: TakeSpec, table: Table, table_id: str, previous: Table | None
                  ((pick.columns,) if isinstance(pick.columns, str) else pick.columns))
 
     def value(r: int, c: str) -> Any:
-        return table.value(CellId(table.id, r, table.column_id(c)))
+        v = table.value(CellId(table.id, r, table.column_id(c)))
+        read = spec.reads.get(c)
+        if read is not None and isinstance(v, (list, tuple, set, dict)):   # the key as read
+            items = list(v.items()) if isinstance(v, dict) else list(v)
+            return tuple(sorted(items, key=repr) if read == "set" else items)
+        return v
 
     if spec.sample is not None:                      # drawn after the pick, seeded (§G.2)
         import random

@@ -60,6 +60,14 @@ mod.collapse(by="tags")          # tags holds lists: refused, naming the reading
 - **Everywhere a key is used**: `collapse`, `distinct`, `join` and match,
   nesting over `group(by=…)`. One `key(…, read=…)` for all of them.
 
+**Built in the new core** (2026-11-30): `key(of, read=…)`, `of` a pick (a
+group key: `each_group(by=key(wf["p"]["tags"], read="each"))`) or a
+column's name (a setting: `sort=[key("tags", read="exact")]`,
+`on=[key("tags", read="set")]`). `"each"` for grouping only (a sort or a
+join has no one place for a row in several groups: refused, saying so); a
+tool as the reading comes later. With no reading, a key of lists is refused
+naming the three (H2), in grouping, sorting, distinct and joins.
+
 ## B. Gaps and `None` inside
 
 | # | Condition | Today | pandas | |

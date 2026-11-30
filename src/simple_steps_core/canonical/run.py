@@ -175,7 +175,7 @@ def run(expression: Expression, inputs: Mapping[str, Table], step: str, *,
         differs = conforms(pl.schema, out.frame())
         return Run(out, pl, tuple(Problem("PL1", f"the run differs from its plan: {d}")
                                   for d in differs), tuple(warnings), cancelled, calls)
-    return _Runner(expression, inputs, step, pl, planner, resources, on_event,
+    return _Runner(planner.e, inputs, step, pl, planner, resources, on_event,
                    cancel or Cancel(), table_id or (previous.id if previous is not None
                                                     else uuid.uuid4().hex), previous).go()
 
@@ -203,6 +203,7 @@ class _Outcome:
 
 
 _PENDING = CellState("pending", "cancelled")
+_NOTHING = object()
 
 
 class _StepFails(Exception):
@@ -238,6 +239,7 @@ class _Runner:
                             (False, None))
         self.converts = {m.arg("param"): m.arg("to") for m in e.of_class("input") if m.word == "convert"}
         self.groupings: dict[str, tuple[dict, list]] = {}
+        self.group_shown: dict[str, list] = {}
         self._taken: dict[tuple, list[int]] = {}
         self.lookups = {m.arg("param"): m for m in e.of_class("input") if m.word == "lookup"}
         self.spread = next(((m.arg("param"), m.word) for m in e.of_class("input")
@@ -278,17 +280,37 @@ class _Runner:
     def grouping(self, name: str, table: Table, rows: list[int], column: str
                  ) -> tuple[dict[int, int], list[list[int]]]:
         """Rows grouped by *column*'s value, groups in order of first
-        appearance; a gap is a key like any other value."""
+        appearance; a gap is a key like any other value. A key holding lists
+        is read as written (nest.md §A.1): with ``"each"`` a row is in each
+        of its items' groups; with no reading, refused (H2)."""
         if name not in self.groupings:
-            of, groups, index = {}, [], {}
+            read = getattr(self.p, "by_read", None) if name == "calls" else None
+            of, groups, index, shown = {}, [], {}, []
+            empty = 0
             for r in rows:
-                k = _key(table.value(CellId(table.id, r, table.column_id(column))))
-                if k not in index:
-                    index[k] = len(groups)
-                    groups.append([])
-                groups[index[k]].append(r)
-                of[r] = index[k]
+                v = table.value(CellId(table.id, r, table.column_id(column)))
+                if isinstance(v, (list, tuple, dict, set)) and read is None:
+                    raise _StepFails(Problem(
+                        "NS6", f"the key {column!r} holds lists (row {table.row_number(r)}: {v!r}): "
+                               f"grouped by each item, the exact list, or its items in any order?",
+                        f'write one: key(wf[…][{column!r}], read="each" | "exact" | "set")'))
+                keys = [(read_key(v, read), read_shown(v, read))] if read != "each" else \
+                    [(_key(x), x) for x in (v if isinstance(v, (list, tuple)) else [])]
+                if not keys:
+                    empty += 1
+                for k, s in keys:
+                    if k not in index:
+                        index[k] = len(groups)
+                        groups.append([])
+                        shown.append(s)
+                    if r not in groups[index[k]]:
+                        groups[index[k]].append(r)
+                    of.setdefault(r, index[k])
+            if empty:
+                self.warnings.append(f"NS6: {empty} row{'s' if empty != 1 else ''} with no items "
+                                     f"{'are' if empty != 1 else 'is'} in no group (read=\"each\")")
             self.groupings[name] = (of, groups)
+            self.group_shown[name] = shown
         return self.groupings[name]
 
     # ── the units: one call each ────────────────────────────────────────────
@@ -579,6 +601,8 @@ class _Runner:
                         if self.place == "new_row":
                             by = self.e.of_class("calls")[0].arg("by").columns
                             row[("__key__", by)] = members[0]
+                            if getattr(self.p, "by_read", None) in ("each", "set"):
+                                row["__keyshown__"] = self.group_shown["calls"][unit]
                     out_rows.append(row)
         return self.finish(src, rows, out_rows, row_of, group_of, beside, raw, beside_input, keys)
 
@@ -693,6 +717,7 @@ class _Runner:
                     states[(i, name)] = row_state
         ids, next_row = self.row_ids(keys)
         column_ids, next_column = self.column_ids(names)
+        shown = [r.get("__keyshown__", _NOTHING) for r in out_rows]
         data = pd.DataFrame(index=pd.RangeIndex(n))
         for name in names:
             if name in sources and src is not None:
@@ -701,6 +726,8 @@ class _Runner:
                                           sources[name])
             else:
                 data[name] = _series(columns[name])
+        if out_rows and all(x is not _NOTHING for x in shown) and beside:
+            data[beside[0]] = _series(shown)                # the key as read (nest.md §A.1)
         data.index = pd.Index(ids, dtype="int64")
         lineage = self.lineage(src, rows, names, beside, written_map,
                                {ids[i]: r for i, r in row_of.items()},
@@ -879,6 +906,23 @@ def _match_key(values: list) -> tuple | None:
         return None
     return tuple(("number", float(v)) if isinstance(v, (int, float)) and not isinstance(v, bool)
                  else _key(v) for v in values)
+
+
+def read_key(v: Any, read: str | None) -> Any:
+    """A key as read (nest.md §A.1): the value, the exact list, or its items
+    in any order."""
+    if read == "set" and isinstance(v, (list, tuple, set, dict)):
+        return ("set", tuple(sorted((repr(strict(x)) for x in (v.items() if isinstance(v, dict) else v)))))
+    if read in ("exact", "set") and isinstance(v, (list, tuple, dict)):
+        return ("exact", repr(strict(list(v.items()) if isinstance(v, dict) else list(v))))
+    return _key(v)
+
+
+def read_shown(v: Any, read: str | None) -> Any:
+    """A group's key as shown: under "set", its items in order."""
+    if read == "set" and isinstance(v, (list, tuple, set)):
+        return sorted(v, key=lambda x: repr(strict(x)))
+    return v
 
 
 def _key(v: Any) -> Any:
