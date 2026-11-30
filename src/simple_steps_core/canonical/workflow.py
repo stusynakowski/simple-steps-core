@@ -38,11 +38,18 @@ class _Step:
 class Workflow:
     """The steps, in order: what is staged, saved and replicated."""
 
-    def __init__(self, tools: Iterable[Tool | Callable] = ()) -> None:
+    def __init__(self, tools: Iterable[Tool | Callable] = (), resources: Iterable[type] = ()) -> None:
+        from .resources import type_of_resource
         self.tools: dict[str, Tool] = {}
         for t in tools:
             tool = t if isinstance(t, Tool) else Tool.of(t)
             self.tools[tool.name] = tool
+        #: the resource types it may define (the catalog's, piece 8), by name
+        self.resource_types: dict[str, Any] = {}
+        for cls in resources:
+            rt = type_of_resource(cls)
+            self.resource_types[rt.name] = rt
+        self._specs: dict[str, Any] = {}           # the resources defined: name -> ResourceSpec
         self._steps: dict[str, _Step] = {}
         self._next_table = 0
         self._kernels: list[Any] = []              # the kernels running it, told of each change
@@ -68,6 +75,31 @@ class Workflow:
             from .kernel import Kernel
             self._own = Kernel(self)
         return self._own
+
+    # ── resources (owner, 2026-12-01: D6, D30; the app's M4) ───────────────
+    def define(self, name: str, rtype: Any, **settings: Any) -> None:
+        """A resource by its settings: ``w.define("db", ClinicalDB,
+        url="…", api_key=env("DB_KEY"))``, read in a step as ``res["db"]``.
+        Its settings are checked against the type's; the live object is
+        built by a kernel when a step first needs it."""
+        from .resources import spec_of, type_of_resource
+        if not (isinstance(name, str) and name.isidentifier()):
+            raise ValueError(f"a resource's name is a Python name, not {name!r}")
+        rt = self.resource_types.get(rtype) if isinstance(rtype, str) else type_of_resource(rtype)
+        if rt is None:
+            raise TypeError(f"no resource type {rtype!r}: the types are "
+                            f"{', '.join(self.resource_types) or 'none'}")
+        self.resource_types.setdefault(rt.name, rt)
+        self._specs[name] = spec_of(name, rt, settings)
+        if self.steps:                             # its readers' plans and keys change
+            self._tell(self.steps[0])
+        for k in self._kernels:
+            k._live.pop(name, None)
+
+    @property
+    def resources(self) -> tuple[str, ...]:
+        """The resources defined, by name."""
+        return tuple(self._specs)
 
     def run_all(self) -> None:
         """Every step, in order, on the workflow's own kernel."""

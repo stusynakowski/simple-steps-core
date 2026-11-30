@@ -339,8 +339,12 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
                             "inputs": _plain(r.inputs), "output": folder, "warnings": list(r.warnings),
                             "problems": [[p.condition, p.message, p.fix] for p in r.problems],
                             "cancelled": r.cancelled})
+    from .resources import Env
+    specs = [{"name": sp.name, "type": sp.type_name,       # a secret by its name only (D6, D30)
+              "settings": {k: ({"env": v.name} if isinstance(v, Env) else v) for k, v in sp.settings}}
+             for sp in kernel.workflow._specs.values()]
     workflow = {"format": FORMAT, "next_table": kernel._next_table, "steps": steps, "records": records,
-                "resources": sorted(kernel.resources)}
+                "resources": sorted(kernel.resources), "specs": specs}
     (root / "workflow.json").write_text(json.dumps(workflow, indent=1))
     (root / "report.json").write_text(json.dumps(report, indent=1))
     # a data step that couldn't be kept: its table saved with those cells invalid
@@ -376,7 +380,7 @@ def _save_invalid(t: Table, root: Path, step: str, report: list, count: list) ->
 
 
 def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
-         resources: Mapping[str, Any] | None = None) -> Any:
+         resources: Mapping[str, Any] | None = None, resource_types: Iterable[type] = ()) -> Any:
     """The kernel saved in the folder *path*: its tools from *tools* (the
     catalog: nothing is imported), its resources from *resources*. Runs
     nothing."""
@@ -386,8 +390,13 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
     w = json.loads((root / "workflow.json").read_text())
     if w.get("format") != FORMAT:
         raise ValueError(f"this folder's format is {w.get('format')!r}; this core reads {FORMAT}")
+    from .resources import Env, ResourceSpec
     from .workflow import Workflow
-    k = Kernel(Workflow(tools=tools), resources=resources)
+    k = Kernel(Workflow(tools=tools, resources=resource_types), resources=resources)
+    for sp in w.get("specs", ()):                       # rebuilt from the spec when first needed (D26)
+        settings = tuple((key, Env(v["env"]) if isinstance(v, dict) and set(v) == {"env"} else v)
+                         for key, v in sp["settings"].items())
+        k.workflow._specs[sp["name"]] = ResourceSpec(sp["name"], sp["type"], settings)
     tables: dict[str, Table] = {}
 
     def table(folder: str) -> Table:

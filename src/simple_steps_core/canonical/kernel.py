@@ -157,10 +157,87 @@ class Kernel:
         self.workflow = workflow
         if attach:
             workflow._kernels.append(self)
-        self.resources = dict(resources or {})
+        self.resources = dict(resources or {})      # live objects given as they are
+        self._live: dict[str, Any] = {}               # built from the workflow's specs, on first use
+        self._failed: dict[str, str] = {}             # a spec that couldn't be built: why
         self.store: Store = store if store is not None else MemoryStore()
         self._plans: dict[str, Plan] = {}          # each step's plan, kept until the workflow changes
         self._hashes: dict[tuple, str] = {}        # a file's contents' hash, by (path, size, change time)
+
+    # ── resources: built from the workflow's specs, on first use ───────────
+    def resource(self, name: str) -> Any:
+        """The live object of resource *name*: one given, or built from the
+        workflow's spec the first time it's needed and kept (one per
+        kernel, D6), its ``env`` settings read now (D30)."""
+        import os
+        if name in self.resources:
+            return self.resources[name]
+        if name in self._live:
+            return self._live[name]
+        spec = self.workflow._specs.get(name)
+        if spec is None:
+            raise KeyError(f"no resource {name!r}: the resources are "
+                           f"{', '.join([*self.resources, *self.workflow._specs]) or 'none'}")
+        rt = self.workflow.resource_types.get(spec.type_name)
+        if rt is None:
+            raise KeyError(f"its type {spec.type_name!r} isn't given")
+        from .resources import Env
+        settings = {}
+        for k, v in spec.settings:
+            if isinstance(v, Env):
+                if v.name not in os.environ:
+                    raise KeyError(f"the environment variable {v.name!r} isn't set")
+                v = os.environ[v.name]
+            settings[k] = v
+        try:
+            obj = rt.cls(**settings)
+        except Exception as e:                        # its constructor's own failure, said
+            self._failed[name] = f"{type(e).__name__}: {e}"
+            raise RuntimeError(self._failed[name]) from None
+        self._failed.pop(name, None)
+        self._live[name] = obj
+        return obj
+
+    def resource_state(self, name: str) -> tuple[str, str | None]:
+        """("ready" | "not loaded" | "failed", why)."""
+        if name in self.resources or name in self._live:
+            return ("ready", None)
+        if name in self._failed:
+            return ("failed", self._failed[name])
+        problem = self._resource_problem(name)
+        return ("failed", problem.message) if problem else ("not loaded", None)
+
+    def _resource_problem(self, name: str) -> Problem | None:
+        """What stops resource *name* being built, known without building it."""
+        if name in self.resources or name in self._live:
+            return None
+        spec = self.workflow._specs.get(name)
+        if spec is None:
+            return Problem("RN1", f"no resource {name!r}",
+                           f"define it: w.define({name!r}, <type>, …); the resources: "
+                           f"{', '.join([*self.resources, *self.workflow._specs]) or 'none'}")
+        if spec.type_name not in self.workflow.resource_types:
+            return Problem("RN2", f"res[{name!r}]'s type {spec.type_name!r} isn't given",
+                           f"give it: Workflow(resources=[{spec.type_name}, …])")
+        missing = spec.missing()
+        if missing:
+            return Problem("RN2", f"res[{name!r}] needs the environment variable {missing[0]!r}, "
+                                  f"which isn't set", f"set {missing[0]} where the kernel runs")
+        if name in self._failed:
+            return Problem("RN3", f"res[{name!r}] couldn't be built: {self._failed[name]}",
+                           "check its settings: w.define(…)")
+        return None
+
+    def _resource_keys(self, step: Any) -> list:
+        """What a step's run key holds of the resources it reads: a spec, by
+        its type and settings (env by name: a new secret isn't new work); a
+        live object given, by its type."""
+        out = []
+        for r in _resources_read(step.expression):
+            spec = self.workflow._specs.get(r)
+            out.append((r, spec.key() if spec is not None else
+                        type(self.resources[r]).__qualname__ if r in self.resources else None))
+        return out
 
     @classmethod
     def _viewing(cls, workflow: Workflow) -> "Kernel":
@@ -277,6 +354,9 @@ class Kernel:
             return StepState(name, "staged", pl.warnings[0] if pl.warnings else None)
         if not pl.valid:
             return StepState(name, "invalid", problems=pl.problems, warnings=pl.warnings)
+        wanting = [p for r in _resources_read(step.expression) if (p := self._resource_problem(r))]
+        if wanting:                                       # D26: refused, named, before anything runs
+            return StepState(name, "invalid", problems=tuple(wanting), warnings=pl.warnings)
         memory = [r for r in self._reads(step) if self._steps[r].data is not None
                   and not self._steps[r].empty and self._steps[r].source is None]
         if memory:
@@ -326,7 +406,15 @@ class Kernel:
                    if s not in inputs and not self._steps[s].empty and self.table(s) is not None}
         inputs = {**context, **inputs}
         previous = self.store.latest(name)
-        result = run(e, inputs, name, resources=self.resources, on_event=on_event,
+        live = {}
+        for r in _resources_read(e):                      # built now, on first use (D6, G5)
+            try:
+                live[r] = self.resource(r)
+            except (KeyError, RuntimeError) as why:
+                return StepState(name, "invalid", problems=(Problem(
+                    "RN3", f"res[{r!r}] couldn't be built: {why}",
+                    "check its settings: w.define(…)"),))
+        result = run(e, inputs, name, resources={**self.resources, **live}, on_event=on_event,
                      cancel=cancel, table_id=step.table_id,
                      previous=previous.output if previous is not None else None)
         if result.output is None:
@@ -348,11 +436,13 @@ class Kernel:
 
     @classmethod
     def load(cls, path: Any, tools: Iterable[Tool | Callable] = (),
-             resources: Mapping[str, Any] | None = None) -> "Kernel":
-        """The kernel saved in *path*, its tools from the catalog given; runs
-        nothing, imports nothing, unpickles nothing."""
+             resources: Mapping[str, Any] | None = None,
+             resource_types: Iterable[type] = ()) -> "Kernel":
+        """The kernel saved in *path*, its tools and resource types from the
+        catalog given; runs nothing, imports nothing, unpickles nothing. A
+        resource it can't rebuild leaves only its readers invalid (D26)."""
         from .saving import load
-        return load(path, tools, resources)
+        return load(path, tools, resources, resource_types)
 
     # ── inside ──────────────────────────────────────────────────────────────
     def _step(self, name: str) -> _Step:
@@ -494,7 +584,7 @@ class Kernel:
         upstream = [self._spec_id(s) for s in self._reads(step)]
         # the name too: a step's output column is named after it (two steps never share a result)
         return _sha("expression", name, to_text(spec_e), held, tool_code(step.expression.tool),
-                    sorted((k, type(v).__qualname__) for k, v in self.resources.items()), upstream)
+                    self._resource_keys(step), upstream)
 
     def _input_versions(self, name: str) -> tuple[tuple[str, str], ...] | None:
         step = self._step(name)
@@ -646,3 +736,11 @@ def _without_decorators(source: str) -> str:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             node.decorator_list = []
     return ast.unparse(tree)
+
+
+def _resources_read(e: Any) -> list[str]:
+    """The resources an expression reads, by name."""
+    from .components import Resource
+    if e is None:
+        return []
+    return sorted({s.name for _, s in e.bindings if isinstance(s, Resource)})
