@@ -482,6 +482,9 @@ class Tool:
     extras: typing.Mapping[str, Any] = field(default_factory=dict, compare=False, repr=False)
     #: a panel (ui-components.md): held here, never saved or hashed; a placeholder for now
     panel: Callable | None = field(default=None, compare=False, repr=False)
+    #: runs as soon as it's called with values only, without staging (D27): a cheap tool
+    #: the frontend can run itself, like a literal definition
+    run_at_declaration: bool = field(default=False, compare=False, repr=False)
 
     @classmethod
     def of(cls, fn: Callable, name: str | None = None) -> "Tool":
@@ -597,7 +600,16 @@ class Applied:
     tool: Tool
     modifiers: tuple[Modifier, ...]
 
-    def __call__(self, *positional: Any, **bindings: Any) -> "Expression":
+    def __call__(self, *positional: Any, **bindings: Any) -> Any:
+        """As a person writes it: a tool marked ``run_at_declaration`` runs at
+        once on values (D27); else the expression."""
+        e = self.declare(*positional, **bindings)
+        if self.tool.run_at_declaration and not reads_workflow(e):
+            return e.run()                         # D27: cheap, runs without staging
+        return e
+
+    def declare(self, *positional: Any, **bindings: Any) -> "Expression":
+        """The expression, never run: how core and the readers build one."""
         if positional:
             raise TypeError(f"{self.tool.name}'s bindings are by keyword, parameter=source "
                             f"(canonical.md §7, decided): {len(positional)} given by position")
@@ -629,6 +641,13 @@ class Expression:
             raise ValueError(f"no class of modifier {cls!r}: they are {', '.join(CLASSES)}")
         return tuple(m for m in self.modifiers if m.cls == cls)
 
+    def run(self) -> Any:
+        """Run it now on its values (owner, 2026-12-01, D23, D27): a DataFrame
+        is a table, anything else one cell. An expression reading the
+        workflow (``wf[…]``, ``res[…]``) runs only in a kernel."""
+        from .surface import run_now
+        return run_now(self)
+
     def binding(self, parameter: str) -> Source | None:
         return next((s for n, s in self.bindings if n == parameter), None)
 
@@ -636,7 +655,8 @@ class Expression:
 # ── declaring a tool (owner, 2026-12-01: D4, D5; the app's M2) ──────────────
 def simple_step_tool(fn: Callable | None = None, *, name: str | None = None,
                      ui: typing.Mapping[str, Any] | None = None, panel: Callable | None = None,
-                     extras: typing.Mapping[str, Any] | None = None) -> Any:
+                     extras: typing.Mapping[str, Any] | None = None,
+                     run_at_declaration: bool = False) -> Any:
     """``@simple_step_tool``: a function as a tool, described in full from
     its types and docstring. ``name=`` its name in a step's text (the
     function's by default); ``ui=`` the app's notes (``extras["simple_steps.ui"]``)
@@ -651,7 +671,8 @@ def simple_step_tool(fn: Callable | None = None, *, name: str | None = None,
         _check_extras(carried)
         t = Tool.of(f, name)
         return Tool(t.name, t.parameters, t.returns, t.fn, open=t.open, doc=t.doc,
-                    extras=MappingProxyType(carried), panel=panel)
+                    extras=MappingProxyType(carried), panel=panel,
+                    run_at_declaration=run_at_declaration)
     return declare(fn) if fn is not None else declare
 
 
@@ -749,3 +770,29 @@ def _parameter_docs(doc: str) -> dict[str, str]:
             continue
         i += 1
     return out
+
+
+def reads_workflow(x: Any) -> bool:
+    """Whether *x* (an expression, a shorthand as written, a value) reads the
+    workflow: a pick or a resource anywhere in it."""
+    if isinstance(x, (Pick, Resource)) or getattr(x, "is_method_on_pick", False):
+        return True
+    if isinstance(x, Expression):
+        return any(reads_workflow(s) for _, s in x.bindings) or any(
+            reads_workflow(v) for m in x.modifiers for _, v in m.args)
+    if isinstance(x, Literal):
+        return reads_workflow(x.value)
+    if isinstance(x, (list, tuple)):
+        return any(reads_workflow(v) for v in x)
+    if isinstance(x, dict):
+        return any(reads_workflow(v) for v in x.values())
+    for attr in ("positional", "keywords", "picks", "parts"):
+        if hasattr(x, attr) and not isinstance(x, (str, bytes)):
+            values = getattr(x, attr)
+            if attr == "keywords":
+                values = [v for _, v in values]
+            if attr == "parts":
+                values = [v for p in values for _, v in getattr(p, "args", ())]
+            if reads_workflow(list(values)):
+                return True
+    return False

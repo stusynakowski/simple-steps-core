@@ -194,7 +194,7 @@ class _Reader:
             if kw.arg in bindings:
                 self.refuse(kw.value, f"{kw.arg!r} is bound twice")
             bindings[kw.arg] = self.value(kw.value)
-        return tool[modifiers](**bindings)
+        return tool[modifiers].declare(**bindings)        # reading never runs a tool
 
     def tool(self, node: ast.AST) -> Tool:
         if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) \

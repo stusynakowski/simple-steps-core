@@ -238,7 +238,7 @@ class Computed:
         values = mod.input.nest("values", over="group" if self.by is not None else "all")
         if self.method in AGGREGATES:
             if self.by is None:
-                return tool[values, mod.calls.once()](values=self.pick)
+                return tool[values, mod.calls.once()].declare(values=self.pick)
             return tool[values, mod.calls.each_group(by=self.by),
                         mod.output.place("new_row")](values=self.pick)
         if self.method == "cumsum":
@@ -259,7 +259,7 @@ class Computed:
             binds = {"value": self.pick, "values": self.pick}
         if self.method == "shift":
             binds["n"] = Literal(self.n)
-        return tool[tuple(each)](**binds)
+        return tool[tuple(each)].declare(**binds)
 
 
 @dataclass(frozen=True)
@@ -269,7 +269,15 @@ class SurfaceApplied:
     tool: Tool
     parts: tuple[Any, ...]
 
-    def __call__(self, *positional: Any, **keywords: Any) -> "Written":
+    def __call__(self, *positional: Any, **keywords: Any) -> Any:
+        from .components import reads_workflow
+        w = self.declare(*positional, **keywords)
+        if self.tool.run_at_declaration and not reads_workflow(w):
+            return w.run()                         # D27: cheap, runs without staging
+        return w
+
+    def declare(self, *positional: Any, **keywords: Any) -> "Written":
+        """The shorthand as written, never run: how the reader builds one."""
         return Written(self.tool, self.parts, positional, tuple(keywords.items()))
 
 
@@ -320,6 +328,10 @@ class Written:
     parts: tuple[Any, ...]                    # Verbs and canonical Modifiers, as written
     positional: tuple[Any, ...] = ()
     keywords: tuple[tuple[str, Any], ...] = ()
+
+    def run(self) -> Any:
+        """Run it now on its values (owner, 2026-12-01, D23, D27)."""
+        return run_now(self)
 
 
 def written(tool: Tool, parts: Any, *positional: Any, **keywords: Any) -> Written:
@@ -392,7 +404,7 @@ def open_(w: Any, schemas: Mapping[str, Schema], step: str) -> Opened:
     extra, binds = opened
     extra = lookups + _packed(extra, packs, said)
     wraps = [m for v in verbs if v.name in WRAPS for m in _wrap(v, said)]
-    return Opened(w.tool[tuple(extra + wraps + modifiers)](**binds), tuple(said), tuple(problems),
+    return Opened(w.tool[tuple(extra + wraps + modifiers)].declare(**binds), tuple(said), tuple(problems),
                   tuple(steps), flags.get("provisional", False))
 
 
@@ -845,7 +857,7 @@ class _SurfaceReader(_surface_reader_base()):
             applied = tool[tuple(items)]
         except TypeError as e:
             self.refuse(f, str(e))
-        return self.called(node, applied)
+        return self.called(node, applied.declare)          # reading never runs a tool
 
     # ── the pieces ──────────────────────────────────────────────────────────
     def is_verb(self, f: Any) -> bool:
@@ -962,3 +974,49 @@ def _arg_text(v: Any) -> str:
     if isinstance(v, Literal):
         return _value_text(v.value)
     return _value_text(v)
+
+
+# ── running an expression now, on values (owner, 2026-12-01: D23, D27) ──────
+def run_now(w: Any) -> Any:
+    """*w* (an expression, or a shorthand as written) run now on its values,
+    exactly as the same step would run: a DataFrame is a table (its rows the
+    grid), anything else one cell, passed whole. Gives the output as a
+    DataFrame. One reading the workflow runs only in a kernel."""
+    import pandas as pd
+
+    from .components import Literal, reads_workflow
+    from .run import run, schemas_of
+    from .table import Table
+    if reads_workflow(w):
+        raise TypeError(f"{surface_text(w)} reads the workflow: assign it to a kernel, "
+                        f'k["…"] = …, or try it there with k.explore')
+    tables: dict[str, Table] = {}
+
+    def as_table(v: Any) -> Any:
+        raw = v.value if isinstance(v, Literal) else v
+        if isinstance(raw, pd.DataFrame):
+            name = f"_{len(tables)}"
+            tables[name] = Table.of(raw, id=name)
+            return Pick(name)
+        return v
+    if isinstance(w, Expression):
+        w = Expression(w.tool, w.modifiers, tuple((n, as_table(s)) for n, s in w.bindings))
+    else:
+        w = Written(w.tool, w.parts, tuple(as_table(v) for v in w.positional),
+                    tuple((k, as_table(v)) for k, v in w.keywords))
+    step = w.tool.name
+    opened = open_(w, schemas_of(tables), step)
+    if opened.expression is None:
+        raise ValueError(_why(opened.problems))
+    result = run(opened.expression, tables, step)
+    if result.output is None:
+        raise ValueError(_why(result.problems))
+    return result.output.frame()
+
+
+def _why(problems: Any) -> str:
+    text = "; ".join(str(p) for p in problems)
+    if any(p.condition == "RP2" for p in problems):
+        text += (" — no rows to go over: map is for the grid, not the elements in a cell; "
+                 "make a table first (a DataFrame)")
+    return text

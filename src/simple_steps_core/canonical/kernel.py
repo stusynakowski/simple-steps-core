@@ -195,6 +195,10 @@ class Kernel:
         from .surface import Computed, Packed, TableWritten, Written, open_, read
         if isinstance(value, str):                         # text: read as Python builds it (shorthand
             value = read(value, self.tools)                # or longhand: app-surface.md §8)
+            from .components import reads_workflow
+            if getattr(getattr(value, "tool", None), "run_at_declaration", False) \
+                    and not reads_workflow(value):
+                value = value.run()                        # D27: what Python does with the line
         if isinstance(value, Packed):
             raise ValueError(f"{value.written} packs an argument's cells: it goes in a tool's call, "
                              f"f[mod.map()](xs={value.written}), not as a step")

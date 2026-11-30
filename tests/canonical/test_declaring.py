@@ -110,3 +110,71 @@ def test_a_step_has_brackets():
     with pytest.raises(TypeError, match=r"core\.take\[mod\.calls\.once\(\)\]"):
         from simple_steps_core.lang import core
         core.take(table=wf["p"])
+
+
+# ── 5b: running an expression on values (owner, 2026-12-01: D23, D27) ──────
+import pandas as pd  # noqa: E402
+
+from simple_steps_core.lang import load_table  # noqa: E402
+
+
+@simple_step_tool
+def double(n: int) -> int:
+    return 2 * n
+
+
+@simple_step_tool
+def numbers(count: int = 3) -> pd.DataFrame:
+    return pd.DataFrame({"n": list(range(count))})
+
+
+@simple_step_tool(run_at_declaration=True)
+def constant(value: float) -> pd.DataFrame:
+    """A literal definition: cheap, so it runs when declared."""
+    return pd.DataFrame({"value": [value]})
+
+
+def test_an_expression_is_a_declaration_until_run():
+    e = double[mod.map()](pd.DataFrame({"n": [1, 2]}))
+    assert not isinstance(e, pd.DataFrame)                          # never runs on its own (D27)
+    assert e.run()["double"].tolist() == [2, 4]                     # a DataFrame is a table (D23)
+    assert numbers[mod.source()](count=2).run()["n"].tolist() == [0, 1]
+
+
+def test_map_is_for_the_grid_not_the_elements_in_a_cell():
+    with pytest.raises(ValueError, match="RP2.*no rows.*make a table"):
+        double[mod.map()](n=[1, 2]).run()
+
+
+def test_an_expression_reading_the_workflow_runs_only_in_a_kernel():
+    with pytest.raises(TypeError, match=r"reads the workflow.*k\[\"…\"\] = …"):
+        double[mod.map()](wf["p"]).run()
+
+
+def test_a_tool_marked_runs_at_declaration_with_values_only():
+    out = constant[mod.source()](value=2.5)
+    assert isinstance(out, pd.DataFrame) and out["value"].tolist() == [2.5]
+    assert not isinstance(constant[mod.map()](value=wf["p"]["v"]), pd.DataFrame)
+
+
+def test_assigned_to_a_kernel_it_is_a_recipe_as_in_the_ui(tmp_path):
+    from simple_steps_core.engine import Kernel
+    by_python, by_text = Kernel(tools=[numbers]), Kernel(tools=[numbers])
+    by_python["p"] = numbers[mod.source()](count=2)
+    by_text["p"] = "numbers[mod.source()](count=2)"
+    assert by_python.text("p") == by_text.text("p") and by_python.text("p").startswith("numbers[")
+    f = tmp_path / "x.csv"
+    pd.DataFrame({"a": [1]}).to_csv(f, index=False)
+    k = Kernel()
+    k["f"] = load_table(str(f))
+    assert k.text("f").startswith("core.load_table[") and str(f) in k.text("f")
+    assert load_table(str(f)).run()["a"].tolist() == [1]
+
+
+def test_text_of_a_tool_that_runs_at_declaration_is_what_python_gives():
+    from simple_steps_core.engine import Kernel
+    by_python, by_text = Kernel(tools=[constant]), Kernel(tools=[constant])
+    by_python["c"] = constant[mod.source()](value=2.5)
+    by_text["c"] = "constant[mod.source()](value=2.5)"
+    assert by_python.text("c") == by_text.text("c") and "load_table" in by_text.text("c")
+    assert read("constant[mod.source()](value=2.5)", [constant]) is not None   # reading never runs
