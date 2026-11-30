@@ -106,6 +106,25 @@ the core-asks probe 85/85).
 
 ### Open with the owner
 
+**For the morning of 2026-12-01** (worked overnight; the owner asked to
+continue). On branch **`phase4-proposed`**, not yet on `core-handover`,
+each its own commit, every check green there, a yes or no each:
+
+1. `mod.transform(by=)`, `mod.rolling(n, by=)` (n rows counting this one,
+   as pandas), `mod.expanding(by=)` (`37d0e23`).
+2. `pivot(…)` and `melt(…)` in pandas' words, `unpivot(…)` and `fill(…)` in
+   core's (`62be048`).
+3. `mod.auto()`: today's rules, from the signature when written (`d7d5cd9`).
+   Two departures from today: a fold (`acc, x`) is refused, since the new
+   core has no fold; "the input is a single row" is dropped, since it read
+   the data.
+
+Then phase 4 lacks only **`copy`** (lineage made data, `p_row`): core has
+no primitive that writes a row's lineage as a column. A proposal to decide:
+a setting on `core.take`, `lineage=["p"]`, adding a column `p_row` of the
+row numbers each row came from in `p` (through lineage, as `row["p"]` reads
+them), and `copy(wf["f"], rows_in="p")` opening into it.
+
 - The spellings in step 1 above.
 - The **run defaults** listed 2026-11-29, treated as accepted: `keep_if` on
   a failed test keeps the row's values with every cell marked failed; a
