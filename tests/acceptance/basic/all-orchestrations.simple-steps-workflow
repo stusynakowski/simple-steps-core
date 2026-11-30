@@ -1,0 +1,187 @@
+{
+  "format_version": 2,
+  "id": "all-orchestrations",
+  "name": "All orchestrations",
+  "meta": {
+    "about": "The app's basic example, all-orchestrations, in the new core's syntax (2026-12-01): one line per step, nothing redundant. Changed: to_rows is load_table(data=...); identity[mod.<verb>(...)] is the table verb mod.<verb>(...)(...); group is assign; the fold add_n(acc, n) is the methods .sum(by=), .sum(); a bare call is mod.auto(); timeout waits for phase 5; first/last are mod.slice; gather is core.gather with collapse. auto_collapse (a fold under auto) is refused in the new core.",
+    "twin": "tests/acceptance/basic/pipeline.py: build_all_orchestrations()"
+  },
+  "steps": [
+    {
+      "name": "readings",
+      "expression": "load_table(data='{\"city\": [\"SF\", \"NYC\", \"SF\", \"LA\"], \"n\": [1, 2, 3, 2]}')"
+    },
+    {
+      "name": "records",
+      "expression": "load_table(data='{\"value\": [{\"city\": \"SF\", \"temp\": 18.0}, {\"city\": \"NYC\", \"temp\": 31.0}]}')"
+    },
+    {
+      "name": "score",
+      "expression": "scale[mod.map()](wf[\"readings\"])"
+    },
+    {
+      "name": "scored",
+      "expression": "zip_(wf[\"readings\"], wf[\"score\"])"
+    },
+    {
+      "name": "kept",
+      "expression": "is_big[mod.filter()](wf[\"scored\"])"
+    },
+    {
+      "name": "head2",
+      "expression": "mod.slice(stop=2)(wf[\"scored\"])"
+    },
+    {
+      "name": "ranked",
+      "expression": "mod.sort(by=\"score\", ascending=False)(wf[\"scored\"])"
+    },
+    {
+      "name": "unique_city",
+      "expression": "mod.distinct(columns=[\"city\"])(wf[\"scored\"])"
+    },
+    {
+      "name": "picked",
+      "expression": "mod.select(columns=[\"city\", \"score\"])(wf[\"scored\"])"
+    },
+    {
+      "name": "dropped",
+      "expression": "mod.drop(columns=[\"score\"])(wf[\"scored\"])"
+    },
+    {
+      "name": "renamed",
+      "expression": "mod.rename(columns={\"n\": \"count\"})(wf[\"scored\"])"
+    },
+    {
+      "name": "bucket",
+      "expression": "label_city[mod.assign()](wf[\"scored\"])"
+    },
+    {
+      "name": "per_city",
+      "expression": "wf[\"bucket\"][\"n\"].sum(by=\"bucket\")"
+    },
+    {
+      "name": "n_rows",
+      "expression": "wf[\"readings\"][\"n\"].count()"
+    },
+    {
+      "name": "sum_n",
+      "expression": "wf[\"readings\"][\"n\"].sum()"
+    },
+    {
+      "name": "bursts",
+      "expression": "fan_out[mod.expand()](wf[\"readings\"])"
+    },
+    {
+      "name": "coords",
+      "expression": "make_coords[mod.expand()](wf[\"readings\"])"
+    },
+    {
+      "name": "spread",
+      "expression": "mod.widen(column=\"coords\")(wf[\"coords\"])"
+    },
+    {
+      "name": "wide",
+      "expression": "mod.widen(column=\"value\")(wf[\"records\"])"
+    },
+    {
+      "name": "grid_search",
+      "expression": "grid_cell[mod.sweep(model=[\"a\", \"b\"], window=[7, 30])]()"
+    },
+    {
+      "name": "robust",
+      "expression": "scale[mod.map(), mod.retry(times=2)](wf[\"readings\"])"
+    },
+    {
+      "name": "auto_map",
+      "expression": "scale[mod.auto()](wf[\"readings\"])"
+    },
+    {
+      "name": "auto_filter",
+      "expression": "is_big[mod.auto()](wf[\"readings\"])"
+    },
+    {
+      "name": "auto_expand",
+      "expression": "fan_out[mod.auto()](wf[\"readings\"])"
+    },
+    {
+      "name": "a_list",
+      "expression": "load_table(data='{\"a_list\": [[1, 2, 3, 4]]}')"
+    },
+    {
+      "name": "a_dict",
+      "expression": "load_table(data='{\"a_dict\": [{\"x\": 10, \"y\": 20}]}')"
+    },
+    {
+      "name": "a_scalar",
+      "expression": "load_table(data='{\"a_scalar\": [7]}')"
+    },
+    {
+      "name": "from_list",
+      "expression": "core.identity[mod.expand()](value=wf[\"a_list\"][\"a_list\"])"
+    },
+    {
+      "name": "from_dict",
+      "expression": "mod.widen(column=\"a_dict\")(wf[\"a_dict\"])"
+    },
+    {
+      "name": "pairs",
+      "expression": "make_pair[mod.map()](wf[\"readings\"])"
+    },
+    {
+      "name": "split",
+      "expression": "mod.widen(column=\"pairs\")(wf[\"pairs\"])"
+    },
+    {
+      "name": "ns",
+      "expression": "mod.select(columns=[\"n\"])(wf[\"readings\"])"
+    },
+    {
+      "name": "gathered",
+      "expression": "core.gather[mod.collapse()](values=wf[\"ns\"][\"n\"])"
+    },
+    {
+      "name": "total_n",
+      "expression": "wf[\"ns\"][\"n\"].sum()"
+    },
+    {
+      "name": "first_n",
+      "expression": "mod.slice(stop=1)(wf[\"ns\"])"
+    },
+    {
+      "name": "last_n",
+      "expression": "mod.slice(start=-1)(wf[\"ns\"])"
+    },
+    {
+      "name": "again",
+      "expression": "scale[mod.map()](wf[\"scored\"])"
+    },
+    {
+      "name": "city_info",
+      "expression": "load_table(data='{\"city\": [\"SF\", \"NYC\", \"LA\"], \"region\": [\"west\", \"east\", \"west\"]}')"
+    },
+    {
+      "name": "more",
+      "expression": "load_table(data='{\"city\": [\"BOS\", \"SEA\"], \"n\": [5, 6]}')"
+    },
+    {
+      "name": "enriched",
+      "expression": "join(wf[\"readings\"], wf[\"city_info\"], on=\"city\", how=\"left\", expect=\"many_to_one\")"
+    },
+    {
+      "name": "all_readings",
+      "expression": "stack(wf[\"readings\"], wf[\"more\"])"
+    },
+    {
+      "name": "scores_only",
+      "expression": "mod.select(columns=[\"score\"])(wf[\"scored\"])"
+    },
+    {
+      "name": "zipped",
+      "expression": "zip_(wf[\"ns\"], wf[\"scores_only\"])"
+    },
+    {
+      "name": "failure",
+      "expression": "risky[mod.map(), mod.try_except(), mod.retry(times=1)](wf[\"readings\"])"
+    }
+  ]
+}
