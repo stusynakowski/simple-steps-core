@@ -108,6 +108,32 @@ def cross(left: Pick, right: Pick) -> TableWritten:
     return TableWritten("cross", (left, right))
 
 
+# proposed (roadmap step 1, awaiting the owner's yes): pivot and melt in
+# pandas' words, unpivot and fill in core's, each opening into a core step
+def pivot(table: Pick, index: Any, columns: str, values: str, aggfunc: str | None = None) -> TableWritten:
+    """pandas' ``pivot``: core.pivot(rows=index, names_from=columns,
+    values_from=values, agg=aggfunc)."""
+    return TableWritten("pivot", (table,), (("rows", index), ("names_from", columns),
+                                            ("values_from", values), ("agg", aggfunc)))
+
+
+def melt(table: Pick, id_vars: Any, var_name: str = "variable", value_name: str = "value") -> TableWritten:
+    """pandas' ``melt``: core.unpivot(keep=id_vars, names_to=var_name,
+    values_to=value_name), pandas' default names."""
+    return TableWritten("melt", (table,), (("keep", id_vars), ("names_to", var_name),
+                                           ("values_to", value_name)))
+
+
+def unpivot(table: Pick, **settings: Any) -> TableWritten:
+    """core.unpivot in its own words: keep=, names_to=, values_to=."""
+    return TableWritten("unpivot", (table,), tuple(settings.items()))
+
+
+def fill(table: Pick, **settings: Any) -> TableWritten:
+    """core.fill in its own words: columns=, direction=, by=, limit=, only=."""
+    return TableWritten("fill", (table,), tuple(settings.items()))
+
+
 @dataclass(frozen=True)
 class Packed:
     """``wf["p"]["y"].tolist(…)``: a method on a pick that is an input
@@ -663,5 +689,13 @@ def _table(w: TableWritten, schemas: Mapping[str, Schema], said: list, problems:
                                 **({"match_ids": True} if w.setting("match_ids") else {}))
     if n == "cross":
         return core.cross[once](left=picks[0], right=picks[1])
+    if n == "pivot":
+        return core.pivot[once](table=p, **{k: v for k, v in w.settings if v is not None})
+    if n == "melt":
+        said.append(f"melt: names_to={w.setting('names_to')!r}, values_to={w.setting('values_to')!r}"
+                    f" (pandas' var_name and value_name, its defaults \"variable\" and \"value\")")
+        return core.unpivot[once](table=p, **dict(w.settings))
+    if n in ("unpivot", "fill"):
+        return getattr(core, n)[once](table=p, **dict(w.settings))
     problems.append(Problem("RP0", f"the shorthand {n!r} comes later"))
     return None

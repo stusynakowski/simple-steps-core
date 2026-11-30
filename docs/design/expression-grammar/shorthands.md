@@ -154,6 +154,9 @@ owner's yes before they land on `core-handover`):
 | `t[mod.transform(by="k")](wf["p"])` | each argument `nest(…, over=group(by=wf["p"]["k"]))`, `each_row`, `place("row")`: the group's value beside each row (pandas' `transform`) |
 | `t[mod.rolling(n, by=)](…)` | `nest(…, over=window(n-1, by=…))`, `each_row`, `place("row")`: n rows counting this one, as pandas' `rolling(n)`, said |
 | `t[mod.expanding(by=)](…)` | `nest(…, over=window(by=…))`, `each_row`, `place("row")`: every row from the first (pandas' `expanding`) |
+| `pivot(wf["w"], index=, columns=, values=, aggfunc=)` | `core.pivot[once](table=wf["w"], rows=, names_from=, values_from=, agg=)`: pandas' words |
+| `melt(wf["w"], id_vars=, var_name="variable", value_name="value")` | `core.unpivot[once](table=wf["w"], keep=, names_to=, values_to=)`: pandas' words and defaults, said |
+| `unpivot(wf["w"], keep=, names_to=, values_to=)`, `fill(wf["w"], columns=, direction=, by=, limit=)` | `core.unpivot`, `core.fill`, in core's own words |
 
 **Methods on picks** (owner, 2026-11-30: "pick needs to work"; the list
 "a good start"; a result usable as a step of its own or as an argument,
