@@ -11,7 +11,7 @@
 shorthand map, is **done** (every shorthand mapped, the methods on picks
 built, the round-trip property green). Next: the app's surface on the new
 core (step 2 below). Today's engine is untouched and still what the app
-runs on. Branch `core-handover`, every check green (1641 tests passed, 6
+runs on. Branch `core-handover`, every check green (1663 tests passed, 6
 known failures; core asks 36/39; the core-asks probe 85/85).
 
 ### Where the new core is
@@ -89,7 +89,9 @@ known failures; core asks 36/39; the core-asks probe 85/85).
    the UI, a Python session and a script; the app pulls core's reader
    (shorthand and longhand, `read(text) == eval(text)`); staging in the
    browser, the rest on the server; many kernels, each versioned; the
-   order of work in its §9.
+   order of work in its §9. **Built**: `wf` and `res` in Python, and
+   `read(text, tools)` for shorthand and longhand, `read(text) ==
+   eval(text)` a property (2026-12-01).
 3. **Phase 5's execution features**: a worker for `time_limit` and `pace`
    beyond one call at a time, a call's own progress (now refused, RN0).
 4. **Phase 6, the switch**, as 2.0, all at once, when the probe passes.

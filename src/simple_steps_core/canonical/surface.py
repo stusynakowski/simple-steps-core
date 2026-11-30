@@ -342,6 +342,8 @@ def open_(w: Any, schemas: Mapping[str, Schema], step: str) -> Opened:
     """*w* opened into its one canonical form."""
     said: list[str] = []
     problems: list[Problem] = []
+    if isinstance(w, Expression):                    # canonical already: it is its own form
+        return Opened(w)
     if isinstance(w, Computed):
         e = w.expression(said)
         said.insert(0, f"{w.written} opens into core.{METHODS[w.method]}")
@@ -751,3 +753,113 @@ def _table(w: TableWritten, schemas: Mapping[str, Schema], said: list, problems:
         return getattr(core, n)[once](table=p, **dict(w.settings))
     problems.append(Problem("RP0", f"the shorthand {n!r} comes later"))
     return None
+
+
+# ── reading the surface: shorthand and longhand, never run (app-surface.md §8) ─
+#: the functions the surface reads by name
+FUNCTIONS = {"join": join, "stack": stack, "zip_": zip_, "cross": cross, "load_table": load_table,
+             "pivot": pivot, "melt": melt, "unpivot": unpivot, "fill": fill, "copy": copy}
+#: the methods on picks
+PICK_METHODS = frozenset({"tolist", *METHODS})
+
+
+def read(text: str, tools: Any = ()) -> Any:
+    """*text* as Python builds it, read by Python's grammar and never run:
+    a canonical expression, a shorthand as written (``Written``,
+    ``TableWritten``) or a method on a pick (``Computed``). The parity
+    property: ``read(text) == eval(text)`` with core's names in scope, or
+    both refuse. *tools*: the catalog's tools, by name."""
+    import ast
+    from .text import TextError, _catalog
+    try:
+        tree = ast.parse(text.strip(), mode="eval")
+    except SyntaxError as e:
+        raise TextError(f"not Python: {e.msg}", (e.offset or 1) - 1) from None
+    return _SurfaceReader(_catalog(tools)).statement(tree.body)
+
+
+def _surface_reader_base():
+    from .text import _Reader
+    return _Reader
+
+
+class _SurfaceReader(_surface_reader_base()):
+    """The canonical reader, and the surface beside it."""
+
+    def statement(self, node: Any) -> Any:
+        import ast
+        if not isinstance(node, ast.Call):
+            self.refuse(node, f"a step is a call: tool[…](…), a table verb, a combine or a method "
+                              f"on a pick: found {self.describe(node)}")
+        f = node.func
+        if isinstance(f, ast.Name) and f.id in FUNCTIONS:                 # join(…), copy(…), …
+            return self.called(node, FUNCTIONS[f.id])
+        if isinstance(f, ast.Call) and self.is_verb(f.func):                # mod.drop(…)(wf["p"])
+            return self.called(node, self.verb(f))
+        if isinstance(f, ast.Attribute) and f.attr in PICK_METHODS and not self.is_tool(f):
+            return self.method(node)                                        # wf["p"]["x"].sum()
+        items: list[Any] = []
+        head = f
+        if isinstance(f, ast.Subscript):
+            elts = f.slice.elts if isinstance(f.slice, ast.Tuple) else [f.slice]
+            items = [self.verb(m) if isinstance(m, ast.Call) and self.is_verb(m.func) else self.modifier(m)
+                     for m in elts]
+            head = f.value
+        tool = self.tool(head)
+        try:
+            applied = tool[tuple(items)] if items else tool
+        except TypeError as e:
+            self.refuse(f, str(e))
+        return self.called(node, applied)
+
+    # ── the pieces ──────────────────────────────────────────────────────────
+    def is_verb(self, f: Any) -> bool:
+        import ast
+        return isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id == "mod"
+
+    def is_tool(self, f: Any) -> bool:
+        import ast
+        return isinstance(f.value, ast.Name) and f.value.id == "core"
+
+    def verb(self, node: Any) -> Any:
+        """``mod.map()``, ``mod.collapse(by="k")``, ``mod.rolling(3)``: a shorthand."""
+        try:
+            make = getattr(mod, node.func.attr)
+        except AttributeError as e:
+            self.refuse(node, str(e))
+        return self.called(node, make)
+
+    def method(self, node: Any) -> Any:
+        """``wf["p"]["x"].sum(by="k")``: a method on a pick."""
+        pick = self.value(node.func.value)
+        if not isinstance(pick, Pick):
+            self.refuse(node.func.value, f".{node.func.attr}() is a method on a pick: wf[\"p\"][\"x\"]")
+        return self.called(node, getattr(pick, node.func.attr))
+
+    def called(self, node: Any, fn: Any) -> Any:
+        """*fn* called with *node*'s arguments, each read as a value; what
+        Python would refuse, refused here, naming where."""
+        if any(kw.arg is None for kw in node.keywords) or any(
+                type(a).__name__ == "Starred" for a in node.args):
+            self.refuse(node, "arguments are written one by one, never * or ** spread")
+        args = [self.value(a) for a in node.args]
+        kwargs: dict[str, Any] = {}
+        for kw in node.keywords:
+            if kw.arg in kwargs:
+                self.refuse(kw.value, f"{kw.arg!r} is given twice")
+            kwargs[kw.arg] = self.value(kw.value)
+        try:
+            return fn(*args, **kwargs)
+        except (TypeError, ValueError, AttributeError) as e:
+            self.refuse(node, str(e))
+
+    def value(self, node: Any) -> Any:
+        import ast
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
+                and node.func.attr in PICK_METHODS and isinstance(node.func.value, ast.Subscript):
+            return self.method(node)                                        # an argument's method
+        return super().value(node)
+
+    def describe(self, node: Any) -> str:
+        from .text import _describe
+        return _describe(node)

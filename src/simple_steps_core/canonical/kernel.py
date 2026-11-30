@@ -44,7 +44,7 @@ from .conditions import Problem
 from .plan import Plan, plan
 from .run import Cancel, Event, run
 from .table import Held, Table, hold, resolve
-from .text import from_text, to_text
+from .text import to_text
 from .types import Schema, schema_of
 
 
@@ -178,7 +178,12 @@ class Kernel:
         (identity.md §2). Runs nothing."""
         if not isinstance(name, str) or not name.isidentifier():
             raise ValueError(f"a step's name is a Python name, not {name!r}")
-        from .surface import Computed, TableWritten, Written, open_
+        from .surface import Computed, Packed, TableWritten, Written, open_, read
+        if isinstance(value, str):                         # text: read as Python builds it (shorthand
+            value = read(value, self.tools)                # or longhand: app-surface.md §8)
+        if isinstance(value, Packed):
+            raise ValueError(f"{value.written} packs an argument's cells: it goes in a tool's call, "
+                             f"f[mod.map()](xs={value.written}), not as a step")
         if isinstance(value, (Written, TableWritten, Computed)):     # a shorthand: opened, its choices said
             schemas = {s: sc for s, sc in self._schemas_before(name).items()}
             opened = open_(value, schemas, name)
@@ -198,8 +203,6 @@ class Kernel:
             said = ()
         step = self._steps.get(name) or _Step(name, self._table_id())
         step.said = tuple(said)
-        if isinstance(value, str):
-            value = from_text(value, self.tools)
         if isinstance(value, Expression):
             step.data, step.empty, step.expression = None, False, value
             step.held = {}

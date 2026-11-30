@@ -118,8 +118,8 @@ schema observed after a run, the new version.
 
 | # | Piece | Where |
 |---|---|---|
-| 1 | `wf` and `res` in Python: `wf["p"][rows][columns]` builds the same `Pick` the reader does | core |
-| 2 | `read`: shorthand and longhand, and the parity property | core |
+| 1 | `wf` and `res` in Python: `wf["p"][rows][columns]` builds the same `Pick` the reader does. **Built** 2026-12-01 (`tests/canonical/test_python_names.py`) | core |
+| 2 | `read`: shorthand and longhand, and the parity property. **Built** 2026-12-01 (`surface.read`; `tests/canonical/test_read.py`: generated surface text, `read(text) == eval(text)` or both refuse) | core |
 | 3 | `stage(text, catalog description, schemas)`: the preview, pure | core |
 | 4 | the language layer pandas-free (`types` split; `plan` from schemas only), a test that it never imports pandas | core |
 | 5 | the catalog's description, as plain data | core |
