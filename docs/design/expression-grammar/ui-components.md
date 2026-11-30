@@ -1,5 +1,13 @@
 # Interactive components for tools, resources and data
 
+> **Status (owner, 2026-12-01): wanted, details still to be worked out.**
+> *"I know I will want this but the details still need to be hashed out;
+> for now we need placeholders."* Until then core builds **placeholders
+> only**: `ui=` and `panel=` accepted and carried by the decorators (literals
+> under `extras["simple_steps.ui"]`, a panel held by the catalog), never
+> hashed and not yet checked; an empty cell-type registry hook. The rules and
+> the requirements below are the direction, not yet the specification.
+
 > **2026-12-01, a design for the owner's review** (phase 3; no code yet).
 > The owner: *"I will need components in the library that would allow me to
 > create interactive resources, functions and tools. I need a framework to

@@ -1,5 +1,13 @@
 # What the UI must let someone do: tools, resources, data
 
+> **Status (owner, 2026-12-01): wanted, details still to be worked out.**
+> *"I know I will want this but the details still need to be hashed out;
+> for now we need placeholders."* Until then core builds **placeholders
+> only**: `ui=` and `panel=` accepted and carried by the decorators (literals
+> under `extras["simple_steps.ui"]`, a panel held by the catalog), never
+> hashed and not yet checked; an empty cell-type registry hook. The rules and
+> the requirements below are the direction, not yet the specification.
+
 > **2026-12-01, a draft for the owner** (*"I'm not exactly sure what
 > requirements are needed for the tool UI, resource UI and data UI … this
 > needs to be hashed out, but have a solid intuitive scope"*). What a
