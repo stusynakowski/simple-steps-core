@@ -10,7 +10,7 @@
 **The one-line state:** the new core (phase 3) is **built**; phase 4, the
 shorthand map, is **about half built**. Today's engine is untouched and
 still what the app runs on. Branch `core-handover`, last commit `487068b`,
-every check green (1602 tests passed, 6 known failures; core asks 36/39;
+every check green (1603 tests passed, 6 known failures; core asks 36/39;
 the core-asks probe 85/85).
 
 ### Where the new core is
@@ -39,7 +39,11 @@ the core-asks probe 85/85).
 
 ### What's next, in the order agreed (owner, 2026-11-30)
 
-1. **Finish the shorthand map** (phase 4). Built: `map`, `filter`,
+1. **Finish the shorthand map** (phase 4). **Its "done when" is a test**
+   (2026-11-30, `tests/canonical/test_surface_roundtrip.py`): every decided
+   spelling, with generated arguments, opens into one canonical expression
+   that meets the conditions and whose text reads back the same (with the
+   steps a method adds), or is refused naming a known condition. Built: `map`, `filter`,
    `expand`, `collapse`, `assign` (was `group`), `pipe` (was `table`),
    `source`, `sweep`, the wrappers, the table verbs, the combines,
    `load_table`. **Proposed, awaiting the owner's yes** (asked
