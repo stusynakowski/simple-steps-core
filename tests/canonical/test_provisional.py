@@ -63,12 +63,55 @@ def test_table_verbs_on_an_input_that_hasn_t_run_are_checked_when_it_runs():
     assert [p.condition for p in k.state("bad").problems] == ["RP5"]
 
 
-def test_sort_and_distinct_are_staged_drop_says_why_it_waits():
+def test_sort_and_distinct_are_staged():
     k = Kernel(tools=[numbers])
     k["p"] = "numbers[mod.source()]()"
     k["s"] = 'mod.sort(by="n")(wf["p"])'
     k["d"] = 'mod.distinct(columns=["n"])(wf["p"])'
     assert k.state("s").state == k.state("d").state == "staged"
-    import pytest
-    with pytest.raises(ValueError, match="aren't known until it runs.*run 'p' first"):
-        k["x"] = 'mod.drop(columns=["n"])(wf["p"])'
+
+
+# ── D17 (owner, 2026-12-01): drop, and widen with no column, on a step that
+# hasn't run: accepted, staged, opened once it runs ─────────────────────────
+def records() -> pd.DataFrame:
+    return pd.DataFrame({"n": [1, 2], "info": [{"a": 1}, {"a": 2}]})
+
+
+def test_drop_and_widen_wait_for_their_input_then_open():
+    k = Kernel(tools=[records])
+    k["p"] = "records[mod.source()]()"
+    k["d"] = 'mod.drop(columns=["info"])(wf["p"])'
+    k["w"] = 'mod.widen()(wf["p"])'
+    for s in ("d", "w"):
+        st = k.state(s)
+        assert st.state == "staged" and "waits for 'p'" in st.reason, (s, st)
+    assert k.text("d") == 'mod.drop(columns=["info"])(wf["p"])'             # what was written
+    k.run("d")                                                              # runs p, then opens it
+    assert list(k.table("d").frame().columns) == ["n"]
+    assert k.text("d").startswith("core.take[")                             # now canonical
+    k.run("w")
+    assert list(k.table("w").frame().columns) == ["n", "a"]
+
+
+def test_once_open_a_missing_column_is_a_problem():
+    k = Kernel(tools=[records])
+    k["p"] = "records[mod.source()]()"
+    k["d"] = 'mod.drop(columns=["nope"])(wf["p"])'
+    k.run("p")
+    assert [p.condition for p in k.state("d").problems] == ["TK23"]
+
+
+def test_saved_before_running_a_waiting_or_provisional_step_keeps_what_was_written(tmp_path):
+    k = Kernel(tools=[records, double])
+    k["p"] = "records[mod.source()]()"
+    k["d"] = 'mod.drop(columns=["info"])(wf["p"])'
+    k["x"] = 'double[mod.map()](wf["p"])'                                   # bound by name (D12)
+    k.save(tmp_path)
+    loaded = Kernel.load(tmp_path, tools=[records, double])
+    assert loaded.state("d").state == "staged" and loaded.text("d") == k.text("d")
+    loaded.run("d")
+    assert list(loaded.table("d").frame().columns) == ["n"]
+    loaded.run("p")
+    assert {p.condition for p in loaded.state("x").problems} == set()       # p has n: fine
+    loaded["p"] = "records[mod.source()]()"                                 # still checked once known
+    assert loaded.state("x").state in ("staged", "stale")

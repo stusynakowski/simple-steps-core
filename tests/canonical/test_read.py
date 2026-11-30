@@ -167,3 +167,16 @@ def test_a_packed_argument_is_never_a_step():
         with pytest.raises(ValueError, match="goes in a tool's call"):
             k["x"] = given
     assert k.steps == ("p",)
+
+
+
+@settings(max_examples=EXAMPLES_N, deadline=None)
+@given(surface_text())
+def test_a_shorthand_prints_back_as_the_text_python_reads(text):
+    from simple_steps_core.canonical.surface import surface_text as printed
+    try:
+        w = read(text, TOOLS)
+    except TextError:
+        return
+    back = printed(w)
+    assert read(back, TOOLS) == w, (text, back)

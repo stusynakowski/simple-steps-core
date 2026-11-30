@@ -314,6 +314,11 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
             entry["data"] = keep(s.data, name, "its data")
             if entry["data"] is None:
                 entry["data_lost"] = True
+        if s.provisional is not None:             # what was written: opened again once known (D12, D17)
+            from .surface import surface_text
+            entry["written"] = surface_text(s.provisional)
+            if s.waits_for is not None:
+                entry["waits_for"] = s.waits_for
         if s.expression is not None:
             entry["expression"] = to_text(s.expression)
             entry["held"] = [[_plain(where), _pick_text(h.pick), h.table, _plain(h.row_ids),
@@ -394,6 +399,9 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
             step.data, step.empty = Table.of(pd.DataFrame({name: ["empty"]}), id=entry["table_id"]), True
         elif entry.get("data"):
             step.data = table(entry["data"])
+        if "written" in entry:
+            from .surface import read
+            step.provisional, step.waits_for = read(entry["written"], k.tools), entry.get("waits_for")
         if "expression" in entry:
             step.expression = from_text(entry["expression"], k.tools)
             for where, pick_text, tid, row_ids, numbers, column_ids, replaced, cond in entry["held"]:

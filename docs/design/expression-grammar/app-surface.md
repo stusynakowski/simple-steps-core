@@ -155,7 +155,7 @@ through the edits).
 | 2b | the app's `basic` example, `table-tools`, as an acceptance test (D13); declaring before running (D12); plans kept until the workflow changes (planning was exponential in steps not yet run). **Built** 2026-12-01 | | core |
 | 2d | data as a load tool (D0, D14–D16): `load_table(data=…)` up to about 1,000 cells, else a Parquet file in the session folder, held in memory until saved; every step canonical and replicable from its text | | core |
 | 2e | a file's content hash in the run key, not its size and change time in the spec (D22); a spread's failure says how it was bound (D19) | | core |
-| 2c | `drop` and `widen` on a step that hasn't run, accepted and opened once it runs (D17); the other `basic` workflow, `all-orchestrations` (44 steps) | | core |
+| 2c | `drop` and `widen` on a step that hasn't run, accepted and opened once it runs (D17). **Built** 2026-12-01: the step is staged, "waits for 'p' to run"; running it runs p first; its text is what was written (`surface_text`, which `read` gives back exactly: a property); saving keeps what was written for it and for a step bound by name (D12), so a loaded session checks them again; the other `basic` workflow, `all-orchestrations` (44 steps) | | core |
 | 3 | `lang` and `engine` importable apart, a lazy top level, `lang` pandas-free (`types` split, `plan` from schemas), a test it never imports pandas | M1, D3 | core |
 | 4 | a failed step says why; a pick on an unrun step warns its columns are unknown | M12 | core |
 | 5 | `@simple_step_tool`: the description (D5), `extras` under a namespace and never hashed, the plain call (D1), a values-only expression run at once (D10) | M2 | core |

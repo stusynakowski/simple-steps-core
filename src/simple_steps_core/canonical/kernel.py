@@ -124,6 +124,7 @@ class _Step:
     said: tuple[str, ...] = ()                 # what the resolver chose, opening a shorthand
     provisional: Any = None                    # the shorthand as written, opened before its
                                                # input's columns were known: opened again then
+    waits_for: str | None = None               # not opened until this step has run (D17)
 
 
 def _sha(*parts: Any) -> str:
@@ -197,6 +198,12 @@ class Kernel:
         if isinstance(value, (Written, TableWritten, Computed)):     # a shorthand: opened, its choices said
             schemas = {s: sc for s, sc in self._schemas_before(name).items()}
             opened = open_(value, schemas, name)
+            if opened.expression is None and opened.waits_for is not None:
+                step = self._steps.get(name) or _Step(name, self._table_id())
+                step.data, step.empty, step.expression, step.held = None, False, None, {}
+                step.provisional, step.waits_for, step.said = value, opened.waits_for, opened.said
+                self._steps[name] = step
+                return
             if opened.expression is None:
                 raise ValueError("; ".join(str(p) for p in opened.problems))
             for helper, expression in opened.steps:      # a method as an argument: its own step,
@@ -214,7 +221,7 @@ class Kernel:
             said, provisional = (), None
         step = self._steps.get(name) or _Step(name, self._table_id())
         step.said = tuple(said)
-        step.provisional = provisional
+        step.provisional, step.waits_for = provisional, None
         if isinstance(value, Expression):
             step.data, step.empty, step.expression = None, False, value
             step.held = {}
@@ -264,6 +271,12 @@ class Kernel:
         return resolved or step.expression
 
     def text(self, name: str) -> str | None:
+        """The step's canonical text; a step waiting for its input (D17), what
+        was written."""
+        step = self._step(name)
+        if step.waits_for is not None:
+            from .surface import surface_text
+            return surface_text(step.provisional)
         e = self.expression(name)
         return None if e is None else to_text(e)
 
@@ -290,6 +303,13 @@ class Kernel:
 
     def _plan(self, name: str) -> Plan:
         step = self._step(name)
+        if step.waits_for is not None:                   # opened once its input has run (D17)
+            problems = self._reopen(step)
+            if problems:
+                return Plan(None, problems)
+            if step.waits_for is not None:
+                return Plan(None, (), (f"waits for {step.waits_for!r} to run: its columns aren't "
+                                       f"known yet",))
         if step.expression is None:
             return Plan(schema_of(step.data.frame()))
         if step.provisional is not None:                 # bound before its input's columns were
@@ -308,6 +328,8 @@ class Kernel:
         if step.data is not None:
             return StepState(name, "completed")
         pl = self.plan(name)
+        if step.waits_for is not None and not pl.problems:      # D17: staged until its input runs
+            return StepState(name, "staged", pl.warnings[0] if pl.warnings else None)
         if not pl.valid:
             return StepState(name, "invalid", problems=pl.problems, warnings=pl.warnings)
         key = self._run_key(name)
@@ -397,7 +419,8 @@ class Kernel:
         from .surface import open_
         opened = open_(step.provisional, self._schemas(step.name), step.name)
         if opened.expression is None:
-            return opened.problems
+            return () if opened.waits_for is not None else opened.problems
+        step.waits_for = None
         if not opened.provisional:
             step.provisional = None
         if opened.expression != step.expression:
@@ -424,6 +447,10 @@ class Kernel:
         """The steps an expression reads, in workflow order: its picks', and
         those its row conditions trace rows to (``row["s"]``)."""
         from .rows import Condition, steps_of
+        if step.expression is None and step.provisional is not None:     # waiting: what it was written on
+            from .surface import _written_picks
+            found = set(_written_picks(step.provisional))
+            return [s for s in self._earlier(step.name) if s in found]
         found = {p.step for p in _picks(step.expression)}
         for p in _picks(step.expression):
             if isinstance(p.rows, Condition):

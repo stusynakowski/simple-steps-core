@@ -339,6 +339,9 @@ class Opened:
     #: bound by name to an input whose columns aren't known yet (it hasn't
     #: run): to be opened again once they are (owner, 2026-12-01)
     provisional: bool = False
+    #: can't be opened until this step has run (its columns aren't known):
+    #: the step is staged and waits for it (owner, 2026-12-01, D17)
+    waits_for: str | None = None
 
 
 def open_(w: Any, schemas: Mapping[str, Schema], step: str) -> Opened:
@@ -352,8 +355,9 @@ def open_(w: Any, schemas: Mapping[str, Schema], step: str) -> Opened:
         said.insert(0, f"{w.written} opens into core.{METHODS[w.method]}")
         return Opened(e, tuple(said), ())
     if isinstance(w, TableWritten):
-        e = _table(w, schemas, said, problems)
-        return Opened(e, tuple(said), tuple(problems))
+        flags: dict[str, Any] = {}
+        e = _table(w, schemas, said, problems, flags)
+        return Opened(e, tuple(said), tuple(problems), waits_for=flags.get("waits_for"))
     verbs = [p for p in w.parts if isinstance(p, Verb)]
     modifiers = [p for p in w.parts if isinstance(p, Modifier)]
     how = [v for v in verbs if v.name in HOW]
@@ -684,8 +688,8 @@ def _nest_lists(tool: Tool, bindings: dict, schemas: Mapping[str, Schema], over:
 
 # ── the table verbs and the combines ────────────────────────────────────────
 
-def _table(w: TableWritten, schemas: Mapping[str, Schema], said: list, problems: list
-           ) -> Expression | None:
+def _table(w: TableWritten, schemas: Mapping[str, Schema], said: list, problems: list,
+           flags: dict | None = None) -> Expression | None:
     from .components import Literal as L
     from .components import core
     once = mod.calls.once()
@@ -699,8 +703,12 @@ def _table(w: TableWritten, schemas: Mapping[str, Schema], said: list, problems:
     n = w.name
     known = p.step in schemas and schemas[p.step].columns_known
     if n in ("drop", "widen") and p.columns is None and not known and not (n == "widen" and w.setting("column")):
-        problems.append(Problem("RP0", f"{n} needs {p.step!r}'s columns, which aren't known until it runs",
-                                f"run {p.step!r} first; {n} on a step that hasn't run comes next"))
+        if flags is not None:                         # its columns come when it runs: waits for it (D17)
+            flags["waits_for"] = p.step
+            said.append(f"{n} needs {p.step!r}'s columns: waits for {p.step!r} to run")
+        else:
+            problems.append(Problem("RP0", f"{n} needs {p.step!r}'s columns, which aren't known until "
+                                           f"it runs", f"run {p.step!r} first"))
         return None
     if n == "select":
         rows, cols = w.setting("rows"), w.setting("columns")
@@ -884,3 +892,67 @@ class _SurfaceReader(_surface_reader_base()):
     def describe(self, node: Any) -> str:
         from .text import _describe
         return _describe(node)
+
+
+def _written_picks(w: Any) -> list[str]:
+    """The steps a shorthand as written reads (a step waiting to open)."""
+    values = list(getattr(w, "picks", ())) + list(getattr(w, "positional", ())) + \
+        [v for _, v in getattr(w, "keywords", ())]
+    steps = []
+    for v in values:
+        v = getattr(v, "pick", v)
+        if isinstance(v, Pick):
+            steps.append(v.step)
+    return steps
+
+
+# ── printing the surface: a shorthand as the text Python reads ──────────────
+#: each function's settings as its own words, where they differ from core's
+_SPOKEN = {"pivot": {"rows": "index", "names_from": "columns", "values_from": "values", "agg": "aggfunc"},
+           "melt": {"keep": "id_vars", "names_to": "var_name", "values_to": "value_name"},
+           "copy": {"lineage": "rows_in"}}
+
+
+def surface_text(w: Any) -> str:
+    """*w* (a shorthand as written, a method on a pick, or a canonical
+    expression) as text that ``read`` gives back as *w*: what a step was
+    written as, kept beside its canonical form (saving, a step waiting for
+    its input)."""
+    from .text import _modifier_text, to_text
+    if isinstance(w, Expression):
+        return to_text(w)
+    if isinstance(w, (Computed, Packed)):
+        return w.written
+    if isinstance(w, TableWritten):
+        settings = [(_SPOKEN.get(w.name, {}).get(k, k), v) for k, v in w.settings if v is not None]
+        picks = ", ".join(_arg_text(p) for p in w.picks)
+        kws = ", ".join(f"{k}={_arg_text(v)}" for k, v in settings)
+        if w.name in TABLE:
+            return f"mod.{w.name}({kws})({picks})"
+        return f"{w.name}({', '.join(x for x in (picks, kws) if x)})"
+    if isinstance(w, Written):
+        head = f"core.{w.tool.name}" if w.tool.core else w.tool.name
+        parts = ", ".join(_verb_text(p) if isinstance(p, Verb) else _modifier_text(p) for p in w.parts)
+        args = [_arg_text(v) for v in w.positional] + [f"{k}={_arg_text(v)}" for k, v in w.keywords]
+        return f"{head}[{parts}]({', '.join(args)})" if parts else f"{head}({', '.join(args)})"
+    raise TypeError(f"no text for {type(w).__name__}")
+
+
+def _verb_text(v: Verb) -> str:
+    of = next((x for k, x in v.args if k == "__of__"), ())
+    args = [_arg_text(x) for x in of] + [f"{k}={_arg_text(x)}" for k, x in v.args if k != "__of__"]
+    return f"mod.{v.name}({', '.join(args)})"
+
+
+def _arg_text(v: Any) -> str:
+    from .components import Literal
+    from .text import _value_text
+    if isinstance(v, Pick):
+        return _shown(v)
+    if isinstance(v, Resource):
+        return f'res["{v.name}"]'
+    if isinstance(v, (Packed, Computed)):
+        return v.written
+    if isinstance(v, Literal):
+        return _value_text(v.value)
+    return _value_text(v)
