@@ -576,7 +576,8 @@ class Kernel:
                                                for w, h in step.held.items()
                                                if h.row_ids is not None})
         upstream = [self._spec_id(s) for s in self._reads(step)]
-        return _sha("expression", to_text(spec_e), held, tool_code(step.expression.tool),
+        # the name too: a step's output column is named after it (two steps never share a result)
+        return _sha("expression", name, to_text(spec_e), held, tool_code(step.expression.tool),
                     sorted((k, type(v).__qualname__) for k, v in self.resources.items()), upstream)
 
     def _input_versions(self, name: str) -> tuple[tuple[str, str], ...] | None:

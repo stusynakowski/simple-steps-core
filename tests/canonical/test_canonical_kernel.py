@@ -201,3 +201,21 @@ def test_states_depend_only_on_the_workflow_and_the_store(actions):
     for name in ("p", "f", "g"):
         assert (fresh.state(name).state, fresh.state(name).reason) == \
             (k.state(name).state, k.state(name).reason), name
+
+
+def test_two_steps_with_one_expression_are_each_their_own():
+    # found porting the app's all-orchestrations (2026-12-01): a step's output column is
+    # named after the step, so its name is part of its spec, and two steps never share a result
+    import pandas as pd
+    from simple_steps_core.canonical.kernel import Kernel
+
+    def scale(n: int) -> int:
+        return n * 10
+    k = Kernel(tools=[scale])
+    k["p"] = pd.DataFrame({"n": [1, 2]})
+    k["a"] = 'scale[mod.map()](wf["p"])'
+    k["b"] = 'scale[mod.auto()](wf["p"])'                  # auto chooses map: the same expression
+    k.run("a")
+    assert k.state("b").state == "staged"
+    k.run("b")
+    assert list(k.table("b").frame().columns) == ["b"]

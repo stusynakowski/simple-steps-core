@@ -84,12 +84,14 @@ class TableWritten:
         return next((v for k, v in self.settings if k == name), default)
 
 
-def load_table(path: str, **settings: Any) -> "Written":
+def load_table(path: str | None = None, **settings: Any) -> "Written":
     """``load_table("patients.csv")``: a file read into a table, landing as the
     step by default (owner, 2026-11-30); several tables (an Excel file's
-    sheets) each a cell."""
+    sheets) each a cell. ``load_table(data='{"n": [1, 2]}')``: the table
+    written in the text, a data step (owner, 2026-12-01, D14)."""
     from .components import core
-    return Written(core.load_table, (Verb("source"),), (), (("path", path), *settings.items()))
+    given = ((("path", path),) if path is not None else ()) + tuple(settings.items())
+    return Written(core.load_table, (Verb("source"),), (), given)
 
 
 def join(left: Pick, right: Pick, **settings: Any) -> TableWritten:

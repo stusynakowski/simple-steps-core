@@ -233,3 +233,25 @@ def test_every_combine_conforms_to_its_plan_its_lineage_real(case):
             for src in o.came_from(o.cell(row, name)):
                 t = inputs["a"] if src.table == "A" else inputs["b"]
                 assert t.row_number(src.row) is not None and t.name_of(src.column) is not None
+
+
+def test_zip_follows_lineage_through_another_zip():
+    # found porting the app's all-orchestrations (2026-12-01): ns comes from readings;
+    # scores_only from scored, a zip of readings and score: the same rows, as core recorded
+    import pandas as pd
+    from simple_steps_core.canonical.kernel import Kernel
+
+    def scale(n: int) -> int:
+        return n * 10
+    k = Kernel(tools=[scale])
+    k["readings"] = pd.DataFrame({"city": ["SF", "NYC"], "n": [1, 2]})
+    k["score"] = 'scale[mod.map()](wf["readings"])'
+    k["scored"] = 'zip_(wf["readings"], wf["score"])'
+    k["ns"] = 'mod.select(columns=["n"])(wf["readings"])'
+    k["scores_only"] = 'mod.select(columns=["score"])(wf["scored"])'
+    k["zipped"] = 'zip_(wf["ns"], wf["scores_only"])'
+    k.run("zipped")
+    assert k.table("zipped").frame().values.tolist() == [[1, 10], [2, 20]]
+    k["apart"] = pd.DataFrame({"x": [5, 6]})                 # no common origin: still refused
+    k["no"] = 'zip_(wf["ns"], wf["apart"])'
+    assert [p.condition for p in k.run("no").problems] == ["JN5"]

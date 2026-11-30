@@ -292,7 +292,8 @@ def _gaps(found: list) -> bool | None:
 
 # ── how two tables' rows relate (foundation 2) ──────────────────────────────
 
-def relate(a: Table, b: Table, match_ids: bool = False) -> dict[int, int] | None:
+def relate(a: Table, b: Table, match_ids: bool = False,
+           tables: Mapping[str, Table] | None = None) -> dict[int, int] | None:
     """For each row of *a*, the row of *b* that is the same row, as core
     recorded it: the same table; *b* made from *a* row by row (or *a* from
     *b*); both made from one origin; or, written, the same ids. None when
@@ -313,8 +314,54 @@ def relate(a: Table, b: Table, match_ids: bool = False) -> dict[int, int] | None
     if ra is not None and rb is not None and a.lineage.rows_of == b.lineage.rows_of:
         origin_b = _one_to_one({o: r for r, o in rb.items()}, set(b.row_ids))
         return {r: origin_b[o] for r, o in ra.items() if o in origin_b}
+    if tables is not None:                                       # back through any chain, sides too
+        found = _through_ancestry(a, b, {t.id: t for t in tables.values() if t is not None})
+        if found is not None:
+            return found
     if match_ids:
         return {r: r for r in a.row_ids if b.row_number(r) is not None}
+    return None
+
+
+def _ancestry(t: Table, by_id: Mapping[str, Table]) -> dict[str, dict[int, int]]:
+    """Each table *t*'s rows came from, nearest first, with each of t's rows'
+    row there: through each input row (``rows_of``) and each side of a
+    combine, as lineage records them."""
+    out = {t.id: {r: r for r in t.row_ids}}
+    queue = [t]
+    while queue:
+        here = queue.pop(0)
+        if here.lineage is None:
+            continue
+        mine = out[here.id]
+        steps = []
+        if here.lineage.rows_of is not None:
+            steps.append((here.lineage.rows_of, dict(here.lineage.rows)))
+        steps += [(tid, dict(m)) for tid, m in here.lineage.sides]
+        for tid, back in steps:
+            if tid in out or tid not in by_id:
+                continue
+            out[tid] = {r: back[x] for r, x in mine.items() if x in back}
+            queue.append(by_id[tid])
+    return out
+
+
+def _through_ancestry(a: Table, b: Table, by_id: Mapping[str, Table]) -> dict[int, int] | None:
+    """a's rows paired with b's where both came from the same row of a table
+    both came from, one to one; None when they share none."""
+    by_id = {**by_id, a.id: a, b.id: b}
+    up_a, up_b = _ancestry(a, by_id), _ancestry(b, by_id)
+    for tid, ma in up_a.items():
+        if tid not in up_b:
+            continue
+        from collections import Counter
+        mb = up_b[tid]
+        times_a, times_b = Counter(ma.values()), Counter(mb.values())
+        once_a = {x for x, n in times_a.items() if n == 1}
+        once_b = {x: r for r, x in mb.items() if times_b[x] == 1}
+        pairs = {r: once_b[x] for r, x in ma.items() if x in once_a and x in once_b}
+        if pairs:
+            return pairs
     return None
 
 
@@ -343,7 +390,7 @@ def run_combine(spec: Spec, inputs: Mapping[str, Table], schema: Schema, table_i
                 keys.append(("append", i, r))
         sources = {n: [(i, n) for i, ns in enumerate(names) if n in ns] for n in schema.names}
     elif spec.kind == "align":
-        m = relate(tables[0], tables[1], spec.match_ids)
+        m = relate(tables[0], tables[1], spec.match_ids, inputs)
         if m is None:
             raise CombineFails(Problem(
                 "JN5", f"nothing says how {spec.picks[0].step!r}'s and {spec.picks[1].step!r}'s rows "
