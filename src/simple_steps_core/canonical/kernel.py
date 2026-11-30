@@ -184,6 +184,14 @@ class Kernel:
             opened = open_(value, schemas, name)
             if opened.expression is None:
                 raise ValueError("; ".join(str(p) for p in opened.problems))
+            for helper, expression in opened.steps:      # a method as an argument: its own step,
+                there = self._steps.get(helper)           # just before the step that reads it
+                if there is not None and (there.expression is None or not there.expression.tool.core):
+                    raise ValueError(f"a method given as an argument makes the step {helper!r}, and "
+                                     f"{helper!r} is a step of yours: rename it, or write the method "
+                                     f"as a step of its own")
+                self[helper] = expression
+                self._before(helper, name)
             value = opened.expression
             said = opened.said
         else:
@@ -339,6 +347,15 @@ class Kernel:
         if step.data is None or step.empty:
             raise ValueError(f"{name!r} isn't a data step")
         return step
+
+    def _before(self, first: str, then: str) -> None:
+        """*first* moved just before *then*, when *then* is a step already."""
+        names = list(self._steps)
+        if then not in names or names.index(first) < names.index(then):
+            return
+        names.remove(first)
+        names.insert(names.index(then), first)
+        self._steps = {n: self._steps[n] for n in names}
 
     def _earlier(self, name: str) -> list[str]:
         names = list(self._steps)

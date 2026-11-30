@@ -288,6 +288,9 @@ class Opened:
     expression: Expression | None
     said: tuple[str, ...] = ()
     problems: tuple[Problem, ...] = ()
+    #: the steps it adds before its own, each (name, expression): a method
+    #: on a pick given as an argument, a step named <step>__<parameter>
+    steps: tuple[tuple[str, Expression], ...] = ()
 
 
 def open_(w: Any, schemas: Mapping[str, Schema], step: str) -> Opened:
@@ -315,17 +318,47 @@ def open_(w: Any, schemas: Mapping[str, Schema], step: str) -> Opened:
         first = w.tool.parameters[0].name                    # the whole table, to the first parameter
         said.append(f"{first} ← {_shown(w.positional[0])}, the whole table (pipe)")
         w = Written(w.tool, w.parts, (), ((first, w.positional[0]), *w.keywords))
-    packs: dict[str, Packed] = {}
+    packs: dict[str, Any] = {}
     bindings = _bind(w, schemas, said, problems, packs)
+    computed = {n: c for n, c in packs.items() if isinstance(c, Computed)}
+    packs = {n: c for n, c in packs.items() if isinstance(c, Packed)}
+    steps, lookups = _computed_steps(computed, bindings, step, said, problems)
     if problems:
         return Opened(None, tuple(said), tuple(problems))
     opened = _verb(verb, w.tool, bindings, schemas, said, problems)
     if opened is None:
         return Opened(None, tuple(said), tuple(problems))
     extra, binds = opened
-    extra = _packed(extra, packs, said)
+    extra = lookups + _packed(extra, packs, said)
     wraps = [m for v in verbs if v.name in WRAPS for m in _wrap(v, said)]
-    return Opened(w.tool[tuple(extra + wraps + modifiers)](**binds), tuple(said), tuple(problems))
+    return Opened(w.tool[tuple(extra + wraps + modifiers)](**binds), tuple(said), tuple(problems),
+                  tuple(steps))
+
+
+def _computed_steps(computed: Mapping[str, Computed], bindings: dict, step: str, said: list,
+                    problems: list) -> tuple[list, list]:
+    """A method that computes, given as an argument (owner, 2026-11-30:
+    "both are fine"; its step named <step>__<parameter>, "s__sum"): an
+    aggregate is a step of its own, read as one fixed cell (R17), or by
+    group, looked up on its key (joins.md §E)."""
+    steps, lookups = [], []
+    for name, c in computed.items():
+        if c.method not in AGGREGATES:
+            problems.append(Problem(
+                "RP0", f"{name}={c.written}: a method keeping the rows, as an argument, comes next",
+                f'k["q"] = {c.written}, then join it beside (zip_)'))
+            continue
+        helper = f"{step}__{name}"
+        steps.append((helper, c.expression([])))
+        if c.by is None:
+            bindings[name] = Pick(helper, 0, helper)
+            said.append(f"{name} ← {c.written}: the step {helper!r}, its one cell for every call (R17)")
+        else:
+            bindings[name] = Pick(helper, columns=helper)
+            lookups.append(mod.input.lookup(name, on=c.by.columns))
+            said.append(f"{name} ← {c.written}: the step {helper!r}, one row per group, each row's "
+                        f"looked up on {c.by.columns!r}")
+    return steps, lookups
 
 
 def _sweep_values(verb: Verb, w: Written) -> Written:
@@ -390,12 +423,7 @@ def _bind(w: Written, schemas: Mapping[str, Schema], said: list, problems: list,
     packs = {} if packs is None else packs
 
     def unpack(name: str, value: Any) -> Any:
-        if isinstance(value, Computed):
-            problems.append(Problem(
-                "RP0", f"{name}={value.written}: a computed method as an argument comes next; for now "
-                       f"it is a step of its own", f'k["q"] = {value.written}, then {name}=wf["q"]["q"]'))
-            return value.pick
-        if isinstance(value, Packed):
+        if isinstance(value, (Packed, Computed)):
             packs[name] = value
             return value.pick
         return value

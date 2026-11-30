@@ -163,12 +163,25 @@ does, a gap returned as an absent cell):
 | `x.rank(by=)` | `core.rank[nest("values", over="all" \| group(by=…)), each_row, place("row")](value=x, values=x)`: ties share their average |
 | `x.shift(n, by=)` | `core.shift[nest("values", over=window(n, by=…)), each_row, place("row")](values=x, n=n)`: a gap with fewer than n before |
 
-Checked against pandas (a property, with gaps). **Proposed** (where
-pandas isn't consistent with itself): a total leaves gaps out and a total
-of nothing is 0, so `cumsum` gives a gap's row the total so far and a
-window of only gaps 0, where pandas gives a gap; said when opened.
-**As an argument** (`f[mod.map()](x=…, s=wf["p"]["x"].sum())`): next;
-refused for now, naming the step to write. The canonical form has no
+Checked against pandas (a property, with gaps). **Decided** (owner,
+2026-11-30): a total leaves gaps out and a total of nothing is 0, so
+`cumsum` gives a gap's row the total so far and a window of only gaps 0,
+where pandas gives a gap; said when opened.
+
+**As an argument** (owner, 2026-11-30: "both are fine"; the step named
+`<step>__<parameter>`): an aggregate opens into a step of its own, just
+before the step that reads it, so each row gets the value beside it
+(pandas' `transform`), against pandas as a property:
+
+| Written, in step `s` | Adds the step | And reads it |
+|---|---|---|
+| `f[mod.map()](x, t=wf["p"]["y"].sum())` | `s__t = core.total[nest("values", over="all"), once](values=wf["p"]["y"])` | `t=wf["s__t"][0]["s__t"]`: one fixed cell, every call (R17) |
+| `f[mod.map()](x, t=wf["p"]["y"].sum(by="k"))` | `s__t`: one row per group | `mod.input.lookup("t", on="k")`, `t=wf["s__t"]["s__t"]` |
+
+A step of the user's by that name is never replaced: refused, naming it.
+The methods that keep the rows (`cumsum`, `rank`, `shift`) as an argument:
+next (they need matching row by row: R17); refused for now, naming the
+step to write. The canonical form has no
 methods: one given to a canonical expression is refused, naming what to
 write.
 

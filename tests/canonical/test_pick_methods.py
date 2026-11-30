@@ -161,8 +161,8 @@ def test_methods_refuse_what_they_cant_do():
         Pick("p").sum()
     with pytest.raises(TypeError, match="shift"):
         X.shift(0)
-    o = open_(SHARE[mod.map()](X, ys=Y.sum()), {"p": schema_of(P)}, "s")
-    assert o.expression is None and "a step of its own" in str(o.problems[0])
+    o = open_(SCALE[mod.map()](X, s=Y.cumsum()), {"p": schema_of(P)}, "s")   # per row: next
+    assert o.expression is None and 'k["q"] = ' in o.problems[0].fix
     with pytest.raises(TypeError, match="step of its own"):
         core.total[mod.calls.once()](values=X.sum())
 
@@ -200,3 +200,71 @@ def test_each_group_with_no_key_is_refused_for_every_cell_tool_never_a_crash():
     for name in CELL_TOOLS:
         problems = plan(getattr(core, name)[mod.calls.each_group()](), {}, "s").problems
         assert any(p.condition == "RF2" for p in problems), name
+
+
+# ── a method as an argument: a step of its own, named <step>__<parameter> ──
+def scale(x: float, s: float) -> float:
+    return x / s
+
+
+SCALE = Tool.of(scale)
+
+
+def test_an_aggregate_as_an_argument_is_its_own_step_read_as_one_fixed_cell():
+    o = opened(SCALE[mod.map()](X, s=Y.sum()))
+    assert [(n, to_text(e)) for n, e in o.steps] == [
+        ("s__s", 'core.total[mod.input.nest("values", over="all"), mod.calls.once()](values=wf["p"]["y"])')]
+    assert to_text(o.expression) == ('scale[mod.calls.each_row(), mod.output.place("row")]'
+                                     '(x=wf["p"]["x"], s=wf["s__s"][0]["s__s"])')
+    assert any("s__s" in line for line in o.said)
+
+
+def test_by_group_it_is_looked_up_on_the_key():
+    o = opened(SCALE[mod.map()](X, s=Y.sum(by="k")))
+    assert to_text(o.steps[0][1]).startswith('core.total[mod.input.nest("values", over="group"), '
+                                             'mod.calls.each_group(by=wf["p"]["k"])')
+    assert to_text(o.expression) == ('scale[mod.input.lookup("s", on="k"), mod.calls.each_row(), '
+                                     'mod.output.place("row")](x=wf["p"]["x"], s=wf["s__s"]["s__s"])')
+
+
+def test_in_a_kernel_against_pandas():
+    k = Kernel(tools=[scale])
+    k["p"] = P
+    k["s"] = SCALE[mod.map()](X, s=Y.sum())
+    k["g"] = SCALE[mod.map()](X, s=Y.mean(by="k"))
+    assert k.steps == ("p", "s__s", "s", "g__s", "g")
+    k.run("s")
+    k.run("g")
+    assert k.table("s").frame()["s"].tolist() == (P["x"] / P["y"].sum()).tolist()
+    assert k.table("g").frame()["g"].tolist() == (P["x"] / P.groupby("k")["y"].transform("mean")).tolist()
+    k["s"] = SCALE[mod.map()](X, s=Y.max())                 # given again: its step changes, in place
+    assert k.steps == ("p", "s__s", "s", "g__s", "g")
+    k.run("s")
+    assert k.table("s").frame()["s"].tolist() == (P["x"] / 2.0).tolist()
+
+
+def test_a_step_of_yours_by_that_name_is_never_replaced():
+    k = Kernel(tools=[scale])
+    k["p"] = P
+    k["s__s"] = pd.DataFrame({"mine": [1]})
+    with pytest.raises(ValueError, match="'s__s' is a step of yours"):
+        k["s"] = SCALE[mod.map()](X, s=Y.sum())
+    assert k.table("s__s").frame()["mine"].tolist() == [1]
+
+
+def minus(x: float | None, s: float | None) -> float | None:
+    return None if x is None or s is None or s != s else x - s
+
+
+@settings(max_examples=EXAMPLES_N, deadline=None)
+@given(st.lists(st.tuples(st.sampled_from("ab"), st.one_of(st.none(), st.integers(-5, 5).map(float))),
+                min_size=1, max_size=8), st.sampled_from(AGGREGATES), st.booleans())
+def test_an_aggregate_as_an_argument_is_pandas_transform(data, m, grouped):
+    f = pd.DataFrame(data, columns=["k", "x"]).astype({"x": float})
+    k = Kernel(tools=[minus])
+    k["p"] = f
+    k["s"] = Tool.of(minus)[mod.map()](X, s=getattr(X, m)(by="k" if grouped else None))
+    k.run("s")
+    theirs = f.groupby("k")["x"].transform(m) if grouped else pd.Series([getattr(f["x"], m)()] * len(f))
+    expected = [None if (x != x or t != t) else x - t for x, t in zip(f["x"], theirs)]
+    assert _same(k.table("s").frame()["s"].tolist(), expected)
