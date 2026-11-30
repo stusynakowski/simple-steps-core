@@ -7,13 +7,44 @@
 > `core-handover`, `829bdaf`). 142's structure stands; these are the changes
 > that bring it in line, section by section.
 
+## The principle: every step is one canonical expression
+
+The owner, 2026-12-01: *"make sure the step expression abides by the
+canonical form we discussed. there can be shorthand ways to write this but
+they need to be mapped to the core framework `tool[modifiers](args)`."*
+
+- **A step is one expression in the canonical form**
+  `tool[input, calls, run, output](parameter=source, …)` (core's
+  canonical.md §2): a tool; its modifiers in four classes, always in that
+  order; every binding by keyword, each a pick (`wf[…]`), a resource
+  (`res[…]`) or a value.
+- **Every other way of writing a step is a shorthand, defined only by the
+  canonical form it opens into**, and nothing else: the verbs in the
+  brackets (`mod.map()`, `mod.collapse(by=…)`, `mod.auto()`, …), arguments
+  by position, the table verbs (`mod.drop(…)(wf["p"])`), the combines
+  (`join`, `stack`, …), `pivot`/`melt`/`fill`, `copy`, `load_table`, and the
+  methods on picks (`wf["p"]["x"].sum()`). Core's resolver opens each, and
+  says what it chose and why.
+- **What the kernel stores, saves, hashes, checks, runs and sends is the
+  canonical expression** and its one canonical text; the text as the user
+  typed it is kept beside it, for showing. The snapshot and the events carry
+  both.
+- So the UI, a Python session and a script agree: whatever spelling each
+  uses, the step is the same canonical expression (core's parity property:
+  `read(text) == eval(text)`; and every shorthand round-trips to a
+  canonical expression that meets the conditions).
+- **The one exception today is data** (`k["p"] = df`): canonical.md §4 has
+  a value as "the value itself", with no `tool[…](…)`. **Open with the
+  owner**: keep that, or give data a canonical form too (for example
+  `core.data[mod.calls.once(), mod.output.unnest(into="table")](value=…)`).
+
 ## The owner's decisions 142 needs to carry
 
 | # | Decided (owner, 2026-12-01) |
 |---|---|
-| D0 | **A step is an expression defined in a workflow object.** A value (data, the empty step) is the simplest expression, one with no tool: `k["p"] = df` and `k["f"] = to_f[mod.map()](wf["p"])` are both steps |
-| D1 | **A plain call of a tool runs its function** (`scale(3)`), to explore before making a step; a step always has brackets, `scale[mod.map()](…)`; core's reader refuses a bracketless call, naming the fix |
-| D2 | **`k.explore(text, rows=…)`**: runs a formula on the workflow's data without assigning it (no step, no store, no version change), the UI's "just run it"; "add as a step" sends the same text as an edit |
+| D0 | **A step is an expression defined in a workflow object**, in the canonical form `tool[modifiers](args)` (the principle above); a shorthand is stored as the canonical expression it opens into. Data (`k["p"] = df`) is the value itself, for now (open, above) |
+| D1 | **A plain call of a tool runs its function** (`scale(3)`), to explore before making a step: it is not a step. A step always has the canonical form's brackets, `scale[mod.map()](…)`; core's reader refuses a bracketless call as a step, naming the fix |
+| D2 | **`k.explore(text, rows=…)`**: opens the formula to its canonical expression exactly as assigning would, and runs it on the workflow's data without assigning it (no step, no store, no version change), the UI's "just run it"; "add as a step" sends the same text as an edit |
 | D3 | The new API lives in `simple_steps_core.lang` (pure, no pandas) and `simple_steps_core.engine` until 2.0; at 2.0 the top level re-exports what a terminal types |
 | D4 | **The decorators are `@simple_step_tool` and `@simple_step_resource`, core's own** (not `@tool`/`@resource`, which read like MCP's). A resource's method is a tool when marked `@simple_step_tool` |
 | D5 | A parameter's description is everything needed to run the tool well: type, default, required; choices from `Literal`/`Enum`; ranges and units from `Annotated`; docs from a Google, NumPy or reST docstring |
@@ -22,7 +53,7 @@
 | D8 | Spans live in a side map from `read`, not inside the expression |
 | D9 | Core tags `2.0.0a1`, `a2`, … for each contract the app may pin; `2.0.0` at the switch |
 | D10 | **Staging is assigning a step to the workflow** (`k["f"] = …`). An expression whose arguments are all values runs at once, like any Python call; one with `wf[…]`/`res[…]` is a declaration, staged by assigning it |
-| D11 | **What assigning would give, without staging: `k.check(text)`**, its pure form `check_text(text, catalog description, schemas)`; what the browser runs as the user types (this was `stage(text, …)`) |
+| D11 | **What assigning would give, without staging: `k.check(text)`**, its pure form `check_text(text, catalog description, schemas)`: the canonical expression the text opens into, what the resolver chose and why, its columns, types and rows, and its problems with spans; what the browser runs as the user types (this was `stage(text, …)`) |
 | D12 | A workflow is declared whole, then run: on an input that hasn't run, a parameter binds to the column of its name, said, and is checked again once the columns are known |
 | D13 | **The app's examples are core's acceptance tests** (`tests/acceptance/<example>/`): the tools, the saved workflow in the new syntax, the Python twin (one line per step, nothing redundant), run three ways that must agree and against the old engine |
 
@@ -39,8 +70,11 @@ kernel manager) stays in the app.
   app-surface.md §10 (17 pieces, 016's asks folded in). Built: `wf`/`res`
   in Python; `read` with the parity property; the `basic` example's
   `table-tools` as an acceptance test; a workflow declared whole (D12).
-- Add D0, D1, D2, D4, D6, D7, D10, D11, D12, D13 to the **Decided** table
-  (sources: core's app-surface.md §9).
+- Add the principle (every step is one canonical expression; shorthands
+  open into it) and D0, D1, D2, D4, D6, D7, D10, D11, D12, D13 to the
+  **Decided** table (sources: core's app-surface.md §9).
+- §0's "pieces 1–2 built" names `read` "for shorthand and longhand": add
+  that every shorthand is stored as its canonical expression.
 
 ### §2 The shape at 2.0
 
@@ -49,6 +83,10 @@ kernel manager) stays in the app.
   `messages`.
 - "The browser stages (predicts)" → "the browser **checks** (predicts what
   assigning would give, D11)".
+- Add to §2's rules: **a step is one canonical expression,
+  `tool[modifiers](args)`; a shorthand is how it may be written, never how
+  it is stored**. The browser shows the text as typed and the canonical text
+  beside it; edits send text, the server stores the canonical expression.
 
 ### §3 Track C
 
