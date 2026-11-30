@@ -582,6 +582,7 @@ class _Runner:
         error = None
         kwargs = {k: for_tool(v) for k, v in kwargs.items()}        # NS10: a tool sees None
         positions: tuple = ()
+        how = ""                                                    # D19: how a spread bound it
         if self.spread is not None:                                 # f(**cell) or f(*cell)
             param, word = self.spread
             cell = kwargs.pop(param)
@@ -595,17 +596,20 @@ class _Runner:
                     return _Outcome(None, CellState("failed", f"{twice[0]!r} is bound, and {param}'s "
                                                               f"cell gives it too"))
                 kwargs = {**kwargs, **cell}
+                how = f" ({param}'s cell spread into keywords: {', '.join(cell) or 'none'})"
             else:
                 if not isinstance(cell, (list, tuple)):
                     return _Outcome(None, CellState("failed", f"{param} spreads into positions, and "
                                                               f"its cell is {type(cell).__name__}, not "
                                                               f"a list or tuple"))
                 positions = tuple(cell)
+                how = (f" ({param}'s cell spread into {len(positions)} "
+                       f"position{'s' if len(positions) != 1 else ''})")
         for _attempt in range(1 + (self.retries or 0)):
             try:
                 value = fn(*positions, **kwargs)
             except Exception as exc:                  # a failed call is a cell's state
-                error = f"{type(exc).__name__}: {exc}"
+                error = f"{type(exc).__name__}: {exc}{how}"
                 continue
             ret = self.e.tool.returns
             if ret is not None and not fits(value, ret):

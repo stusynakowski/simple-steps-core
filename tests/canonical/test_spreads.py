@@ -55,3 +55,12 @@ def test_the_text_reads_back_and_the_checks_give_way():
     e = Tool.of(bmi)[mod.input.as_keywords("row"), mod.calls.each_row()](row=Pick("p", columns="info"))
     assert from_text(to_text(e), [bmi]) == e
     assert run(e, {"p": T}, "s").output is not None              # RF3 and R7 give way to the run
+
+
+def test_a_failure_from_a_spread_says_how_it_was_bound():
+    # owner, 2026-12-01 (D19): "it should be explicit how it was inferred"
+    why = reasons(spread("as_keywords", "info"))
+    assert "row's cell spread into keywords: weight" in why[1]              # height missing
+    assert "row's cell spread into keywords: weight, height, age" in why[2]  # age not a parameter
+    pos = reasons(spread("as_positions", "pair"))
+    assert "row's cell spread into 1 position" in pos[2]                    # (1.0,): height missing

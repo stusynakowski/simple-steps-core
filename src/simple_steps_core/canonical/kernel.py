@@ -171,6 +171,7 @@ class Kernel:
         self._steps: dict[str, _Step] = {}
         self._next_table = 0
         self._plans: dict[str, Plan] = {}          # each step's plan, kept until the workflow changes
+        self._hashes: dict[tuple, str] = {}        # a file's contents' hash, by (path, size, change time)
 
     # ── the workflow ────────────────────────────────────────────────────────
     @property
@@ -575,13 +576,15 @@ class Kernel:
                                                for w, h in step.held.items()
                                                if h.row_ids is not None})
         upstream = [self._spec_id(s) for s in self._reads(step)]
-        files = _files_read(step.expression)       # a file read: edited on disk, the step is stale
-        return _sha("expression", to_text(spec_e), held, tool_code(step.expression.tool), files,
+        return _sha("expression", to_text(spec_e), held, tool_code(step.expression.tool),
                     sorted((k, type(v).__qualname__) for k, v in self.resources.items()), upstream)
 
     def _input_versions(self, name: str) -> tuple[tuple[str, str], ...] | None:
-        out = []
-        for s in self._reads(self._step(name)):
+        step = self._step(name)
+        # a file read: its contents' hash, an input like a step's data (owner, 2026-12-01, D22)
+        out = ([(f"file:{f}", h) for f, h in _files_read(step.expression, self._hashes)]
+               if step.expression else [])
+        for s in self._reads(step):
             st = self._steps[s]
             if st.data is not None:
                 out.append((s, data_version(st.data)))
@@ -616,6 +619,9 @@ class Kernel:
             return "the step changed" if not changed else f"input {changed[0]!r} changed"
         now = dict(self._input_versions(name) or ())
         was = dict(latest.inputs)
+        for key in now:
+            if key.startswith("file:") and now[key] != was.get(key):
+                return f"the file {key[5:]!r} changed"
         for s in self._reads(step):
             if s not in now:
                 return f"input {s!r} isn't current"
@@ -671,24 +677,36 @@ def _with_picks(e: Expression, picks: Mapping[tuple, Pick]) -> Expression:
     return Expression(e.tool, tuple(modifiers), bindings)
 
 
-def _files_read(e: Expression) -> tuple:
-    """The files ``core.load_table`` reads, by size and last change: part of
-    the step's spec, so a file edited on disk makes its step stale."""
+def _files_read(e: Expression, hashes: dict | None = None) -> tuple:
+    """The files ``core.load_table`` reads, each with its contents' hash: an
+    input version in the run key, so a file whose contents change makes its
+    step stale, and the spec stays as written (owner, 2026-12-01, D22)."""
     import glob
-    import os
     if not (e.tool.core and e.tool.name == "load_table"):
         return ()
     path = e.binding("path")
     path = path.value if isinstance(path, Literal) else None
     if not isinstance(path, str):
         return ()
+    import os
     out = []
     for f in sorted(glob.glob(path)) or [path]:
         try:
             st = os.stat(f)
-            out.append((f, st.st_size, st.st_mtime_ns))
         except OSError:
-            out.append((f, None, None))
+            out.append((f, "missing"))
+            continue
+        seen = (f, st.st_size, st.st_mtime_ns)            # hashed again only when touched
+        if hashes is None or seen not in hashes:
+            h = hashlib.sha256()
+            with open(f, "rb") as fh:
+                for chunk in iter(lambda: fh.read(1 << 20), b""):
+                    h.update(chunk)
+            if hashes is None:
+                out.append((f, h.hexdigest()))
+                continue
+            hashes[seen] = h.hexdigest()
+        out.append((f, hashes[seen]))
     return tuple(out)
 
 

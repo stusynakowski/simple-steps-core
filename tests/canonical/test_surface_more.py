@@ -195,3 +195,21 @@ def test_a_file_edited_on_disk_makes_its_step_stale(tmp_path):
     assert k.state("p").state == "stale"
     k.run("p")
     assert k.table("p").frame()["a"].tolist() == [1, 2]
+
+
+def test_a_file_s_contents_not_its_clock_make_its_step_stale(tmp_path):
+    # owner, 2026-12-01 (D22): the spec stays as written; the file's content hash is an
+    # input version in the run key
+    import os
+    f = tmp_path / "x.csv"
+    pd.DataFrame({"a": [1]}).to_csv(f, index=False)
+    k = Kernel()
+    k["p"] = load_table(str(f))
+    k.run("p")
+    spec = k._spec_id("p")
+    os.utime(f, ns=(os.stat(f).st_atime_ns, os.stat(f).st_mtime_ns + 5_000_000_000))   # touched only
+    assert k.state("p").state == "completed"
+    pd.DataFrame({"a": [7]}).to_csv(f, index=False)
+    st = k.state("p")
+    assert st.state == "stale" and st.reason == f"the file {str(f)!r} changed"
+    assert k._spec_id("p") == spec
