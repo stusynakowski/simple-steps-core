@@ -148,7 +148,7 @@ Found while building the plan (`canonical/plan.py`). **Decided** (owner,
 |---|---|---|
 | **RP0** | a form whose plan is a later piece (core's tools; `each_combination`, `each_column`; `as_keywords`, `as_positions`, `lookup`; `nest(form="dict")`) | refused, saying it comes later: never guessed |
 | **RP1** | a pick of several columns given per row, or nested as a list or an array | refused: pick one column, or nest it as a table |
-| **RP2** | calls over rows (`each_row`, `each_group`) and no argument bound to a pick | refused: nothing gives the rows |
+| **RP2** | calls over rows (`each_row`, `each_group`) and no argument bound to a pick | refused: nothing gives the rows. An argument nested over `"all"` gives `each_row` its step's rows when nothing else does, each call seeing the whole column (pandas' `transform`; owner, 2026-11-30: "yes, as RP2 is written") |
 | **RP5** | `rename` whose names don't match the output's columns (one name for several; a list of another length; a dict naming a column it doesn't have) | refused, naming the output's columns |
 | **RP6** | `keep_input` where the output lands on new rows, one per group or one in all | refused: those rows have no input row; `place("group_rows")` |
 

@@ -192,3 +192,11 @@ def test_methods_match_pandas(data, n):
     full = f.dropna()                    # a gap row: pandas' cumsum gives a gap there, ours the total so far
     assert _same(step(X.cumsum(), full)["s"].tolist(), full["x"].cumsum().tolist())
     assert _same(step(X.cumsum(by="k"), full)["s"].tolist(), full.groupby("k")["x"].cumsum().tolist())
+
+
+def test_each_group_with_no_key_is_refused_for_every_cell_tool_never_a_crash():
+    from simple_steps_core.canonical.cells import CELL_TOOLS
+    from simple_steps_core.canonical.plan import plan
+    for name in CELL_TOOLS:
+        problems = plan(getattr(core, name)[mod.calls.each_group()](), {}, "s").problems
+        assert any(p.condition == "RF2" for p in problems), name

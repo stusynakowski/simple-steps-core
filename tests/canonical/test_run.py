@@ -187,6 +187,21 @@ def test_a_gap_nested_is_none_to_the_tool():
     assert seen == [[10.0, None, 200.0, 30.0]]
 
 
+def test_rp2_as_written_a_column_nested_whole_gives_each_row_its_rows():
+    # owner, 2026-11-30: "yes, as RP2 is written"; pandas' transform("sum")
+    def tot(xs: list[float]) -> float:
+        return float(sum(x for x in xs if x is not None))
+    out = run(Tool.of(tot)[mod.input.nest("xs", over="all"), mod.calls.each_row(), mod.output.place("row")](
+        xs=Pick("t", columns="v")), {"t": Table.of(pd.DataFrame({"v": [1.0, 2.0, 4.0]}), id="T")}, "s")
+    assert out.output.frame()["s"].tolist() == [7.0, 7.0, 7.0] and not out.problems
+    q = Table.of(pd.DataFrame({"y": [5.0]}), id="Q")                # another step's column, whole: still whole
+    two = run(Tool.of(lambda x, ys: x + ys[0], "add")[mod.input.nest("ys", over="all"), mod.calls.each_row(),
+                                                       mod.output.place("row")](
+        x=Pick("t", columns="v"), ys=Pick("q", columns="y")),
+        {"t": Table.of(pd.DataFrame({"v": [1.0, 2.0]}), id="T"), "q": q}, "s")
+    assert two.output.frame()["s"].tolist() == [6.0, 7.0]
+
+
 def test_a_gap_marker_returned_is_an_absent_cell_never_a_value():
     from simple_steps_core.canonical.types import GAP, is_gap
 
@@ -322,7 +337,7 @@ def run_cases(draw):
             mods.append(mod.input.nest(p.name, over="all"))
         elif tool in TOOLS_LIST:
             mods.append(mod.input.nest(p.name, over=draw(st.sampled_from(
-                [Group(Pick("p", part, "g")), Window(1)]))))      # "all" alone: RP2
+                [Group(Pick("p", part, "g")), Window(1), "all"]))))   # "all" alone: its step's rows (RP2)
     mods.append(mod.calls.each_row() if calls == "each_row" else mod.calls.once() if calls == "once"
                 else mod.calls.each_group(by=Pick("p", part, "g")))
     if calls == "each_row" and tool.name == "hot" and draw(st.booleans()):

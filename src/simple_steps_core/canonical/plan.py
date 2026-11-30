@@ -344,6 +344,7 @@ class _Planner:
         """The pick whose rows the calls are made over: every argument given
         per row, or per group, must come from those rows (R17)."""
         picks: list[tuple[str, Pick]] = []
+        whole: list[tuple[str, Pick]] = []          # nested over "all": rows only if nothing else gives them
         for a in args:
             if not isinstance(a.source, Pick) or a.param in getattr(self, "lookups", {}):
                 continue                         # a looked-up value comes from other rows (§E)
@@ -355,12 +356,17 @@ class _Planner:
                         picks.append((f"{a.param}'s window key", over.by))
                 elif isinstance(over, Group):
                     picks += [(a.param, a.source), (f"{a.param}'s group key", over.by)]
+                elif over == "all":
+                    whole.append((a.param, a.source))
             elif self.calls == "each_group" and over == "group":
                 picks.append((a.param, a.source))
             elif self.calls == "once":
                 picks.append((a.param, a.source))
-        if self.calls == "each_group":
-            picks.insert(0, ("the group key", self.e.of_class("calls")[0].arg("by")))
+        by = self.e.of_class("calls")[0].arg("by") if self.calls == "each_group" else None
+        if isinstance(by, Pick):                    # none: RF2 refuses it already
+            picks.insert(0, ("the group key", by))
+        if not picks and whole:                     # RP2 as written (owner, 2026-11-30): a column
+            picks = whole[:1]                       # given whole still gives each_row its step's rows
         if not picks:
             if self.calls == "once":
                 return None                         # one call, nothing read: one row

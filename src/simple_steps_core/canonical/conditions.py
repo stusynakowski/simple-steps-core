@@ -19,6 +19,7 @@ import typing
 from dataclasses import dataclass
 from typing import Any
 
+from .cells import CELL_TOOLS
 from .components import CORE_TOOLS, Expression, Group, Modifier, Pick, Tool, Window
 
 PLACES = ("row", "new_row", "group_rows")
@@ -27,7 +28,7 @@ FORMS = ("list", "dict", "table", "array")
 LEVELS = ("call", "step")
 #: Core's cell tools (grammar.md §6.1, T-u.cell): called like a user's tool.
 #: The rest of core's tools work on whole tables (T-u.table), each given whole.
-CORE_CELL_TOOLS = frozenset({"identity", "gather", "total", "load_table"})
+CORE_CELL_TOOLS = frozenset({*CELL_TOOLS, "load_table"})    # cells.py's, one list
 CORE_TABLE_TOOLS = CORE_TOOLS - CORE_CELL_TOOLS
 
 #: The levels each execution primitive has (grammar.md §6.4's table).
