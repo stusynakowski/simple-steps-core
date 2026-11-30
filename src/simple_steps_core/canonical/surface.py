@@ -837,8 +837,12 @@ class _SurfaceReader(_surface_reader_base()):
                      for m in elts]
             head = f.value
         tool = self.tool(head)
+        if not items:                           # a plain call runs the function (D1): not a step
+            from .text import _head_text
+            self.refuse(node, f"a step has brackets: {_head_text(tool)}[mod.map()](…); "
+                              f"{_head_text(tool)}(…) alone calls the function")
         try:
-            applied = tool[tuple(items)] if items else tool
+            applied = tool[tuple(items)]
         except TypeError as e:
             self.refuse(f, str(e))
         return self.called(node, applied)

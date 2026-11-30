@@ -23,6 +23,7 @@ module level changes (CLAUDE.md).
 from __future__ import annotations
 
 import inspect
+import types
 import typing
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -441,6 +442,11 @@ class Parameter:
     name: str
     type: Any = None
     default: Any = REQUIRED
+    # its description (owner, 2026-12-01, D5): everything needed to run the tool well
+    doc: str = field(default="", compare=False)
+    choices: tuple | None = field(default=None, compare=False)      # a Literal's or an Enum's
+    minimum: Any = field(default=None, compare=False)               # an Annotated ge / gt
+    maximum: Any = field(default=None, compare=False)               # an Annotated le / lt
 
     @property
     def required(self) -> bool:
@@ -470,22 +476,56 @@ class Tool:
     core: bool = False
     #: takes ``**keywords``: any name may be bound
     open: bool = False
+    #: its docstring (owner, 2026-12-01, D5)
+    doc: str = field(default="", compare=False, repr=False)
+    #: what the app adds, under a namespace, literals only; carried, never read, never hashed
+    extras: typing.Mapping[str, Any] = field(default_factory=dict, compare=False, repr=False)
+    #: a panel (ui-components.md): held here, never saved or hashed; a placeholder for now
+    panel: Callable | None = field(default=None, compare=False, repr=False)
 
     @classmethod
     def of(cls, fn: Callable, name: str | None = None) -> "Tool":
-        """The tool *fn*, its signature read from its type hints."""
+        """The tool *fn*: its signature read from its type hints, each
+        parameter described from them and from the docstring (D5)."""
         try:
             hints = typing.get_type_hints(fn, include_extras=True)
         except Exception:
             hints = {}
         signature = inspect.signature(fn)
+        doc = inspect.cleandoc(fn.__doc__ or "")
+        documented = _parameter_docs(doc)
         parameters = tuple(
-            Parameter(p.name, hints.get(p.name, None if p.annotation is p.empty else p.annotation),
-                      REQUIRED if p.default is p.empty else p.default)
+            _described(p.name, hints.get(p.name, None if p.annotation is p.empty else p.annotation),
+                       REQUIRED if p.default is p.empty else p.default, documented.get(p.name, ""))
             for p in signature.parameters.values()
             if p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD))
         is_open = any(p.kind is p.VAR_KEYWORD for p in signature.parameters.values())
-        return cls(name or fn.__name__, parameters, hints.get("return"), fn, open=is_open)
+        returns = hints.get("return")
+        if typing.get_origin(returns) is typing.Annotated:
+            returns = typing.get_args(returns)[0]
+        return cls(name or fn.__name__, parameters, returns, fn, open=is_open, doc=doc)
+
+    # ── a tool reads and runs like its function (D1; the app's M2) ──────────
+    @property
+    def summary(self) -> str:
+        """Its docstring's first paragraph."""
+        return self.doc.split("\n\n", 1)[0].replace("\n", " ").strip()
+
+    @property
+    def __name__(self) -> str:                       # noqa: A003
+        return getattr(self.fn, "__name__", self.name)
+
+    @property
+    def __doc__(self) -> str | None:                 # noqa: A003
+        return self.fn.__doc__ if self.fn is not None else None
+
+    @property
+    def __signature__(self) -> inspect.Signature:
+        return inspect.signature(self.fn)
+
+    @property
+    def __wrapped__(self) -> Callable | None:
+        return self.fn
 
     def parameter(self, name: str) -> Parameter | None:
         return next((p for p in self.parameters if p.name == name), None)
@@ -497,8 +537,14 @@ class Tool:
             return SurfaceApplied(self, items)
         return Applied(self, _modifiers(modifiers))
 
-    def __call__(self, *positional: Any, **bindings: Any) -> "Expression":
-        return Applied(self, ())(*positional, **bindings)
+    def __call__(self, *positional: Any, **keywords: Any) -> Any:
+        """The function, called plainly (owner, 2026-12-01, D1: to explore
+        before making a step). A step always has brackets."""
+        if self.fn is None:
+            head = f"core.{self.name}" if self.core else self.name
+            raise TypeError(f"{head} has no function to call here; a step is "
+                            f"{head}[mod.calls.once()](…)")
+        return self.fn(*positional, **keywords)
 
 
 class _Core:
@@ -585,3 +631,121 @@ class Expression:
 
     def binding(self, parameter: str) -> Source | None:
         return next((s for n, s in self.bindings if n == parameter), None)
+
+
+# ── declaring a tool (owner, 2026-12-01: D4, D5; the app's M2) ──────────────
+def simple_step_tool(fn: Callable | None = None, *, name: str | None = None,
+                     ui: typing.Mapping[str, Any] | None = None, panel: Callable | None = None,
+                     extras: typing.Mapping[str, Any] | None = None) -> Any:
+    """``@simple_step_tool``: a function as a tool, described in full from
+    its types and docstring. ``name=`` its name in a step's text (the
+    function's by default); ``ui=`` the app's notes (``extras["simple_steps.ui"]``)
+    and ``panel=`` a panel: placeholders for now, carried and not checked
+    (ui-components.md); ``extras=`` anything else, under a namespace."""
+    def declare(f: Callable) -> Tool:
+        if isinstance(f, Tool):
+            f = f.fn
+        carried = dict(extras or {})
+        if ui is not None:
+            carried["simple_steps.ui"] = {**dict(carried.get("simple_steps.ui", {})), **dict(ui)}
+        _check_extras(carried)
+        t = Tool.of(f, name)
+        return Tool(t.name, t.parameters, t.returns, t.fn, open=t.open, doc=t.doc,
+                    extras=MappingProxyType(carried), panel=panel)
+    return declare(fn) if fn is not None else declare
+
+
+def _check_extras(extras: typing.Mapping[str, Any]) -> None:
+    """Extras live under a namespace and hold literals (CLAUDE.md; K21)."""
+    for key, value in extras.items():
+        if not (isinstance(key, str) and "." in key):
+            raise TypeError(f"extras live under a namespace, like 'simple_steps.ui': not {key!r}")
+        _literal(value, key)
+
+
+def _literal(v: Any, where: str) -> None:
+    if v is None or isinstance(v, (bool, int, float, str)):
+        return
+    if isinstance(v, (list, tuple)):
+        for x in v:
+            _literal(x, where)
+        return
+    if isinstance(v, dict) and all(isinstance(k, str) for k in v):
+        for x in v.values():
+            _literal(x, where)
+        return
+    raise TypeError(f"extras hold literals (text, numbers, lists, dicts of them): {where} has {v!r}")
+
+
+def _described(name: str, hint: Any, default: Any, doc: str) -> Parameter:
+    """A parameter, described: its type without ``Annotated``'s marks, the
+    range those marks give (``ge``/``gt``, ``le``/``lt``, annotated-types'
+    convention, read by attribute), and its choices (a ``Literal``, an ``Enum``)."""
+    import enum
+    minimum = maximum = None
+    if typing.get_origin(hint) is typing.Annotated:
+        hint, *marks = typing.get_args(hint)
+        for m in marks:
+            for attr in ("ge", "gt"):
+                if getattr(m, attr, None) is not None:
+                    minimum = getattr(m, attr)
+            for attr in ("le", "lt"):
+                if getattr(m, attr, None) is not None:
+                    maximum = getattr(m, attr)
+    choices = None
+    inner = [a for a in typing.get_args(hint) if a is not type(None)] if \
+        typing.get_origin(hint) in (typing.Union, types.UnionType) else [hint]
+    for h in inner:
+        if typing.get_origin(h) is typing.Literal:
+            choices = typing.get_args(h)
+        elif isinstance(h, type) and issubclass(h, enum.Enum):
+            choices = tuple(h)
+    return Parameter(name, hint, default, doc, choices, minimum, maximum)
+
+
+def _parameter_docs(doc: str) -> dict[str, str]:
+    """Each parameter's text in a docstring: Google (``Args:``), NumPy
+    (``Parameters`` underlined) or reST (``:param x:``)."""
+    import re
+    out: dict[str, str] = {}
+    for m in re.finditer(r"^:param\s+(?:[^:]*\s)?(\w+):\s*(.*(?:\n(?!:)\s+.*)*)", doc, re.M):
+        out[m.group(1)] = " ".join(m.group(2).split())
+    lines = doc.splitlines()
+    i = 0
+    while i < len(lines):
+        head = lines[i].strip()
+        numpy = head in ("Parameters", "Arguments") and i + 1 < len(lines) and \
+            set(lines[i + 1].strip()) == {"-"}
+        if head in ("Args:", "Arguments:", "Parameters:", "Params:") or numpy:
+            i += 2 if numpy else 1
+            name, text, base = None, [], None
+            while i < len(lines) and (not lines[i].strip() or lines[i][:1].isspace() or numpy):
+                line = lines[i]
+                if not line.strip():
+                    if numpy and i + 1 < len(lines) and not lines[i + 1][:1].isspace():
+                        break
+                    i += 1
+                    continue
+                indent = len(line) - len(line.lstrip())
+                if base is None:
+                    base = indent
+                if numpy and indent == base and not line.strip().endswith(":") and \
+                        re.match(r"^\w+(\s*:.*)?$", line.strip()):
+                    if name:
+                        out[name] = " ".join(text)
+                    name, text = line.strip().split(":")[0].strip(), []
+                elif not numpy and indent == base:
+                    m = re.match(r"^(\w+)\s*(?:\([^)]*\))?\s*:\s*(.*)$", line.strip())
+                    if not m:
+                        break
+                    if name:
+                        out[name] = " ".join(text)
+                    name, text = m.group(1), [m.group(2)] if m.group(2) else []
+                else:
+                    text.append(line.strip())
+                i += 1
+            if name:
+                out[name] = " ".join(text)
+            continue
+        i += 1
+    return out

@@ -49,7 +49,7 @@ def test_every_canonical_example_is_valid(text):
 
 # ── calls ───────────────────────────────────────────────────────────────────
 def test_rf1_exactly_one_call_modifier():
-    says(TO_F(temp_c=P), "RF1", "no call modifier", "each_row")
+    says(TO_F[()](temp_c=P), "RF1", "no call modifier", "each_row")
     says(TO_F[mod.calls.each_row(), mod.calls.once()](temp_c=P), "RF1", "more than one", "keep one")
 
 
@@ -174,4 +174,5 @@ KNOWN = re.compile(r"^(R7|R14|R15|R15a|R18|R19|R20|R25|R25b|R25c|RF([1-9]|10))$"
 def test_every_expression_is_valid_or_refused_naming_its_condition(e):
     problems = check(e)                                  # never raises
     assert all(KNOWN.match(p.condition) and p.message for p in problems)
-    assert check(from_text(to_text(e), TOOLS)) == problems   # its text, the same answer
+    if e.modifiers:                                      # its text, the same answer (no brackets:
+        assert check(from_text(to_text(e), TOOLS)) == problems   # a plain call, never read, D1)

@@ -180,6 +180,10 @@ class _Reader:
             modifiers = tuple(self.modifier(m) for m in items)
             head = head.value
         tool = self.tool(head)
+        if not modifiers:                       # a plain call runs the function (D1): not a step
+            self.refuse(node, f"a step has brackets: {_head_text(tool)}[mod.map()](…), or the canonical "
+                              f"{_head_text(tool)}[mod.calls.each_row(), …](…); {_head_text(tool)}(…) "
+                              f"alone calls the function")
         if node.args:
             self.refuse(node.args[0], f"{tool.name}'s bindings are by keyword, "
                                       f"parameter=source: found one by position")
@@ -190,7 +194,7 @@ class _Reader:
             if kw.arg in bindings:
                 self.refuse(kw.value, f"{kw.arg!r} is bound twice")
             bindings[kw.arg] = self.value(kw.value)
-        return tool[modifiers](**bindings) if modifiers else tool(**bindings)
+        return tool[modifiers](**bindings)
 
     def tool(self, node: ast.AST) -> Tool:
         if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) \
@@ -372,3 +376,7 @@ def _describe(node: ast.AST) -> str:
         return f"{type(node).__name__.lower()} {ast.unparse(node)!r}"
     except Exception:
         return type(node).__name__.lower()
+
+
+def _head_text(tool: Tool) -> str:
+    return f"core.{tool.name}" if tool.core else tool.name

@@ -213,7 +213,7 @@ def test_rp0_what_comes_later_says_so():
 
 
 def test_the_expressions_own_conditions_come_first():
-    refused(planned(Tool.of(to_f)(temp_c=N)), "RF1")
+    refused(planned(Tool.of(to_f)[()](temp_c=N)), "RF1")
 
 
 # ── the property: every expression is planned or refused, never a crash ─────

@@ -4,8 +4,9 @@ in a browser (Pyodide) alike: reading text (shorthand and longhand), the
 canonical form and its text, the resolver, the conditions, and the plan from
 schemas. A test keeps it from importing pandas, numpy or the old engine."""
 
-from ..canonical.components import (Expression, Group, Key, Literal, Modifier, Pick, Resource, Tool,
-                                    Window, core, group, key, mod, res, wf, window)
+from ..canonical.components import (Expression, Group, Key, Literal, Modifier, Parameter, Pick,
+                                    Resource, Tool, Window, core, group, key, mod, res,
+                                    simple_step_tool, wf, window)
 from ..canonical.conditions import Problem, check
 from ..canonical.plan import plan
 from ..canonical.rows import cols, row
@@ -14,7 +15,7 @@ from ..canonical.surface import (copy, cross, fill, join, load_table, melt, open
 from ..canonical.text import TextError, from_text, to_text
 from ..canonical.types import Column, Rows, Schema
 
-__all__ = ["Column", "Expression", "Group", "Key", "Literal", "Modifier", "Pick", "Problem", "Resource",
+__all__ = ["Parameter", "simple_step_tool", "Column", "Expression", "Group", "Key", "Literal", "Modifier", "Pick", "Problem", "Resource",
            "Rows", "Schema", "TextError", "Tool", "Window", "check", "cols", "copy", "core", "cross",
            "fill", "from_text", "group", "join", "key", "load_table", "melt", "mod", "open_", "pivot",
            "plan", "read", "res", "row", "stack", "surface_text", "to_text", "unpivot", "wf", "window",

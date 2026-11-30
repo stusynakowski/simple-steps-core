@@ -85,25 +85,25 @@ def test_picks_resources_scopes_and_literals():
 
 
 def test_one_and_one_point_oh_and_true_are_three_expressions():
-    texts = [to_text(Tool("f")(x=v)) for v in (1, 1.0, True)]
-    assert texts == ["f(x=1)", "f(x=1.0)", "f(x=True)"]
+    texts = [to_text(Tool("f")[mod.calls.once()](x=v)) for v in (1, 1.0, True)]
+    assert texts == [f"f[mod.calls.once()](x={v})" for v in ("1", "1.0", "True")]
     assert len({from_text(t, [Tool("f")]) for t in texts}) == 3
 
 
 # ── text that isn't an expression is refused, naming what and where ─────────
 @pytest.mark.parametrize("text, says", [
     ("to_f[mod.calls.each_row()](wf['p'])", "by keyword"),
-    ("to_f(temp_c=__import__('os'))", "a source is a pick"),
-    ("to_f(temp_c=wf['p'].x)", "a source is a pick"),
+    ("to_f[mod.calls.each_row()](temp_c=__import__('os'))", "a source is a pick"),
+    ("to_f[mod.calls.each_row()](temp_c=wf['p'].x)", "a source is a pick"),
     ("nope(x=1)", "no tool 'nope'"),
     ("core.filter(x=1)", "core has no tool 'filter'"),
     ("to_f[mod.call.each_row()](temp_c=1.0)", "no class of modifier 'call'"),
     ("to_f[mod.calls.each()](temp_c=1.0)", "mod.calls has no 'each'"),
     ("to_f[print('x')](temp_c=1.0)", "inside the brackets go modifiers"),
-    ("to_f(temp_c=wf['p']['x'][0])", "rows first"),
-    ("to_f(temp_c=wf['p'][::2])", "no step"),
-    ("to_f(temp_c=1.0, temp_c=2.0)", "bound twice"),
-    ("to_f(**d)", r"never \*\*spread"),
+    ("to_f[mod.calls.each_row()](temp_c=wf['p']['x'][0])", "rows first"),
+    ("to_f[mod.calls.each_row()](temp_c=wf['p'][::2])", "no step"),
+    ("to_f[mod.calls.each_row()](temp_c=1.0, temp_c=2.0)", "bound twice"),
+    ("to_f[mod.calls.each_row()](**d)", r"never \*\*spread"),
     ("to_f(temp_c=", "not Python"),
     ("wf['p']", "an expression is tool"),
 ])
@@ -113,15 +113,15 @@ def test_text_that_isnt_an_expression_is_refused(text, says):
 
 
 def test_a_refusal_says_where():
-    with pytest.raises(TextError, match=r"found call .open.*at column 23"):
-        from_text("to_f(temp_c=1, offset=open('x'))", TOOLS)
+    with pytest.raises(TextError, match=r"found call .open.*at column 45"):
+        from_text("to_f[mod.calls.each_row()](temp_c=1, offset=open('x'))", TOOLS)
 
 
 def test_what_cant_be_written_is_refused_when_printed():
     with pytest.raises(TextError, match="can't be written"):
-        to_text(Tool("f")(x=float("nan")))
+        to_text(Tool("f")[()](x=float("nan")))
     with pytest.raises(TextError, match="can't be written"):
-        to_text(Tool("f")(x=object()))
+        to_text(Tool("f")[()](x=object()))
 
 
 # ── the property: printing and reading undo each other, for any expression ──
@@ -179,13 +179,17 @@ def expressions(draw):
     tool = draw(tools)
     mods = tuple(draw(st.lists(modifiers(), max_size=5)))
     bindings = draw(st.dictionaries(names, values, max_size=4))
-    return tool[mods](**bindings) if mods else tool(**bindings)
+    return tool[mods](**bindings)          # mods may be (): an expression with no modifier
 
 
 @settings(max_examples=EXAMPLES_N, deadline=None)
 @given(expressions())
 def test_printing_and_reading_undo_each_other(e):
     text = to_text(e)
+    if not e.modifiers:                    # no brackets is a plain call, never a step (D1)
+        with pytest.raises(TextError, match="a step has brackets"):
+            from_text(text, TOOLS)
+        return
     back = from_text(text, TOOLS)
     assert back == e
     assert to_text(back) == text

@@ -83,7 +83,7 @@ def test_a_source_is_a_pick_a_literal_or_a_resource():
     e = TO_F[mod.calls.each_row()](temp_c=Pick("p", columns="temp_c"), offset=1.0)
     assert e.binding("temp_c") == Pick("p", columns="temp_c")
     assert e.binding("offset") == Literal(1.0)
-    assert Tool("ask")(llm=Resource("llm")).binding("llm") == Resource("llm")
+    assert Tool("ask")[()](llm=Resource("llm")).binding("llm") == Resource("llm")
 
 
 def test_the_order_keywords_are_written_in_is_one_expression():

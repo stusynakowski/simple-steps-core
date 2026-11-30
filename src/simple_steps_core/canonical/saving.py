@@ -409,7 +409,7 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
         if "expression" in entry:
             step.expression = from_text(entry["expression"], k.tools)
             for where, pick_text, tid, row_ids, numbers, column_ids, replaced, cond in entry["held"]:
-                pick = from_text(f"x(p={pick_text})", [Tool("x")]).binding("p")
+                pick = from_text(f"x[mod.calls.once()](p={pick_text})", [Tool("x")]).binding("p")
                 step.held[_tuples(where)] = Held(pick, tid, _tuples(row_ids), _tuples(numbers),
                                                  _tuples(column_ids), replaced, _tuples(cond) or ())
         k._steps[name] = step

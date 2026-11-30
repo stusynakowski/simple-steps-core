@@ -50,6 +50,12 @@ def same(text: str):
         with pytest.raises(TextError):
             read(text, TOOLS)
         return e
+    from simple_steps_core.canonical.components import Expression
+    from simple_steps_core.canonical.surface import Computed, Packed, TableWritten, Written
+    if not isinstance(python, (Expression, Written, TableWritten, Computed, Packed)):
+        with pytest.raises(TextError, match="a step has brackets"):  # a plain call ran (D1): not a step
+            read(text, TOOLS)
+        return python
     assert read(text, TOOLS) == python, text
     return python
 

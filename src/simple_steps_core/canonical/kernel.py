@@ -150,7 +150,7 @@ def tool_code(tool: Tool) -> str:
     if fn is None:
         return _sha("core", tool.name)
     try:
-        return _sha(inspect.getsource(fn))
+        return _sha(_without_decorators(inspect.getsource(fn)))     # its declaring isn't its code
     except (OSError, TypeError):
         code = getattr(fn, "__code__", None)
         return _sha(code.co_code, code.co_consts) if code is not None else _sha(repr(fn))
@@ -769,3 +769,18 @@ def _in_memory(name: str) -> Problem:
     return Problem("RW1", f"{name!r} holds a table only in memory: a workflow starts only from "
                           f"literals or resources",
                    "save the session: k.save(folder) writes it to a file the step then reads")
+
+
+def _without_decorators(source: str) -> str:
+    """A function's source without its decorators: changing ``ui=`` or a
+    panel (extras, never hashed) doesn't make its steps stale."""
+    import ast
+    import textwrap
+    try:
+        tree = ast.parse(textwrap.dedent(source))
+    except SyntaxError:
+        return source
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            node.decorator_list = []
+    return ast.unparse(tree)
