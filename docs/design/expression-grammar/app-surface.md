@@ -114,16 +114,42 @@ schema observed after a run, the new version.
   `read(text) == eval(text)` with core's names in scope. Any disagreement
   fails core's checks.
 
-## 9. The order of work
+## 9. Decided (owner, 2026-12-01), on the app's asks (016, `core-handover/app_to_core.md`)
 
-| # | Piece | Where |
+| # | Decided | So |
 |---|---|---|
-| 1 | `wf` and `res` in Python: `wf["p"][rows][columns]` builds the same `Pick` the reader does. **Built** 2026-12-01 (`tests/canonical/test_python_names.py`) | core |
-| 2 | `read`: shorthand and longhand, and the parity property. **Built** 2026-12-01 (`surface.read`; `tests/canonical/test_read.py`: generated surface text, `read(text) == eval(text)` or both refuse) | core |
-| 3 | `stage(text, catalog description, schemas)`: the preview, pure | core |
-| 4 | the language layer pandas-free (`types` split; `plan` from schemas only), a test that it never imports pandas | core |
-| 5 | the catalog's description, as plain data | core |
-| 6 | the messages as dataclasses, the JSON Schema, the corpus | core |
-| 7 | the core-asks probe ported, with the contract's tests | core |
-| 8 | the kernel's change events and version; the run worker (phase 5's first) | core |
-| 9 | the server as a thin adapter; the kernel manager; the bump script; Pyodide staging | the app |
+| D1 | **A plain call of a tool runs its function**: "users might want to invoke a function but just want to explore before they decide to make it a step" | `scale(3)` → the function's answer; a step always has brackets, `scale[mod.map()](…)`; `read` refuses a bracketless call, naming the fix |
+| D2 | **Exploring on the workflow's data: `k.explore(text, rows=…)`** | runs on a few rows and returns the result; no step, no store, no version change. The UI's "add as a step" sends the same text as an edit |
+| D3 | **The new API lives in `simple_steps_core.lang`** (pure, no pandas) **and `simple_steps_core.engine`** until 2.0 | at 2.0 the top level re-exports what a terminal types; the old engine leaves (M13) |
+| D4 | **The decorators are `@simple_steps_tool` and `@simple_steps_resource`**: not `@tool`, which could be taken for MCP's | a resource's method is a tool when marked `@simple_steps_tool` (M3) |
+| D5 | **A parameter's description is everything needed to run the tool well** | its type, default, required; choices from `Literal` and `Enum`; ranges and units from `Annotated`; its doc from a Google, NumPy or reST docstring; the tool's summary and body |
+| D6 | **Resources: one live object per kernel**, built on first use from its spec; the catalog's ready-made ones may be marked shared | the run key holds `env("API_KEY")` by name, never the value (a new secret doesn't make results stale); a missing variable refuses the step, naming it; the spec is saved, the secret never |
+| D7 | **Sections**: [sections.md](sections.md), the calls as proposed; `run_section` **uses what's there** | inputs outside it aren't run; a stale one is read as it is, with a warning naming it |
+| D8 | **Spans: a side map from `read`** | `Expression` stays equal whether built by Python or read; each part's (line, start, end) beside it; problems point into it |
+| D9 | **Tags `2.0.0a1`, `a2`, …** for each contract the app may pin; `2.0.0` at the switch | |
+
+## 10. The order of work
+
+The app's asks (016) folded into the pieces above. M3 needs M4 (the plan
+reads a resource's type from its spec); M6 needs M7 (sections kept valid
+through the edits).
+
+| # | Piece | Asks | Where |
+|---|---|---|---|
+| 1 | `wf` and `res` in Python. **Built** 2026-12-01 (`tests/canonical/test_python_names.py`) | | core |
+| 2 | `read`, shorthand and longhand, the parity property. **Built** 2026-12-01 (`tests/canonical/test_read.py`) | | core |
+| 3 | `lang` and `engine` importable apart, a lazy top level, `lang` pandas-free (`types` split, `plan` from schemas), a test it never imports pandas | M1, D3 | core |
+| 4 | a failed step says why; a pick on an unrun step warns its columns are unknown | M12 | core |
+| 5 | `@simple_steps_tool`: the description (D5), `extras` under a namespace and never hashed, the plain call (D1) | M2 | core |
+| 6 | resource specs: `@simple_steps_resource`, settings, `env()`, ready-made resources, saving and rebuilding, the run key (D6). **A short design first** | M4 | core |
+| 7 | a resource's methods as tools, `res["db"].query[…](…)` | M3 | core |
+| 8 | `Catalog`, shared, read-only; `describe()` as plain data | M5 | core |
+| 9 | the edits: insert, move, remove, rename (rewriting the picks) | M7 | core |
+| 10 | sections ([sections.md](sections.md)) | M6, D7 | core |
+| 11 | `stage(text, catalog description, schemas)`, spans (D8), `k.explore` (D2) | M9 | core |
+| 12 | the messages as dataclasses, the JSON Schema, the corpus; tags (D9) | M14 | core |
+| 13 | one app-facing interface: snapshot, view, a cell's recipe, versioned edits with who made them, events, the lock, the run worker, cancel | M8 | core |
+| 14 | cell types: the registry (on the catalog, never module state), a summary, a preview | M11 | core |
+| 15 | a store kept on disk | M10 | core |
+| 16 | the core-asks probe ported, with the contract's tests: the gate for 2.0 | M13 | core |
+| 17 | the server as a thin adapter; the kernel manager; the bump script; Pyodide staging | | the app |

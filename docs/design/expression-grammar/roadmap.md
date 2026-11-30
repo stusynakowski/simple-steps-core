@@ -89,9 +89,12 @@ known failures; core asks 36/39; the core-asks probe 85/85).
    the UI, a Python session and a script; the app pulls core's reader
    (shorthand and longhand, `read(text) == eval(text)`); staging in the
    browser, the rest on the server; many kernels, each versioned; the
-   order of work in its §9. **Built**: `wf` and `res` in Python, and
-   `read(text, tools)` for shorthand and longhand, `read(text) ==
-   eval(text)` a property (2026-12-01).
+   order of work in its §10, which folds in the app's asks M1–M14
+   (`core-handover/app_to_core.md`, 016) with the owner's decisions D1–D9
+   (2026-12-01, its §9); sections: [sections.md](sections.md). **Built**:
+   `wf` and `res` in Python, and `read(text, tools)` for shorthand and
+   longhand, `read(text) == eval(text)` a property (2026-12-01). **Next**:
+   `lang` and `engine` apart (M1).
 3. **Phase 5's execution features**: a worker for `time_limit` and `pace`
    beyond one call at a time, a call's own progress (now refused, RN0).
 4. **Phase 6, the switch**, as 2.0, all at once, when the probe passes.
