@@ -240,6 +240,8 @@ class _Runner:
         self.groupings: dict[str, tuple[dict, list]] = {}
         self._taken: dict[tuple, list[int]] = {}
         self.lookups = {m.arg("param"): m for m in e.of_class("input") if m.word == "lookup"}
+        self.spread = next(((m.arg("param"), m.word) for m in e.of_class("input")
+                            if m.word in ("as_keywords", "as_positions")), None)
         self.found: dict[str, dict[int, tuple[int, ...]]] = {p: {} for p in self.lookups}
         self._indexes: dict[str, dict] = {}
 
@@ -475,9 +477,29 @@ class _Runner:
         fn = self.e.tool.fn
         error = None
         kwargs = {k: for_tool(v) for k, v in kwargs.items()}        # NS10: a tool sees None
+        positions: tuple = ()
+        if self.spread is not None:                                 # f(**cell) or f(*cell)
+            param, word = self.spread
+            cell = kwargs.pop(param)
+            if word == "as_keywords":
+                if not (isinstance(cell, dict) and all(isinstance(k, str) for k in cell)):
+                    return _Outcome(None, CellState("failed", f"{param} spreads into keywords, and its "
+                                                              f"cell is {type(cell).__name__}, not a dict "
+                                                              f"of names"))
+                twice = sorted(set(cell) & set(kwargs))
+                if twice:
+                    return _Outcome(None, CellState("failed", f"{twice[0]!r} is bound, and {param}'s "
+                                                              f"cell gives it too"))
+                kwargs = {**kwargs, **cell}
+            else:
+                if not isinstance(cell, (list, tuple)):
+                    return _Outcome(None, CellState("failed", f"{param} spreads into positions, and "
+                                                              f"its cell is {type(cell).__name__}, not "
+                                                              f"a list or tuple"))
+                positions = tuple(cell)
         for _attempt in range(1 + (self.retries or 0)):
             try:
-                value = fn(**kwargs)
+                value = fn(*positions, **kwargs)
             except Exception as exc:                  # a failed call is a cell's state
                 error = f"{type(exc).__name__}: {exc}"
                 continue

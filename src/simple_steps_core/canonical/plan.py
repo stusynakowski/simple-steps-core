@@ -139,9 +139,12 @@ class _Planner:
         if self.calls == "each_combination":
             from .sweep import plan_each_combination
             return plan_each_combination(self)
-        later = [m.word for m in e.of_class("input") if m.word in ("as_keywords", "as_positions")]
-        if later:
-            return self.stop("RP0", f"the plan of mod.input.{later[0]} is a later piece")
+        spreads = [m for m in e.of_class("input") if m.word in ("as_keywords", "as_positions")]
+        if spreads and self.calls != "each_row":
+            return self.stop("RP0", f"mod.input.{spreads[0].word} with {self.calls} comes later; "
+                                    f"with mod.calls.each_row() it works now")
+        if len(spreads) > 1:
+            return self.stop("RF4", "one spread per call: a cell into the keywords, or the positions")
         args = [self.arg(param, src) for param, src in e.bindings]
         if self.problems:
             return Plan(None, tuple(self.problems), tuple(self.warnings))

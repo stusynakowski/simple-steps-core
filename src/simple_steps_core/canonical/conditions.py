@@ -90,7 +90,11 @@ def _bindings(e: Expression, out: list, calls: str | None = None) -> None:
     if not _knows_signature(tool):
         return
     bound = {n for n, _ in e.bindings}
+    spreads = {m.arg("param") for m in e.of_class("input") if m.word in ("as_keywords", "as_positions")
+               and isinstance(m.arg("param"), str)}                     # else RF5 refuses it
     for p in tool.parameters:
+        if spreads:
+            break                 # a spread may give any parameter: checked when each call is made
         if calls == "each_column" and p.name == "column":
             continue                              # core gives it the column's name (PC1)
         if p.required and p.name not in bound:
@@ -99,7 +103,7 @@ def _bindings(e: Expression, out: list, calls: str | None = None) -> None:
                                f'bind it: {p.name}=wf["…"]["…"], or a value'))
     if not tool.open:
         names = [p.name for p in tool.parameters]
-        for n in bound - set(names):
+        for n in bound - set(names) - spreads:
             out.append(Problem("RF3", f"{tool.name} has no parameter {n!r}",
                                f"its parameters are {', '.join(names) or 'none'}"))
 
