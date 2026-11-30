@@ -47,9 +47,9 @@ def test_lang_has_what_a_terminal_types():
 
 
 def test_engine_runs_and_the_old_top_level_still_works():
-    out = fresh("from simple_steps_core.engine import Kernel\n"
+    out = fresh("from simple_steps_core.engine import Kernel, Workflow\n"
                 "import pandas as pd\n"
-                "k = Kernel(); k['p'] = pd.DataFrame({'n': [1]}); print(k.state('p').state)\n"
+                "w = Workflow(); w['p'] = pd.DataFrame({'n': [1]}); k = Kernel(w); print(k.state('p').state)\n"
                 "import simple_steps_core as old\n"
                 "print(old.Kernel.__module__, old.mod is not None)")
     assert out.strip().splitlines() == ["completed", "simple_steps_core.kernel True"]

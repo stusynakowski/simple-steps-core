@@ -14,6 +14,7 @@ import pytest
 
 import simple_steps_core as old
 from simple_steps_core.canonical.kernel import Kernel
+from simple_steps_core.canonical.workflow import Workflow
 
 from .pipeline import TOOLS, build_table_tools
 
@@ -59,10 +60,10 @@ def run_all(k: Kernel) -> Kernel:
 
 
 def from_text() -> Kernel:
-    k = Kernel(tools=TOOLS)
+    w = Workflow(tools=TOOLS)
     for s in WORKFLOW["steps"]:
-        k[s["name"]] = s["expression"]
-    return k
+        w[s["name"]] = s["expression"]
+    return Kernel(w)
 
 
 def shown(frame: pd.DataFrame) -> tuple:
@@ -107,7 +108,7 @@ def test_each_step_means_what_the_app_s_formula_meant(three):
     names = {"mod": old.mod, "wf": old.wf, "identity": old.op("identity"),
              **{f.__name__: old.tool(f) for f in TOOLS}}
     for n in STEPS:
-        k[n] = eval(ORIGINAL[n], dict(names))
+        k.workflow[n] = eval(ORIGINAL[n], dict(names))
         k.run(n)
         mine, theirs = shown(python.table(n).frame()), shown(k.step(n).output.data)
         if n in DIFFERENT:

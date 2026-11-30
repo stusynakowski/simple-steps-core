@@ -107,7 +107,8 @@ def test_tolist_matches_pandas(data, n):
 
 # ── the methods that compute: core's cell tools, each method a step of its own ─
 from simple_steps_core.canonical import core, from_text  # noqa: E402
-from simple_steps_core.canonical.kernel import Kernel  # noqa: E402
+from simple_steps_core.canonical.kernel import Kernel
+from simple_steps_core.canonical.workflow import Workflow
 
 AGGREGATES = ("sum", "mean", "min", "max", "count")
 
@@ -149,9 +150,9 @@ def test_the_canonical_text_reads_back():
 
 
 def test_as_a_kernel_step():
-    k = Kernel()
-    k["p"] = P
-    k["q"] = Pick("p", columns="x").cumsum()
+    k = Kernel(Workflow())
+    k.workflow["p"] = P
+    k.workflow["q"] = Pick("p", columns="x").cumsum()
     k.run("q")
     assert k.table("q").frame()["q"].tolist() == [1.0, 3.0, 6.0]
 
@@ -228,27 +229,27 @@ def test_by_group_it_is_looked_up_on_the_key():
 
 
 def test_in_a_kernel_against_pandas():
-    k = Kernel(tools=[scale])
-    k["p"] = P
-    k["s"] = SCALE[mod.map()](X, s=Y.sum())
-    k["g"] = SCALE[mod.map()](X, s=Y.mean(by="k"))
+    k = Kernel(Workflow(tools=[scale]))
+    k.workflow["p"] = P
+    k.workflow["s"] = SCALE[mod.map()](X, s=Y.sum())
+    k.workflow["g"] = SCALE[mod.map()](X, s=Y.mean(by="k"))
     assert k.steps == ("p", "s__s", "s", "g__s", "g")
     k.run("s")
     k.run("g")
     assert k.table("s").frame()["s"].tolist() == (P["x"] / P["y"].sum()).tolist()
     assert k.table("g").frame()["g"].tolist() == (P["x"] / P.groupby("k")["y"].transform("mean")).tolist()
-    k["s"] = SCALE[mod.map()](X, s=Y.max())                 # given again: its step changes, in place
+    k.workflow["s"] = SCALE[mod.map()](X, s=Y.max())                 # given again: its step changes, in place
     assert k.steps == ("p", "s__s", "s", "g__s", "g")
     k.run("s")
     assert k.table("s").frame()["s"].tolist() == (P["x"] / 2.0).tolist()
 
 
 def test_a_step_of_yours_by_that_name_is_never_replaced():
-    k = Kernel(tools=[scale])
-    k["p"] = P
-    k["s__s"] = pd.DataFrame({"mine": [1]})
+    k = Kernel(Workflow(tools=[scale]))
+    k.workflow["p"] = P
+    k.workflow["s__s"] = pd.DataFrame({"mine": [1]})
     with pytest.raises(ValueError, match="'s__s' is a step of yours"):
-        k["s"] = SCALE[mod.map()](X, s=Y.sum())
+        k.workflow["s"] = SCALE[mod.map()](X, s=Y.sum())
     assert k.table("s__s").frame()["mine"].tolist() == [1]
 
 
@@ -261,12 +262,12 @@ def minus(x: float | None, s: float | None) -> float | None:
                 min_size=1, max_size=8), st.sampled_from(AGGREGATES), st.booleans())
 def test_an_aggregate_as_an_argument_is_pandas_transform(data, m, grouped):
     f = pd.DataFrame(data, columns=["k", "x"]).astype({"x": float})
-    k = Kernel(tools=[minus])
-    k["p"] = f
+    k = Kernel(Workflow(tools=[minus]))
+    k.workflow["p"] = f
     if k.state("p").state == "invalid":                 # only in memory (D16): saved, then read
         import tempfile
         k.save(tempfile.mkdtemp())
-    k["s"] = Tool.of(minus)[mod.map()](X, s=getattr(X, m)(by="k" if grouped else None))
+    k.workflow["s"] = Tool.of(minus)[mod.map()](X, s=getattr(X, m)(by="k" if grouped else None))
     k.run("s")
     theirs = f.groupby("k")["x"].transform(m) if grouped else pd.Series([getattr(f["x"], m)()] * len(f))
     expected = [None if (x != x or t != t) else x - t for x, t in zip(f["x"], theirs)]

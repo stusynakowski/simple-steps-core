@@ -12,6 +12,7 @@ import pytest
 
 from simple_steps_core.canonical import Tool, core, mod, to_text, wf
 from simple_steps_core.canonical.kernel import Kernel
+from simple_steps_core.canonical.workflow import Workflow
 from simple_steps_core.canonical.loading import load_table
 
 SMALL = pd.DataFrame({"n": [1, 2, 3], "x": [1.5, None, 2.0], "s": ["a", "b", None]})
@@ -24,14 +25,14 @@ def double(n: int) -> int:
 
 
 def test_a_small_exact_table_is_its_own_text():
-    k = Kernel()
-    k["p"] = SMALL
+    k = Kernel(Workflow())
+    k.workflow["p"] = SMALL
     json_text = '{"n": [1, 2, 3], "x": [1.5, null, 2.0], "s": ["a", "b", null]}'
     assert k.text("p") == to_text(core.load_table[mod.calls.once(), mod.output.unnest(into="table")](
         data=json_text))
     assert k.state("p").state == "completed"
-    again = Kernel()
-    again["p"] = k.text("p")                                    # the text gives the same data step
+    again = Kernel(Workflow())
+    again.workflow["p"] = k.text("p")                                    # the text gives the same data step
     assert again.state("p").state == "completed"
     pd.testing.assert_frame_equal(again.table("p").frame(), k.table("p").frame())
 
@@ -43,17 +44,17 @@ def test_load_table_reads_inline_json():
 
 
 def test_python_spelling_is_the_same_step():
-    k, j = Kernel(), Kernel()
-    k["p"] = pd.DataFrame({"n": [1, 2]})
-    j["p"] = core.load_table[mod.calls.once(), mod.output.unnest(into="table")](data='{"n": [1, 2]}')
+    k, j = Kernel(Workflow()), Kernel(Workflow())
+    k.workflow["p"] = pd.DataFrame({"n": [1, 2]})
+    j.workflow["p"] = core.load_table[mod.calls.once(), mod.output.unnest(into="table")](data='{"n": [1, 2]}')
     assert k.text("p") == j.text("p")
 
 
 @pytest.mark.parametrize("frame", [DATES, pd.DataFrame({"n": range(1001)})], ids=["dates", "large"])
 def test_only_in_memory_is_invalid_with_its_readers_until_saved(frame, tmp_path):
-    k = Kernel(tools=[double])
-    k["p"] = frame
-    k["q"] = 'double[mod.map()](wf["p"]["n"])' if "n" in frame else 'mod.sort(by="when")(wf["p"])'
+    k = Kernel(Workflow(tools=[double]))
+    k.workflow["p"] = frame
+    k.workflow["q"] = 'double[mod.map()](wf["p"]["n"])' if "n" in frame else 'mod.sort(by="when")(wf["p"])'
     st = k.state("p")
     assert st.state == "invalid" and st.problems[0].condition == "RW1"
     assert "save" in st.problems[0].fix
@@ -68,15 +69,15 @@ def test_only_in_memory_is_invalid_with_its_readers_until_saved(frame, tmp_path)
 
 
 def test_a_saved_table_file_is_read_exactly_by_load_table(tmp_path):
-    k = Kernel()
-    k["p"] = DATES
+    k = Kernel(Workflow())
+    k.workflow["p"] = DATES
     k.save(tmp_path)
     path = k.text("p").split('path="')[1].split('"')[0]
     pd.testing.assert_frame_equal(load_table(path=str(tmp_path / path)), DATES)
 
 
 def test_an_edit_keeps_the_text_in_step():
-    k = Kernel()
-    k["p"] = pd.DataFrame({"n": [1, 2]})
-    k.edit("p", lambda t: t.set_value(0, "n", 5))
+    k = Kernel(Workflow())
+    k.workflow["p"] = pd.DataFrame({"n": [1, 2]})
+    k.workflow.edit("p", lambda t: t.set_value(0, "n", 5))
     assert '\\"n\\": [5, 2]' in k.text("p")

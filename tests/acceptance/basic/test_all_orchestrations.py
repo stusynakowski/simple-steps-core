@@ -13,6 +13,7 @@ import pytest
 
 import simple_steps_core as old
 from simple_steps_core.canonical.kernel import Kernel
+from simple_steps_core.canonical.workflow import Workflow
 
 from . import tools as T
 from .pipeline import VERB_TOOLS, build_all_orchestrations
@@ -90,9 +91,9 @@ def test_every_step_completes(python):
 
 
 def test_text_and_saved_and_loaded_are_the_same(python, tmp_path):
-    text = Kernel(tools=VERB_TOOLS)
+    text = Kernel(Workflow(tools=VERB_TOOLS))
     for s in WORKFLOW["steps"]:
-        text[s["name"]] = s["expression"]
+        text.workflow[s["name"]] = s["expression"]
     run_all(text)
     python.save(tmp_path)
     loaded = Kernel.load(tmp_path, tools=VERB_TOOLS)
@@ -107,10 +108,10 @@ def test_the_fold_is_the_sum_methods_and_auto_refuses_it(python):
     per_city = python.table("per_city").frame()
     assert dict(zip(per_city["bucket"], per_city["per_city"])) == readings.groupby("city")["n"].sum().to_dict()
     assert python.table("sum_n").frame()["sum_n"].tolist() == [readings["n"].sum()]
-    k = Kernel(tools=VERB_TOOLS + [T.add_n])
-    k["readings"] = readings
+    k = Kernel(Workflow(tools=VERB_TOOLS + [T.add_n]))
+    k.workflow["readings"] = readings
     with pytest.raises(ValueError, match="RP0.*accumulator"):
-        k["auto_collapse"] = 'add_n[mod.auto()](wf["readings"])'
+        k.workflow["auto_collapse"] = 'add_n[mod.auto()](wf["readings"])'
 
 
 def test_each_step_means_what_the_app_s_formula_meant(python):
@@ -120,9 +121,9 @@ def test_each_step_means_what_the_app_s_formula_meant(python):
              **{f.__name__: old.tool(f) for f in VERB_TOOLS}}
     for n in STEPS:
         if n in DATA:
-            k[n] = python.table(n).frame()
+            k.workflow[n] = python.table(n).frame()
         elif n in ORIGINAL:
-            k[n] = eval(ORIGINAL[n], dict(names))
+            k.workflow[n] = eval(ORIGINAL[n], dict(names))
         else:
             continue
         k.run(n)

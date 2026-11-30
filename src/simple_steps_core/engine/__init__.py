@@ -6,6 +6,7 @@ from ..canonical.kernel import Kernel, MemoryStore, Store
 from ..canonical.run import Cancel, Event, run
 from ..canonical.table import CellId, CellState, Table
 from ..canonical.types import schema_of
+from ..canonical.workflow import Workflow
 
-__all__ = ["Cancel", "CellId", "CellState", "Event", "Kernel", "MemoryStore", "Store", "Table", "run",
+__all__ = ["Workflow", "Cancel", "CellId", "CellState", "Event", "Kernel", "MemoryStore", "Store", "Table", "run",
            "schema_of"]

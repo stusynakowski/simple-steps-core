@@ -10,6 +10,7 @@ import pytest
 
 from simple_steps_core.canonical import Pick, Tool, core, mod, to_text
 from simple_steps_core.canonical.kernel import Kernel
+from simple_steps_core.canonical.workflow import Workflow
 from simple_steps_core.canonical.surface import copy, join, open_
 from simple_steps_core.canonical.types import schema_of
 
@@ -25,10 +26,10 @@ def parts(name: str) -> list[str]:
 
 
 def kernel():
-    k = Kernel(tools=[hot, parts])
-    k["p"] = P
-    k["f"] = Tool.of(hot)[mod.calls.each_row(), mod.output.keep_if()](x=Pick("p", columns="x"))
-    k["e"] = Tool.of(parts)[mod.calls.each_row(), mod.output.unnest(into="rows"),
+    k = Kernel(Workflow(tools=[hot, parts]))
+    k.workflow["p"] = P
+    k.workflow["f"] = Tool.of(hot)[mod.calls.each_row(), mod.output.keep_if()](x=Pick("p", columns="x"))
+    k.workflow["e"] = Tool.of(parts)[mod.calls.each_row(), mod.output.unnest(into="rows"),
                             mod.output.keep_input()](name=Pick("f", columns="name"))
     return k
 
@@ -40,7 +41,7 @@ def test_copy_opens_into_take_with_lineage():
 
 def test_each_row_its_row_number_there_through_lineage():
     k = kernel()
-    k["c"] = copy(Pick("e"), rows_in=["p", "f"])
+    k.workflow["c"] = copy(Pick("e"), rows_in=["p", "f"])
     k.run("c")
     out = k.table("c").frame()
     assert out["p_row"].tolist() == [1, 2, 2, 3]        # f kept rows 1, 2, 3 of p; row 2 split in two
@@ -51,9 +52,9 @@ def test_each_row_its_row_number_there_through_lineage():
 
 def test_none_or_several_there_is_a_gap_said():
     k = kernel()
-    k["q"] = pd.DataFrame({"k": ["a", "b"], "beds": [3, 4]})
-    k["j"] = join(Pick("p"), Pick("q"), on="k", expect="many_to_one")
-    k["c"] = copy(Pick("j"), rows_in=["p", "f"])         # back through the join's side; f isn't back there
+    k.workflow["q"] = pd.DataFrame({"k": ["a", "b"], "beds": [3, 4]})
+    k.workflow["j"] = join(Pick("p"), Pick("q"), on="k", expect="many_to_one")
+    k.workflow["c"] = copy(Pick("j"), rows_in=["p", "f"])         # back through the join's side; f isn't back there
     k.run("c")
     out = k.table("c").frame()
     assert out["p_row"].tolist() == [0, 1, 2]
@@ -63,19 +64,19 @@ def test_none_or_several_there_is_a_gap_said():
 
 def test_a_change_upstream_makes_it_stale():
     k = kernel()
-    k["c"] = copy(Pick("f"), rows_in="p")
+    k.workflow["c"] = copy(Pick("f"), rows_in="p")
     k.run("c")
-    k["p"] = P.iloc[1:].reset_index(drop=True)
+    k.workflow["p"] = P.iloc[1:].reset_index(drop=True)
     assert k.state("c").state == "stale"
 
 
 def test_refusals():
     k = kernel()
-    k["c"] = core.take[mod.calls.once()](table=Pick("f"), lineage=["nope"])
+    k.workflow["c"] = core.take[mod.calls.once()](table=Pick("f"), lineage=["nope"])
     assert any(p.condition == "TK28" for p in k.plan("c").problems + tuple(
         p for p in (k.run("c").problems or ())))
-    k["d"] = core.take[mod.calls.once()](table=Pick("f"), lineage=["p"])
-    k["d2"] = copy(Pick("d"), rows_in="p")               # d already has p_row
+    k.workflow["d"] = core.take[mod.calls.once()](table=Pick("f"), lineage=["p"])
+    k.workflow["d2"] = copy(Pick("d"), rows_in="p")               # d already has p_row
     assert [p.condition for p in k.plan("d2").problems] == ["TK29"]
     with pytest.raises(TypeError, match="rows_in"):
         copy(Pick("f"), rows_in=[])
@@ -96,10 +97,10 @@ from test_text import EXAMPLES_N  # noqa: E402
 def test_p_row_is_pandas_index_after_a_filter(xs, cut):
     def over(x: float) -> bool:
         return x > cut
-    k = Kernel(tools=[over])
+    k = Kernel(Workflow(tools=[over]))
     f = pd.DataFrame({"x": xs})
-    k["p"] = f
-    k["f"] = Tool.of(over)[mod.calls.each_row(), mod.output.keep_if()](x=Pick("p", columns="x"))
-    k["c"] = copy(Pick("f"), rows_in="p")
+    k.workflow["p"] = f
+    k.workflow["f"] = Tool.of(over)[mod.calls.each_row(), mod.output.keep_if()](x=Pick("p", columns="x"))
+    k.workflow["c"] = copy(Pick("f"), rows_in="p")
     k.run("c")
     assert k.table("c").frame()["p_row"].tolist() == f.index[f["x"] > cut].tolist()

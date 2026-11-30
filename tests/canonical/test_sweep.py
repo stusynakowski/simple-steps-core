@@ -8,6 +8,7 @@ import pandas as pd
 
 from simple_steps_core.canonical import Literal, Pick, Tool, from_text, mod, to_text
 from simple_steps_core.canonical.kernel import Kernel
+from simple_steps_core.canonical.workflow import Workflow
 from simple_steps_core.canonical.run import Cancel, run
 from simple_steps_core.canonical.table import CellId, Table
 
@@ -67,12 +68,12 @@ def test_it_cancels_between_calls_and_its_text_reads_back():
 
 
 def test_in_a_kernel_a_rerun_keeps_each_combinations_row():
-    k = Kernel(tools=[fit])
-    k["p"] = P.frame()
-    k["s"] = 'fit[mod.input.nest("data"), mod.calls.each_combination(["window"])](data=wf["p"]["x"], model="a", window=[1, 2])'
+    k = Kernel(Workflow(tools=[fit]))
+    k.workflow["p"] = P.frame()
+    k.workflow["s"] = 'fit[mod.input.nest("data"), mod.calls.each_combination(["window"])](data=wf["p"]["x"], model="a", window=[1, 2])'
     assert k.run("s").state == "completed"
     first = k.table("s")
-    k["s"] = 'fit[mod.input.nest("data"), mod.calls.each_combination(["window"])](data=wf["p"]["x"], model="a", window=[2, 1, 3])'
+    k.workflow["s"] = 'fit[mod.input.nest("data"), mod.calls.each_combination(["window"])](data=wf["p"]["x"], model="a", window=[2, 1, 3])'
     k.run("s")
     again = k.table("s")
     assert again.row_id(1) == first.row_id(0)                 # window=1 keeps its row's id

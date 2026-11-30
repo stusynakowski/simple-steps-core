@@ -29,8 +29,8 @@ def mine(written, frames=FRAMES):
 def today(make, tools=(), frames=FRAMES):
     k = old.Kernel(old.Catalog(tools=[old.tool(t) for t in tools]))
     for n, f in frames.items():
-        k[n] = f
-    k["s"] = make()
+        k.workflow[n] = f
+    k.workflow["s"] = make()
     k.run("s")
     data = k.step("s").output.data
     return data[[c for c in data.columns if not str(c).startswith("#")]].reset_index(drop=True)
@@ -130,15 +130,16 @@ def test_zip_and_cross():
 
 
 # ── a returned table (owner, 2026-11-30): the step's, or each a cell ────────
-from simple_steps_core.canonical.kernel import Kernel  # noqa: E402
+from simple_steps_core.canonical.kernel import Kernel
+from simple_steps_core.canonical.workflow import Workflow
 from simple_steps_core.canonical.surface import load_table  # noqa: E402
 
 
 def test_load_table_lands_a_file_as_the_step(tmp_path):
     f = tmp_path / "patients.csv"
     pd.DataFrame({"name": ["Ann", "Bob"], "0": [1, 2]}).to_csv(f, index=False)
-    k = Kernel()
-    k["p"] = load_table(str(f))
+    k = Kernel(Workflow())
+    k.workflow["p"] = load_table(str(f))
     assert k.text("p") == (f'core.load_table[mod.calls.once(), mod.output.unnest(into="table")]'
                            f'(path="{f}")')
     st_ = k.run("p")
@@ -149,8 +150,8 @@ def test_load_table_lands_a_file_as_the_step(tmp_path):
 def test_several_tables_are_each_a_cell(tmp_path):
     for i in range(2):
         pd.DataFrame({"x": [i]}).to_csv(tmp_path / f"part{i}.csv", index=False)
-    k = Kernel()
-    k["parts"] = load_table(str(tmp_path / "part*.csv"))
+    k = Kernel(Workflow())
+    k.workflow["parts"] = load_table(str(tmp_path / "part*.csv"))
     k.run("parts")
     t = k.table("parts").frame()
     assert len(t) == 2 and t["key"].tolist()[0].endswith("part0.csv")
@@ -163,9 +164,9 @@ def test_source_and_pipe_land_a_returned_table():
 
     def summary(table: pd.DataFrame) -> pd.DataFrame:
         return table.describe().reset_index()
-    k = Kernel(tools=[make, summary])
-    k["m"] = Tool.of(make)[mod.source()]()
-    k["d"] = Tool.of(summary)[mod.pipe()](Pick("m"))
+    k = Kernel(Workflow(tools=[make, summary]))
+    k.workflow["m"] = Tool.of(make)[mod.source()]()
+    k.workflow["d"] = Tool.of(summary)[mod.pipe()](Pick("m"))
     assert k.run("d").state == "completed"
     theirs = pd.DataFrame({"a": [1, 2]}).describe().reset_index()
     assert k.table("d").frame()["a"].tolist() == theirs["a"].tolist()
@@ -175,8 +176,8 @@ def test_source_and_pipe_land_a_returned_table():
 def test_a_returned_table_needs_one_call_and_must_be_a_table():
     def not_table() -> int:
         return 3
-    k = Kernel(tools=[not_table])
-    k["x"] = Tool.of(not_table)[mod.source()]()
+    k = Kernel(Workflow(tools=[not_table]))
+    k.workflow["x"] = Tool.of(not_table)[mod.source()]()
     assert k.run("x").state == "failed"
     o = run(Tool.of(double)[mod.calls.each_row(), mod.output.unnest(into="table")](t=Pick("p", columns="t")),
             {"p": Table.of(P, id="P")}, "s")
@@ -187,8 +188,8 @@ def test_a_file_edited_on_disk_makes_its_step_stale(tmp_path):
     import os
     f = tmp_path / "x.csv"
     pd.DataFrame({"a": [1]}).to_csv(f, index=False)
-    k = Kernel()
-    k["p"] = load_table(str(f))
+    k = Kernel(Workflow())
+    k.workflow["p"] = load_table(str(f))
     k.run("p")
     pd.DataFrame({"a": [1, 2]}).to_csv(f, index=False)
     os.utime(f, ns=(os.stat(f).st_atime_ns, os.stat(f).st_mtime_ns + 1_000_000))
@@ -203,8 +204,8 @@ def test_a_file_s_contents_not_its_clock_make_its_step_stale(tmp_path):
     import os
     f = tmp_path / "x.csv"
     pd.DataFrame({"a": [1]}).to_csv(f, index=False)
-    k = Kernel()
-    k["p"] = load_table(str(f))
+    k = Kernel(Workflow())
+    k.workflow["p"] = load_table(str(f))
     k.run("p")
     spec = k._spec_id("p")
     os.utime(f, ns=(os.stat(f).st_atime_ns, os.stat(f).st_mtime_ns + 5_000_000_000))   # touched only

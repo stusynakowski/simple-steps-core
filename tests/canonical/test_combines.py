@@ -13,6 +13,7 @@ from hypothesis import strategies as st
 from simple_steps_core.canonical import Literal, Pick, Tool, core, mod
 from simple_steps_core.canonical.combines import relate
 from simple_steps_core.canonical.kernel import Kernel
+from simple_steps_core.canonical.workflow import Workflow
 from simple_steps_core.canonical.run import run
 from simple_steps_core.canonical.table import CellId, Table
 
@@ -191,10 +192,10 @@ def test_a_lookups_expression_conditions():
 
 
 def test_combines_in_a_kernel_follow_their_inputs():
-    k = Kernel()
-    k["a"], k["b"] = A.frame(), B.frame()
-    k["s"] = 'core.append[mod.calls.once()](tables=[wf["a"], wf["b"]])'
-    k.edit("a", lambda t: t.rename_column("x", "label"))
+    k = Kernel(Workflow())
+    k.workflow["a"], k.workflow["b"] = A.frame(), B.frame()
+    k.workflow["s"] = 'core.append[mod.calls.once()](tables=[wf["a"], wf["b"]])'
+    k.workflow.edit("a", lambda t: t.rename_column("x", "label"))
     assert k.text("s") == 'core.append[mod.calls.once()](tables=[wf["a"], wf["b"]])'
     assert k.run("s").state == "completed" and "label" in k.table("s").names
 
@@ -240,18 +241,19 @@ def test_zip_follows_lineage_through_another_zip():
     # scores_only from scored, a zip of readings and score: the same rows, as core recorded
     import pandas as pd
     from simple_steps_core.canonical.kernel import Kernel
+    from simple_steps_core.canonical.workflow import Workflow
 
     def scale(n: int) -> int:
         return n * 10
-    k = Kernel(tools=[scale])
-    k["readings"] = pd.DataFrame({"city": ["SF", "NYC"], "n": [1, 2]})
-    k["score"] = 'scale[mod.map()](wf["readings"])'
-    k["scored"] = 'zip_(wf["readings"], wf["score"])'
-    k["ns"] = 'mod.select(columns=["n"])(wf["readings"])'
-    k["scores_only"] = 'mod.select(columns=["score"])(wf["scored"])'
-    k["zipped"] = 'zip_(wf["ns"], wf["scores_only"])'
+    k = Kernel(Workflow(tools=[scale]))
+    k.workflow["readings"] = pd.DataFrame({"city": ["SF", "NYC"], "n": [1, 2]})
+    k.workflow["score"] = 'scale[mod.map()](wf["readings"])'
+    k.workflow["scored"] = 'zip_(wf["readings"], wf["score"])'
+    k.workflow["ns"] = 'mod.select(columns=["n"])(wf["readings"])'
+    k.workflow["scores_only"] = 'mod.select(columns=["score"])(wf["scored"])'
+    k.workflow["zipped"] = 'zip_(wf["ns"], wf["scores_only"])'
     k.run("zipped")
     assert k.table("zipped").frame().values.tolist() == [[1, 10], [2, 20]]
-    k["apart"] = pd.DataFrame({"x": [5, 6]})                 # no common origin: still refused
-    k["no"] = 'zip_(wf["ns"], wf["apart"])'
+    k.workflow["apart"] = pd.DataFrame({"x": [5, 6]})                 # no common origin: still refused
+    k.workflow["no"] = 'zip_(wf["ns"], wf["apart"])'
     assert [p.condition for p in k.run("no").problems] == ["JN5"]

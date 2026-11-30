@@ -386,7 +386,8 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
     w = json.loads((root / "workflow.json").read_text())
     if w.get("format") != FORMAT:
         raise ValueError(f"this folder's format is {w.get('format')!r}; this core reads {FORMAT}")
-    k = Kernel(tools=tools, resources=resources)
+    from .workflow import Workflow
+    k = Kernel(Workflow(tools=tools), resources=resources)
     tables: dict[str, Table] = {}
 
     def table(folder: str) -> Table:

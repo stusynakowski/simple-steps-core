@@ -151,12 +151,13 @@ def test_read_is_python(text):
 
 def test_a_kernel_given_text_reads_it_as_given_the_object():
     from simple_steps_core.canonical.kernel import Kernel
+    from simple_steps_core.canonical.workflow import Workflow
     p = pd.DataFrame({"temp": [1.0, 2.0], "ward": ["a", "b"]})
-    by_text, by_python = Kernel(tools=[to_f]), Kernel(tools=[to_f])
+    by_text, by_python = Kernel(Workflow(tools=[to_f])), Kernel(Workflow(tools=[to_f]))
     for k in (by_text, by_python):
-        k["p"] = p
-    by_text["f"] = 'to_f[mod.map()](wf["p"], offset=wf["p"]["temp"].sum())'
-    by_python["f"] = eval('to_f[mod.map()](wf["p"], offset=wf["p"]["temp"].sum())', dict(NAMES))
+        k.workflow["p"] = p
+    by_text.workflow["f"] = 'to_f[mod.map()](wf["p"], offset=wf["p"]["temp"].sum())'
+    by_python.workflow["f"] = eval('to_f[mod.map()](wf["p"], offset=wf["p"]["temp"].sum())', dict(NAMES))
     assert by_text.steps == by_python.steps == ("p", "f__offset", "f")
     assert by_text.text("f") == by_python.text("f")
     assert by_text.said("f") == by_python.said("f") if hasattr(by_text, "said") else True
@@ -167,11 +168,12 @@ def test_a_kernel_given_text_reads_it_as_given_the_object():
 
 def test_a_packed_argument_is_never_a_step():
     from simple_steps_core.canonical.kernel import Kernel
-    k = Kernel()
-    k["p"] = pd.DataFrame({"y": [1.0]})
+    from simple_steps_core.canonical.workflow import Workflow
+    k = Kernel(Workflow())
+    k.workflow["p"] = pd.DataFrame({"y": [1.0]})
     for given in (C.wf["p"]["y"].tolist(), 'wf["p"]["y"].tolist()'):
         with pytest.raises(ValueError, match="goes in a tool's call"):
-            k["x"] = given
+            k.workflow["x"] = given
     assert k.steps == ("p",)
 
 

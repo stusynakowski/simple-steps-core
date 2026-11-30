@@ -55,8 +55,8 @@ def ran(written, table=None):
 
 def today(tool, verb, *args, frame=None, **kw):
     k = old.Kernel(old.Catalog(tools=[old.tool(tool)]))
-    k["p"] = P if frame is None else frame
-    k["s"] = old.tool(tool)[verb](*args, **kw)
+    k.workflow["p"] = P if frame is None else frame
+    k.workflow["s"] = old.tool(tool)[verb](*args, **kw)
     k.run("s")
     return k.step("s").output.data
 

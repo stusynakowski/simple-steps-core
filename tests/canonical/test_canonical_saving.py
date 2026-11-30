@@ -12,7 +12,10 @@ import pandas as pd
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from simple_steps_core.canonical.kernel import Kernel, data_version
+from simple_steps_core.canonical.kernel import Kernel
+
+from simple_steps_core.canonical.workflow import Workflow
+from simple_steps_core.canonical.kernel import data_version
 
 sys.path.insert(0, str(Path(__file__).parent))
 from test_canonical_kernel import EXPRS, F, kernel, mean, to_f  # noqa: E402
@@ -36,13 +39,13 @@ def same(k: Kernel, k2: Kernel) -> None:
 
 
 def test_a_save_is_exact_values_ids_states_lineage(tmp_path):
-    k = Kernel(tools=[to_f])
-    k["p"] = pd.DataFrame({"name": ["Ann", "Bob"], "t": [10.0, 200.0],
+    k = Kernel(Workflow(tools=[to_f]))
+    k.workflow["p"] = pd.DataFrame({"name": ["Ann", "Bob"], "t": [10.0, 200.0],
                            "n": pd.array([1, None], dtype="Int64"),
                            "mixed": pd.Series([1, (1, "a")], dtype=object),
                            "arr": pd.Series([np.arange(3, dtype="int16"), None], dtype=object),
                            "when": pd.to_datetime(["2026-01-01", None])})
-    k["f"] = 'to_f[mod.calls.each_row(), mod.output.keep_input()](temp_c=wf["p"]["t"])'
+    k.workflow["f"] = 'to_f[mod.calls.each_row(), mod.output.keep_input()](temp_c=wf["p"]["t"])'
     assert k.state("p").state == "invalid"          # only in memory (D16): saved first, then read
     assert k.save(tmp_path) == []
     k.run("f")
@@ -57,9 +60,9 @@ def test_a_save_is_exact_values_ids_states_lineage(tmp_path):
 
 
 def test_loading_runs_nothing(tmp_path):
-    k = Kernel(tools=[counted])
-    k["p"] = pd.DataFrame({"t": [1.0, 2.0]})
-    k["f"] = 'counted[mod.calls.each_row()](temp_c=wf["p"]["t"])'
+    k = Kernel(Workflow(tools=[counted]))
+    k.workflow["p"] = pd.DataFrame({"t": [1.0, 2.0]})
+    k.workflow["f"] = 'counted[mod.calls.each_row()](temp_c=wf["p"]["t"])'
     k.run("f")
     k.save(tmp_path)
     n = len(CALLS)
@@ -70,8 +73,8 @@ def test_loading_runs_nothing(tmp_path):
 def test_what_cant_be_kept_is_reported_never_silent(tmp_path):
     class Thing:
         pass
-    k = Kernel()
-    k["p"] = pd.DataFrame({"a": [1, 2], "obj": pd.Series([Thing(), Thing()], dtype=object)})
+    k = Kernel(Workflow())
+    k.workflow["p"] = pd.DataFrame({"a": [1, 2], "obj": pd.Series([Thing(), Thing()], dtype=object)})
     report = k.save(tmp_path)
     assert report and "Thing" in json.dumps(report)
     k2 = Kernel.load(tmp_path)
@@ -81,9 +84,9 @@ def test_what_cant_be_kept_is_reported_never_silent(tmp_path):
 
 
 def test_a_tool_that_changed_makes_its_steps_stale_on_load(tmp_path):
-    k = Kernel(tools=[to_f])
-    k["p"] = pd.DataFrame({"t": [1.0]})
-    k["f"] = 'to_f[mod.calls.each_row()](temp_c=wf["p"]["t"])'
+    k = Kernel(Workflow(tools=[to_f]))
+    k.workflow["p"] = pd.DataFrame({"t": [1.0]})
+    k.workflow["f"] = 'to_f[mod.calls.each_row()](temp_c=wf["p"]["t"])'
     k.run("f")
     k.save(tmp_path)
 
@@ -105,14 +108,14 @@ def test_a_tool_that_changed_makes_its_steps_stale_on_load(tmp_path):
 def test_any_session_saved_then_loaded_is_the_same_session(tmp_path, actions):
     import tempfile
     k = kernel()
-    k["f"], k["g"] = F, F
+    k.workflow["f"], k.workflow["g"] = F, F
     for kind, a, b in actions:
         if kind == "expr":
-            k[a] = b
+            k.workflow[a] = b
         elif kind == "set":
-            k.edit("p", lambda t: t.set_value(min(a, len(t) - 1), "t", b))
+            k.workflow.edit("p", lambda t: t.set_value(min(a, len(t) - 1), "t", b))
         elif kind == "insert":
-            k.edit("p", lambda t: t.insert_rows(min(a, len(t)), pd.DataFrame({"name": ["N"], "t": [b]})))
+            k.workflow.edit("p", lambda t: t.insert_rows(min(a, len(t)), pd.DataFrame({"name": ["N"], "t": [b]})))
         else:
             k.run(a)
     with tempfile.TemporaryDirectory() as d:

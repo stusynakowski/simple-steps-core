@@ -13,6 +13,7 @@ from hypothesis import strategies as st
 
 from simple_steps_core.canonical import Pick, Tool, Window, core, mod
 from simple_steps_core.canonical.kernel import Kernel
+from simple_steps_core.canonical.workflow import Workflow
 from simple_steps_core.canonical.rows import Col, Test
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -35,16 +36,16 @@ def hot(x: float) -> bool:
 
 
 def kernel():
-    k = Kernel(tools=[minus, double, hot])
-    k["p"] = P
+    k = Kernel(Workflow(tools=[minus, double, hot]))
+    k.workflow["p"] = P
     return k
 
 
 def test_a_step_made_row_by_row_is_read_row_by_row():
     k = kernel()
-    k["q"] = core.total[mod.input.nest("values", over=Window()), mod.calls.each_row(),
+    k.workflow["q"] = core.total[mod.input.nest("values", over=Window()), mod.calls.each_row(),
                         mod.output.place("row")](values=X)
-    k["s"] = Tool.of(minus)[mod.calls.each_row(), mod.output.place("row")](x=X, s=Pick("q", columns="q"))
+    k.workflow["s"] = Tool.of(minus)[mod.calls.each_row(), mod.output.place("row")](x=X, s=Pick("q", columns="q"))
     assert k.plan("s").valid, k.plan("s").problems
     k.run("s")
     assert k.table("s").frame()["s"].tolist() == [0.0, -1.0, -3.0]
@@ -52,9 +53,9 @@ def test_a_step_made_row_by_row_is_read_row_by_row():
 
 def test_through_a_chain_and_from_the_call_s_row_part():
     k = kernel()
-    k["d"] = Tool.of(double)[mod.calls.each_row(), mod.output.place("row")](x=X)
-    k["dd"] = Tool.of(double)[mod.calls.each_row(), mod.output.place("row")](x=Pick("d", columns="d"))
-    k["s"] = Tool.of(minus)[mod.calls.each_row(), mod.output.place("row")](
+    k.workflow["d"] = Tool.of(double)[mod.calls.each_row(), mod.output.place("row")](x=X)
+    k.workflow["dd"] = Tool.of(double)[mod.calls.each_row(), mod.output.place("row")](x=Pick("d", columns="d"))
+    k.workflow["s"] = Tool.of(minus)[mod.calls.each_row(), mod.output.place("row")](
         x=Pick("p", Test(Col("k"), "==", "a"), "x"), s=Pick("dd", columns="dd"))
     k.run("s")
     assert k.table("s").frame()["s"].tolist() == [-3.0, -9.0]           # rows 0 and 2: 1-4, 3-12
@@ -62,19 +63,19 @@ def test_through_a_chain_and_from_the_call_s_row_part():
 
 def test_rows_that_arent_one_to_one_are_still_refused():
     k = kernel()
-    k["f"] = Tool.of(hot)[mod.calls.each_row(), mod.output.keep_if()](x=X)      # drops a row
-    k["s"] = Tool.of(minus)[mod.calls.each_row(), mod.output.place("row")](x=X, s=Pick("f", columns="x"))
+    k.workflow["f"] = Tool.of(hot)[mod.calls.each_row(), mod.output.keep_if()](x=X)      # drops a row
+    k.workflow["s"] = Tool.of(minus)[mod.calls.each_row(), mod.output.place("row")](x=X, s=Pick("f", columns="x"))
     assert [p.condition for p in k.plan("s").problems] == ["R17"]
-    k["d"] = Tool.of(double)[mod.calls.each_row(), mod.output.place("row")](x=X)
-    k["s2"] = Tool.of(minus)[mod.calls.each_row(), mod.output.place("row")](     # a row part on it
+    k.workflow["d"] = Tool.of(double)[mod.calls.each_row(), mod.output.place("row")](x=X)
+    k.workflow["s2"] = Tool.of(minus)[mod.calls.each_row(), mod.output.place("row")](     # a row part on it
         x=X, s=Pick("d", Test(Col("d"), ">", 2.0), "d"))
     assert [p.condition for p in k.plan("s2").problems] == ["R17"]
 
 
 def test_planned_before_run_and_after_alike():
     k = kernel()
-    k["d"] = Tool.of(double)[mod.calls.each_row(), mod.output.place("row")](x=X)
-    k["s"] = Tool.of(minus)[mod.calls.each_row(), mod.output.place("row")](x=X, s=Pick("d", columns="d"))
+    k.workflow["d"] = Tool.of(double)[mod.calls.each_row(), mod.output.place("row")](x=X)
+    k.workflow["s"] = Tool.of(minus)[mod.calls.each_row(), mod.output.place("row")](x=X, s=Pick("d", columns="d"))
     before = k.plan("s")
     k.run("d")
     assert before.valid and k.plan("s").valid
@@ -85,13 +86,13 @@ def test_planned_before_run_and_after_alike():
                 min_size=1, max_size=8), st.sampled_from(["cumsum", "rank", "shift"]), st.booleans())
 def test_the_methods_that_keep_the_rows_as_an_argument_are_pandas(data, m, grouped):
     f = pd.DataFrame(data, columns=["k", "x"]).astype({"x": float})
-    k = Kernel(tools=[minus])
-    k["p"] = f
+    k = Kernel(Workflow(tools=[minus]))
+    k.workflow["p"] = f
     if k.state("p").state == "invalid":                 # only in memory (D16): saved, then read
         import tempfile
         k.save(tempfile.mkdtemp())
     by = "k" if grouped else None
-    k["s"] = Tool.of(minus)[mod.map()](X, s=getattr(X, m)(by=by))
+    k.workflow["s"] = Tool.of(minus)[mod.map()](X, s=getattr(X, m)(by=by))
     assert k.steps == ("p", "s__s", "s")
     k.run("s")
     g = f.groupby("k")["x"] if grouped else f["x"]
@@ -106,13 +107,13 @@ def test_the_methods_that_keep_the_rows_as_an_argument_are_pandas(data, m, group
 
 
 def test_lineage_names_the_cell_each_call_read_in_the_other_step():
-    k = Kernel(tools=[minus, double])
-    k["p"] = pd.DataFrame({"k": ["z", "a", "b", "a"], "x": [9.0, 1.0, 2.0, 3.0]})
-    k.edit("p", lambda t: t.delete_rows([0]))                 # p's row ids are no longer d's
-    k["d"] = Tool.of(double)[mod.calls.each_row(), mod.output.place("row")](x=X)
-    k["q"] = pd.DataFrame({"y": [100.0, 200.0]})
-    k["s"] = Tool.of(minus)[mod.calls.each_row(), mod.output.place("row")](x=X, s=Pick("d", columns="d"))
-    k["f"] = Tool.of(minus)[mod.calls.each_row(), mod.output.place("row")](x=X, s=Pick("q", 1, "y"))
+    k = Kernel(Workflow(tools=[minus, double]))
+    k.workflow["p"] = pd.DataFrame({"k": ["z", "a", "b", "a"], "x": [9.0, 1.0, 2.0, 3.0]})
+    k.workflow.edit("p", lambda t: t.delete_rows([0]))                 # p's row ids are no longer d's
+    k.workflow["d"] = Tool.of(double)[mod.calls.each_row(), mod.output.place("row")](x=X)
+    k.workflow["q"] = pd.DataFrame({"y": [100.0, 200.0]})
+    k.workflow["s"] = Tool.of(minus)[mod.calls.each_row(), mod.output.place("row")](x=X, s=Pick("d", columns="d"))
+    k.workflow["f"] = Tool.of(minus)[mod.calls.each_row(), mod.output.place("row")](x=X, s=Pick("q", 1, "y"))
     k.run("s")
     k.run("f")
     tables = {k.table(n).id: k.table(n) for n in ("p", "d", "q")}
@@ -140,13 +141,13 @@ def tot(xs: list[float]) -> float:
 
 
 def wide():
-    k = Kernel(tools=[minus, double, hot, parts, add, tot])
-    k["p"] = pd.DataFrame({"k": ["a", "b", "a"], "x": [1.0, 2.0, 3.0], "name": ["a-b", "c", "d-e"]})
-    k["d"] = Tool.of(double)[mod.calls.each_row(), mod.output.place("row")](x=X)
-    k["f"] = Tool.of(hot)[mod.calls.each_row(), mod.output.keep_if()](x=X)
-    k["e"] = Tool.of(parts)[mod.calls.each_row(), mod.output.unnest(into="rows"),
+    k = Kernel(Workflow(tools=[minus, double, hot, parts, add, tot]))
+    k.workflow["p"] = pd.DataFrame({"k": ["a", "b", "a"], "x": [1.0, 2.0, 3.0], "name": ["a-b", "c", "d-e"]})
+    k.workflow["d"] = Tool.of(double)[mod.calls.each_row(), mod.output.place("row")](x=X)
+    k.workflow["f"] = Tool.of(hot)[mod.calls.each_row(), mod.output.keep_if()](x=X)
+    k.workflow["e"] = Tool.of(parts)[mod.calls.each_row(), mod.output.unnest(into="rows"),
                             mod.output.keep_input()](name=Pick("p", columns="name"))
-    k["g"] = Tool.of(tot)[mod.input.nest("xs", over="group"), mod.calls.each_group(by=Pick("p", columns="k")),
+    k.workflow["g"] = Tool.of(tot)[mod.input.nest("xs", over="group"), mod.calls.each_group(by=Pick("p", columns="k")),
                           mod.output.place("new_row")](xs=X)
     return k
 
@@ -159,7 +160,7 @@ def test_over_a_filtered_step_reading_where_its_rows_came_from():
         k = wide()
         if run_first:
             k.run("f")
-        k["s"] = Tool.of(add)[EACH](a=Pick("f", columns="x"), b=Pick("p", columns="x"))
+        k.workflow["s"] = Tool.of(add)[EACH](a=Pick("f", columns="x"), b=Pick("p", columns="x"))
         assert k.plan("s").valid, k.plan("s").problems
         k.run("s")
         assert k.table("s").frame()["s"].tolist() == [4.0, 6.0]          # f keeps 2.0 and 3.0
@@ -167,26 +168,26 @@ def test_over_a_filtered_step_reading_where_its_rows_came_from():
 
 def test_over_an_expanded_step_and_through_a_step_made_row_by_row():
     k = wide()
-    k["s"] = Tool.of(add)[EACH](a=Pick("e", columns="x"), b=Pick("d", columns="d"))
+    k.workflow["s"] = Tool.of(add)[EACH](a=Pick("e", columns="x"), b=Pick("d", columns="d"))
     k.run("s")
     assert k.table("s").frame()["s"].tolist() == [3.0, 3.0, 6.0, 9.0, 9.0]  # x + 2x, each part of its row
-    k["t"] = Tool.of(add)[EACH](a=Pick("f", columns="x"), b=Pick("d", columns="d"))
+    k.workflow["t"] = Tool.of(add)[EACH](a=Pick("f", columns="x"), b=Pick("d", columns="d"))
     k.run("t")
     assert k.table("t").frame()["t"].tolist() == [6.0, 9.0]
 
 
 def test_still_refused_where_a_row_would_have_nothing_or_several():
     k = wide()
-    k["s1"] = Tool.of(add)[EACH](a=X, b=Pick("f", columns="x"))          # p's row 0 has no row in f
-    k["s2"] = Tool.of(add)[EACH](a=X, b=Pick("e", columns="x"))          # p's rows have several in e
-    k["s3"] = Tool.of(add)[EACH](a=Pick("g", columns="g"), b=X)          # a group has many rows of p
+    k.workflow["s1"] = Tool.of(add)[EACH](a=X, b=Pick("f", columns="x"))          # p's row 0 has no row in f
+    k.workflow["s2"] = Tool.of(add)[EACH](a=X, b=Pick("e", columns="x"))          # p's rows have several in e
+    k.workflow["s3"] = Tool.of(add)[EACH](a=Pick("g", columns="g"), b=X)          # a group has many rows of p
     for s in ("s1", "s2", "s3"):
         assert [p.condition for p in k.plan(s).problems] == ["R17"], s
 
 
 def test_lineage_names_the_row_read():
     k = wide()
-    k["s"] = Tool.of(add)[EACH](a=Pick("e", columns="x"), b=Pick("d", columns="d"))
+    k.workflow["s"] = Tool.of(add)[EACH](a=Pick("e", columns="x"), b=Pick("d", columns="d"))
     k.run("s")
     s, d = k.table("s"), k.table("d")
     read = [[d.value(c) for c in s.came_from(s.cell(i, "s")) if c.table == d.id] for i in range(5)]

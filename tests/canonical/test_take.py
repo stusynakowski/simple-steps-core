@@ -11,6 +11,7 @@ from hypothesis import strategies as st
 
 from simple_steps_core.canonical import Literal, Pick, core, mod
 from simple_steps_core.canonical.kernel import Kernel
+from simple_steps_core.canonical.workflow import Workflow
 from simple_steps_core.canonical.rows import Col, Test
 from simple_steps_core.canonical.run import run
 from simple_steps_core.canonical.table import CellId, CellState, Table, hold, resolve
@@ -107,9 +108,9 @@ def test_the_expression_conditions():
 
 
 def test_its_text_and_its_kernel():
-    k = Kernel()
-    k["v"] = V.frame()[["name", "seen"]]
-    k["latest"] = ('core.take[mod.calls.once()](table=wf["v"], sort=["seen"], '
+    k = Kernel(Workflow())
+    k.workflow["v"] = V.frame()[["name", "seen"]]
+    k.workflow["latest"] = ('core.take[mod.calls.once()](table=wf["v"], sort=["seen"], '
                    'descending=["seen"], distinct=["name"])')
     assert k.run("latest").state == "completed"
     assert k.text("latest") == ('core.take[mod.calls.once()](table=wf["v"], sort=["seen"], '
