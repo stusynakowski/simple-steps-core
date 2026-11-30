@@ -131,6 +131,10 @@ schema observed after a run, the new version.
 | D8 | **Spans: a side map from `read`** | `Expression` stays equal whether built by Python or read; each part's (line, start, end) beside it; problems point into it |
 | D9 | **Tags `2.0.0a1`, `a2`, …** for each contract the app may pin; `2.0.0` at the switch | |
 | D12 | **A workflow is declared whole, then run** (owner, 2026-12-01: "bind by name, re-check later") | on an input that hasn't run, each required parameter binds to the column of its name, said; the kernel keeps the shorthand and opens it again once the columns are known, so R5 or R6 shows on the step then; the table tools' column checks wait for the run too. **Not yet**: `drop` and `widen` with no column, which need the columns to open (refused, naming the fix) |
+| D14 | **The load tool: `core.load_table(data=…)` inline, `(path=…)` from a file** (owner, 2026-12-01) | one tool, since both load a table; `path=` exists already |
+| D15 | **Inline up to about 1,000 cells** (owner: "about 1,000 cells") | a larger value, or one JSON wouldn't keep exactly (dtypes, dates, gaps), is a Parquet file |
+| D16 | **A table assigned before the session is saved is held in memory, written at save** | the step's text says "in memory, written when saved"; `k.save` writes the Parquet file and the step becomes `load_table(path=…)` |
+| D17 | **`drop`, and `widen` with no column, on a step that hasn't run: accepted, opened once it runs** | staged and held as written, its state saying it waits for the input; a missing column then shows as a problem on the step (as D12) |
 | D13 | **The app's examples are core's acceptance tests** (owner: "start with the basic python examples… the workflow should be just the minimum script… one line defines the necessary step") | `tests/acceptance/<example>/`: the tools, the saved workflow in the new syntax, its Python twin (one line per step, nothing redundant), run three ways that must agree (Python, text, saved and loaded; the API's `handle` when it exists) and against the old engine running the app's formula |
 
 ## 10. The order of work
@@ -144,8 +148,8 @@ through the edits).
 | 1 | `wf` and `res` in Python. **Built** 2026-12-01 (`tests/canonical/test_python_names.py`) | | core |
 | 2 | `read`, shorthand and longhand, the parity property. **Built** 2026-12-01 (`tests/canonical/test_read.py`) | | core |
 | 2b | the app's `basic` example, `table-tools`, as an acceptance test (D13); declaring before running (D12); plans kept until the workflow changes (planning was exponential in steps not yet run). **Built** 2026-12-01 | | core |
-| 2d | data as a load tool (D0): inline JSON when small, a Parquet file in the session folder when not; every step canonical and replicable from its text | | core |
-| 2c | `drop` and `widen` on a step that hasn't run (D12's rest); the other `basic` workflow, `all-orchestrations` (44 steps) | | core |
+| 2d | data as a load tool (D0, D14–D16): `load_table(data=…)` up to about 1,000 cells, else a Parquet file in the session folder, held in memory until saved; every step canonical and replicable from its text | | core |
+| 2c | `drop` and `widen` on a step that hasn't run, accepted and opened once it runs (D17); the other `basic` workflow, `all-orchestrations` (44 steps) | | core |
 | 3 | `lang` and `engine` importable apart, a lazy top level, `lang` pandas-free (`types` split, `plan` from schemas), a test it never imports pandas | M1, D3 | core |
 | 4 | a failed step says why; a pick on an unrun step warns its columns are unknown | M12 | core |
 | 5 | `@simple_step_tool`: the description (D5), `extras` under a namespace and never hashed, the plain call (D1), a values-only expression run at once (D10) | M2 | core |
