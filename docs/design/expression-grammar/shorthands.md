@@ -149,10 +149,28 @@ has it.
 **Methods on picks** (owner, 2026-11-30: "pick needs to work"; the list
 "a good start"; a result usable as a step of its own or as an argument,
 "both are fine"; in the table's current order, as windows: "yes"):
-`.tolist` built; `.sum`, `.mean`, `.min`, `.max`, `.count`, `.cumsum`,
-`.rank`, `.shift`, each with `by=` (the cumulative ones `window=`), next,
-on core's cell tools. The canonical form has no methods: one given to a
-canonical expression is refused, naming the `mod.input.nest(…)` to write.
+`.tolist` built, and the methods that compute, each a step of its own
+(`k["q"] = wf["p"]["x"].cumsum()`), on **core's cell tools**
+(`canonical/cells.py`: `identity`, `gather`, `total`, `mean`, `min`, `max`,
+`count`, `rank`, `shift`, called like a user's, gaps left out as pandas
+does, a gap returned as an absent cell):
+
+| Written | Opens into |
+|---|---|
+| `x.sum()`, `.mean()`, `.min()`, `.max()`, `.count()` | `core.total` (`mean`, …)`[mod.input.nest("values", over="all"), mod.calls.once()](values=x)`: one row |
+| `x.sum(by="k")`, … | `[nest("values", over="group"), each_group(by=wf["p"]["k"]), place("new_row")]`: one row per group |
+| `x.cumsum(by=, window=n)` | `core.total[nest("values", over=window(n-1, by=…)), each_row, place("row")]`; no `window`, `window()` from the first row |
+| `x.rank(by=)` | `core.rank[nest("values", over="all" \| group(by=…)), each_row, place("row")](value=x, values=x)`: ties share their average |
+| `x.shift(n, by=)` | `core.shift[nest("values", over=window(n, by=…)), each_row, place("row")](values=x, n=n)`: a gap with fewer than n before |
+
+Checked against pandas (a property, with gaps). **Proposed** (where
+pandas isn't consistent with itself): a total leaves gaps out and a total
+of nothing is 0, so `cumsum` gives a gap's row the total so far and a
+window of only gaps 0, where pandas gives a gap; said when opened.
+**As an argument** (`f[mod.map()](x=…, s=wf["p"]["x"].sum())`): next;
+refused for now, naming the step to write. The canonical form has no
+methods: one given to a canonical expression is refused, naming what to
+write.
 
 **Still to map:** `copy` (lineage made data), `auto` (the resolver writing
 the most likely call, and saying why), and the missing ones above

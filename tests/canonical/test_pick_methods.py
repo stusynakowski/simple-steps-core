@@ -103,3 +103,92 @@ def test_tolist_matches_pandas(data, n):
                  f["x"].rolling(n, min_periods=1).sum().tolist())
     assert close(ran(TOTAL[mod.map()](xs=X.tolist(window=n, by="k")), f),
                  f.groupby("k")["x"].transform(lambda s: s.rolling(n, min_periods=1).sum()).tolist())
+
+
+# ── the methods that compute: core's cell tools, each method a step of its own ─
+from simple_steps_core.canonical import core, from_text  # noqa: E402
+from simple_steps_core.canonical.kernel import Kernel  # noqa: E402
+
+AGGREGATES = ("sum", "mean", "min", "max", "count")
+
+
+def step(computed, frame=P):
+    r = run(opened(computed, frame).expression, {"p": Table.of(frame, id="P")}, "s")
+    assert r.output is not None and not r.problems, r.problems
+    return r.output.frame()
+
+
+def test_an_aggregate_is_one_row_or_one_per_group():
+    assert to_text(opened(X.sum()).expression) == \
+        'core.total[mod.input.nest("values", over="all"), mod.calls.once()](values=wf["p"]["x"])'
+    assert to_text(opened(X.mean(by="k")).expression) == (
+        'core.mean[mod.input.nest("values", over="group"), mod.calls.each_group(by=wf["p"]["k"]), '
+        'mod.output.place("new_row")](values=wf["p"]["x"])')
+    assert step(X.sum())["s"].tolist() == [6.0]
+
+
+def test_the_per_row_ones_keep_the_rows():
+    assert to_text(opened(X.cumsum()).expression) == (
+        'core.total[mod.input.nest("values", over=window()), mod.calls.each_row(), '
+        'mod.output.place("row")](values=wf["p"]["x"])')
+    assert to_text(opened(X.rank(by="k")).expression) == (
+        'core.rank[mod.input.nest("values", over=group(by=wf["p"]["k"])), mod.calls.each_row(), '
+        'mod.output.place("row")](value=wf["p"]["x"], values=wf["p"]["x"])')
+    assert to_text(opened(X.shift(2)).expression) == (
+        'core.shift[mod.input.nest("values", over=window(2)), mod.calls.each_row(), '
+        'mod.output.place("row")](values=wf["p"]["x"], n=2)')
+    o = opened(X.cumsum(window=2))
+    assert 'over=window(1)' in to_text(o.expression)
+    assert any("pandas gives a gap" in s for s in o.said)            # where it differs, said
+
+
+def test_the_canonical_text_reads_back():
+    for c in (X.sum(), X.mean(by="k"), X.cumsum(window=3, by="k"), X.rank(), X.shift(by="k")):
+        e = opened(c).expression
+        assert from_text(to_text(e)) == e
+
+
+def test_as_a_kernel_step():
+    k = Kernel()
+    k["p"] = P
+    k["q"] = Pick("p", columns="x").cumsum()
+    k.run("q")
+    assert k.table("q").frame()["q"].tolist() == [1.0, 3.0, 6.0]
+
+
+def test_methods_refuse_what_they_cant_do():
+    with pytest.raises(TypeError, match=r'one column'):
+        Pick("p").sum()
+    with pytest.raises(TypeError, match="shift"):
+        X.shift(0)
+    o = open_(SHARE[mod.map()](X, ys=Y.sum()), {"p": schema_of(P)}, "s")
+    assert o.expression is None and "a step of its own" in str(o.problems[0])
+    with pytest.raises(TypeError, match="step of its own"):
+        core.total[mod.calls.once()](values=X.sum())
+
+
+def _same(a, b):
+    na = lambda v: v is None or v != v  # noqa: E731
+    return len(a) == len(b) and all((na(p) and na(q)) or (not na(p) and not na(q) and abs(p - q) < 1e-9)
+                                    for p, q in zip(a, b))
+
+
+@settings(max_examples=EXAMPLES_N, deadline=None)
+@given(st.lists(st.tuples(st.sampled_from("ab"), st.one_of(st.none(), st.integers(-5, 5).map(float))),
+                min_size=1, max_size=8), st.integers(1, 3))
+def test_methods_match_pandas(data, n):
+    f = pd.DataFrame(data, columns=["k", "x"]).astype({"x": float})
+    g = f.groupby("k", sort=False)["x"]
+    for m in AGGREGATES:
+        assert _same(step(getattr(X, m)(), f)["s"].tolist(), [getattr(f["x"], m)()]), m
+        mine = step(getattr(X, m)(by="k"), f).set_index("k")["s"]
+        assert _same(mine.tolist(), getattr(g, m)().reindex(mine.index).tolist()), m
+    assert _same(step(X.rank(), f)["s"].tolist(), f["x"].rank().tolist())
+    assert _same(step(X.rank(by="k"), f)["s"].tolist(), g.rank().tolist())
+    assert _same(step(X.shift(n), f)["s"].tolist(), f["x"].shift(n).tolist())
+    assert _same(step(X.shift(n, by="k"), f)["s"].tolist(), g.shift(n).tolist())
+    rolled = f["x"].rolling(n, min_periods=1).sum().fillna(0.0)   # only gaps: 0 here, a gap in pandas
+    assert _same(step(X.cumsum(window=n), f)["s"].tolist(), rolled.tolist())
+    full = f.dropna()                    # a gap row: pandas' cumsum gives a gap there, ours the total so far
+    assert _same(step(X.cumsum(), full)["s"].tolist(), full["x"].cumsum().tolist())
+    assert _same(step(X.cumsum(by="k"), full)["s"].tolist(), full.groupby("k")["x"].cumsum().tolist())

@@ -178,8 +178,8 @@ class Kernel:
         (identity.md §2). Runs nothing."""
         if not isinstance(name, str) or not name.isidentifier():
             raise ValueError(f"a step's name is a Python name, not {name!r}")
-        from .surface import TableWritten, Written, open_
-        if isinstance(value, (Written, TableWritten)):     # a shorthand: opened, its choices said
+        from .surface import Computed, TableWritten, Written, open_
+        if isinstance(value, (Written, TableWritten, Computed)):     # a shorthand: opened, its choices said
             schemas = {s: sc for s, sc in self._schemas_before(name).items()}
             opened = open_(value, schemas, name)
             if opened.expression is None:

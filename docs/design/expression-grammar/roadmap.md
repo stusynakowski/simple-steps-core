@@ -10,7 +10,7 @@
 **The one-line state:** the new core (phase 3) is **built**; phase 4, the
 shorthand map, is **about half built**. Today's engine is untouched and
 still what the app runs on. Branch `core-handover`, last commit `487068b`,
-every check green (1581 tests passed, 6 known failures; core asks 36/39;
+every check green (1587 tests passed, 6 known failures; core asks 36/39;
 the core-asks probe 85/85).
 
 ### Where the new core is
@@ -34,7 +34,8 @@ the core-asks probe 85/85).
 | `percolumn.py`, `sweep.py` | one call per column; one call per combination |
 | `kernel.py` | the kernel: workflow + store, every state read off them (foundation 1); swappable store (hook 6) |
 | `saving.py`, `loading.py` | a session as a folder (saving.md §9); `core.load_table` |
-| `surface.py` | **phase 4**: the resolver (R1–R8) and the shorthands |
+| `surface.py` | **phase 4**: the resolver (R1–R8), the shorthands, the methods on picks |
+| `cells.py` | core's cell tools: `identity`, `gather`, `total`, `mean`, `min`, `max`, `count`, `rank`, `shift` |
 
 ### What's next, in the order agreed (owner, 2026-11-30)
 
@@ -53,12 +54,14 @@ the core-asks probe 85/85).
      `wf["p"]["y"].tolist()`, `.tolist(by="k")`, `.tolist(window=n)` open
      into `mod.input.nest("ys", over="all" | group(by=…) | window(n-1))`
      (n rows counting this one, as pandas; said), checked against pandas.
-   - **a column computed from the pick** (pandas-style): `.cumsum()`,
-     `.rank()`, `.sum(by=)`, `.mean(by=)`, `.shift(n)`, each opening into
-     one of core's cell tools at a scope, e.g. `.cumsum()` into
-     `core.total[mod.input.nest(…, over=window()), mod.calls.each_row(),
-     mod.output.place("row")]`. Needs core's cell tools (`identity`,
-     `gather`, `total`, and one per method that isn't a total), not built.
+   - **a column computed from the pick** (pandas-style): **built as a
+     step of its own** (2026-11-30): `.sum`, `.mean`, `.min`, `.max`,
+     `.count` (one row, or one per group), `.cumsum`, `.rank`, `.shift`
+     (the pick's rows), each opening into one of core's cell tools
+     (`canonical/cells.py`) at a scope (shorthands.md). **Next: as an
+     argument**, which opens into a step of its own that the call reads.
+     **Proposed**: a total of nothing is 0, so `cumsum` differs from pandas
+     at a gap's row and on a window of only gaps (said).
    **Decided** (owner, 2026-11-30): the list `.tolist`, `.sum`, `.mean`,
    `.min`, `.max`, `.count`, `.cumsum`, `.rank`, `.shift`, pandas' names,
    each with `by=`, the cumulative ones `window=` ("those look like a good
@@ -96,6 +99,8 @@ the core-asks probe 85/85).
 ### Open with the owner
 
 - The spellings in step 1 above.
+- A total of nothing is 0 (`cumsum`'s gaps, above), and a method used as
+  an argument: the name of the step it opens into.
 - The **run defaults** listed 2026-11-29, treated as accepted: `keep_if` on
   a failed test keeps the row's values with every cell marked failed; a
   gap in a group-by column is its own group; a list unnested into columns

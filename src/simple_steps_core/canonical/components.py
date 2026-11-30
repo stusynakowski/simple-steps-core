@@ -239,6 +239,40 @@ class Pick:
         from .surface import Packed
         return Packed.of(self, by, window)
 
+    # the methods that compute (owner, 2026-11-30), each opening into one of
+    # core's cell tools (cells.py) at a scope: one row, or one per group, for
+    # an aggregate; this pick's rows for the rest. In the table's current order.
+    def sum(self, by: Any = None) -> Any:
+        return self._computed("sum", by)
+
+    def mean(self, by: Any = None) -> Any:
+        return self._computed("mean", by)
+
+    def min(self, by: Any = None) -> Any:
+        return self._computed("min", by)
+
+    def max(self, by: Any = None) -> Any:
+        return self._computed("max", by)
+
+    def count(self, by: Any = None) -> Any:
+        return self._computed("count", by)
+
+    def cumsum(self, by: Any = None, window: int | None = None) -> Any:
+        """The running total from the first row (``window=n``: of the *n*
+        rows ending at this one, as pandas' ``rolling(n).sum()``)."""
+        return self._computed("cumsum", by, window=window)
+
+    def rank(self, by: Any = None) -> Any:
+        return self._computed("rank", by)
+
+    def shift(self, n: int = 1, by: Any = None) -> Any:
+        """The cell *n* rows before; a gap when there aren't *n*."""
+        return self._computed("shift", by, n=n)
+
+    def _computed(self, method: str, by: Any, **settings: Any) -> Any:
+        from .surface import Computed
+        return Computed.of(self, method, by, **settings)
+
 
 def _row_number(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
@@ -374,7 +408,8 @@ class Parameter:
 CORE_TOOLS: frozenset[str] = frozenset({
     "take", "nest", "unnest", "combine", "append", "align", "join", "cross",
     "lookup", "convert", "rename", "pivot", "unpivot", "fill",
-    "identity", "gather", "total", "load_table",
+    "identity", "gather", "total", "mean", "min", "max", "count", "rank", "shift",
+    "load_table",
 })
 
 
@@ -436,6 +471,10 @@ class _Core:
         if name == "load_table":                         # core's own, with a function
             from .loading import load_table
             t = Tool.of(load_table)
+            return Tool(t.name, t.parameters, t.returns, t.fn, core=True)
+        from .cells import CELL_TOOLS
+        if name in CELL_TOOLS:                           # core's cell tools (cells.py), called like a user's
+            t = Tool.of(CELL_TOOLS[name], name)
             return Tool(t.name, t.parameters, t.returns, t.fn, core=True)
         return Tool(name, core=True)
 

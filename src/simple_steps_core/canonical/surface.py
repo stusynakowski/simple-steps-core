@@ -145,6 +145,84 @@ class Packed:
         return f"mod.input.nest(\"…\", over={_value_text(self.over)})"
 
 
+#: a method that computes: the core cell tool it opens into. An aggregate is
+#: one row (or one per group); the rest keep the pick's rows.
+METHODS = {"sum": "total", "mean": "mean", "min": "min", "max": "max", "count": "count",
+           "cumsum": "total", "rank": "rank", "shift": "shift"}
+AGGREGATES = frozenset({"sum", "mean", "min", "max", "count"})
+
+
+@dataclass(frozen=True)
+class Computed:
+    """``wf["p"]["x"].cumsum()``: a method on a pick that computes, opening
+    into one of core's cell tools (cells.py). A step of its own for now
+    (``k["q"] = wf["p"]["x"].cumsum()``); as an argument, next."""
+
+    pick: Pick
+    method: str
+    by: Pick | None = None
+    window: int | None = None
+    n: int = 1
+    is_method_on_pick = True
+
+    @classmethod
+    def of(cls, pick: Pick, method: str, by: Any, window: int | None = None, n: int = 1) -> "Computed":
+        if not isinstance(pick.columns, str):
+            raise TypeError(f'{method}() computes from one column: wf["{pick.step}"]["…"].{method}()')
+        if isinstance(by, str):
+            by = Pick(pick.step, pick.rows, by)
+        if by is not None and not isinstance(by, Pick):
+            raise TypeError(f"{method}(by=…) takes a column's name or a pick, not {by!r}")
+        if window is not None and (isinstance(window, bool) or not isinstance(window, int) or window < 1):
+            raise TypeError(f"{method}(window=n): n is 1 or more rows, counting this one, not {window!r}")
+        if method == "shift" and (isinstance(n, bool) or not isinstance(n, int) or n < 1):
+            raise TypeError(f"shift(n): n is 1 or more rows before this one, not {n!r} "
+                            f"(a row after comes later)")
+        return cls(pick, method, by, window, n)
+
+    @property
+    def written(self) -> str:
+        args = [f"{self.n}"] if self.method == "shift" and self.n != 1 else []
+        if self.by is not None:
+            args.append(f"by={_shown(self.by)}")
+        if self.window is not None:
+            args.append(f"window={self.window}")
+        return f"{_shown(self.pick)}.{self.method}({', '.join(args)})"
+
+    @property
+    def fix(self) -> str:
+        return f'it as a step of its own: k["q"] = {self.written}'
+
+    def expression(self, said: list) -> Expression:
+        from .components import Group, Literal, Window, core
+        tool = getattr(core, METHODS[self.method])
+        values = mod.input.nest("values", over="group" if self.by is not None else "all")
+        if self.method in AGGREGATES:
+            if self.by is None:
+                return tool[values, mod.calls.once()](values=self.pick)
+            return tool[values, mod.calls.each_group(by=self.by),
+                        mod.output.place("new_row")](values=self.pick)
+        if self.method == "cumsum":
+            n = None if self.window is None else self.window - 1
+            if self.window is not None:
+                said.append(f"window={self.window}: {self.window} rows counting this one, as pandas' "
+                            f"rolling, so window({n})")
+            said.append("cumsum: a gap is left out of the total, so a gap's row gets the total so far, "
+                        "and a window of only gaps totals 0 (pandas gives a gap in both)")
+            over = Window(n, self.by)
+        elif self.method == "shift":
+            over = Window(self.n, self.by)
+        else:                                                    # rank: among the row's scope
+            over = "all" if self.by is None else Group(self.by)
+        each = [mod.input.nest("values", over=over), mod.calls.each_row(), mod.output.place("row")]
+        binds: dict[str, Any] = {"values": self.pick}
+        if self.method == "rank":
+            binds = {"value": self.pick, "values": self.pick}
+        if self.method == "shift":
+            binds["n"] = Literal(self.n)
+        return tool[tuple(each)](**binds)
+
+
 @dataclass(frozen=True)
 class SurfaceApplied:
     """``tool[mod.map()]``: a shorthand waiting for its arguments."""
@@ -216,6 +294,10 @@ def open_(w: Any, schemas: Mapping[str, Schema], step: str) -> Opened:
     """*w* opened into its one canonical form."""
     said: list[str] = []
     problems: list[Problem] = []
+    if isinstance(w, Computed):
+        e = w.expression(said)
+        said.insert(0, f"{w.written} opens into core.{METHODS[w.method]}")
+        return Opened(e, tuple(said), ())
     if isinstance(w, TableWritten):
         e = _table(w, schemas, said, problems)
         return Opened(e, tuple(said), tuple(problems))
@@ -308,6 +390,11 @@ def _bind(w: Written, schemas: Mapping[str, Schema], said: list, problems: list,
     packs = {} if packs is None else packs
 
     def unpack(name: str, value: Any) -> Any:
+        if isinstance(value, Computed):
+            problems.append(Problem(
+                "RP0", f"{name}={value.written}: a computed method as an argument comes next; for now "
+                       f"it is a step of its own", f'k["q"] = {value.written}, then {name}=wf["q"]["q"]'))
+            return value.pick
         if isinstance(value, Packed):
             packs[name] = value
             return value.pick
