@@ -75,6 +75,13 @@ this call covers", three things under one word).
 
 `"group"` alone under `each_row` is refused, naming the fix (`by=`).
 
+**`window(n=None, by=None)`** (owner, 2026-11-30: "yes extend, though it will
+typically be fixed"): `window(3)` is this row and the 3 before (lag,
+rolling); **`window()`**, no `n`, every row from the first (`cumsum`,
+`expanding`); **`by=wf["p"]["k"]`** keeps the window inside the row's group
+(`groupby().cumsum()`, a rolling mean per group). In the table's current
+order: sort with `take` first.
+
 **Taking rows and columns is the pick's job** (the address's row and column
 parts), so it has no input modifier.
 

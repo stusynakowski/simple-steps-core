@@ -120,6 +120,13 @@ its lineage naming it; a taken row keeps its id across reruns. A property:
 every take conforms to its plan, its rows sorted by its keys (gaps last)
 and distinct.
 
+### G.2 Sampling (owner, 2026-11-30: "yeah, we will need a seed")
+
+`core.take(table=…, sample=10, seed=1)`: n rows drawn at random, **`seed=`
+required**, so the same inputs give the same rows and a rerun reuses its
+result. Drawn after the pick, before sort and distinct; their order kept as
+in the table. `sample=` above the row count: refused, naming the count.
+
 ## H. The three places
 
 | Place | Take there |

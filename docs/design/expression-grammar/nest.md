@@ -67,9 +67,11 @@ mod.collapse(by="tags")          # tags holds lists: refused, naming the reading
 | **NS9** | **Nest columns (pack): a gap becomes a missing key**; `None` stays a key holding `None`. Widen undoes it exactly (widen.md U13, U14) | **both became `None` (NF2)**; holds since F1 (run 2026-11-29) | `NaN`, `None` | **decided** (owner, 2026-11-29: "yes"); **built**, pinned by tests/unit/test_pack_gaps.py |
 | **NS10** | **Nest rows: a gap inside the list is core's own marker**, never shown as a value, and **expand turns it back into absent**, so nest and expand undo each other exactly | **becomes `None` (NF2)**: then expand gives `None` back, not absent | `<NA>` | **decided** (owner, 2026-11-23: "turn back into absent"); **a tool given the list sees `None`** in the marker's slot (owner, 2026-11-29); built in the new core (phase 3), a strict xfail until then |
 
-**NS23** (proposed, 2026-11-29, found building `core.nest(by=…)`): a
-column that is neither nested nor a key is **left out, and said**: one row
-per group has no single value for it. To keep it, nest it, or make it a key.
+**NS23** (decided, owner, 2026-11-30: "spit an error … it's good to return an
+error, not to assume that"): a column that is neither nested nor a key is
+**refused when declared**, naming it: one row per group has no single value
+for it, so nothing is assumed. The fix is named: nest it, make it a key, or
+pick only the columns wanted (`table=wf["p"][["k", "x"]]`).
 
 ## C. Types, lineage, names
 
