@@ -146,6 +146,14 @@ class _Outcome:
 _PENDING = CellState("pending", "cancelled")
 
 
+class _StepFails(Exception):
+    """The step can't run on this data: one problem, named."""
+
+    def __init__(self, problem: Problem) -> None:
+        super().__init__(str(problem))
+        self.problem = problem
+
+
 class _Runner:
     def __init__(self, e, inputs, step, pl, planner, resources, on_event, cancel, table_id,
                  previous=None):
@@ -171,14 +179,37 @@ class _Runner:
                             (False, None))
         self.converts = {m.arg("param"): m.arg("to") for m in e.of_class("input") if m.word == "convert"}
         self.groupings: dict[str, tuple[dict, list]] = {}
+        self._taken: dict[tuple, list[int]] = {}
 
     # ── the rows the calls go over ──────────────────────────────────────────
+    def ids(self, pick: Pick, table: Table) -> list[int]:
+        """The row ids a pick takes, in order. A condition's undecided rows
+        are dropped and said (TK9); a test that can't be made fails the step
+        (TK8), naming the values."""
+        from .rows import Condition, evaluate
+        if not isinstance(pick.rows, Condition):
+            return _row_ids(pick, table)
+        key = (pick.step, id(pick.rows))
+        if key not in self._taken:
+            taken = evaluate(pick.rows, table, list(table.row_ids), pick.step)
+            if taken.failed:
+                r, why = taken.failed[0]
+                raise _StepFails(Problem("TK8", f"{pick.step!r} row {table.row_number(r)}: {why}"))
+            if taken.undecided:
+                first = ", ".join(str(table.row_number(r)) for r in taken.undecided[:5])
+                self.warnings.append(
+                    f"TK9: {len(taken.undecided)} row{'s' if len(taken.undecided) != 1 else ''} of "
+                    f"{pick.step!r} couldn't be decided (a gap) and {'were' if len(taken.undecided) != 1 else 'was'} "
+                    f"dropped: row{'s' if len(taken.undecided) != 1 else ''} {first}")
+            self._taken[key] = list(taken.kept)
+        return self._taken[key]
+
     def source_rows(self) -> tuple[Table | None, list[int]]:
         if self.p.source is None:
             return None, []
         pick, _ = self.p.source
         table = self.inputs[pick.step]
-        return table, _row_ids(pick, table)
+        return table, self.ids(pick, table)
 
     def grouping(self, name: str, table: Table, rows: list[int], column: str
                  ) -> tuple[dict[int, int], list[list[int]]]:
@@ -208,6 +239,12 @@ class _Runner:
         return [(0, rows)]
 
     def go(self) -> Run:
+        try:
+            return self._go()
+        except _StepFails as e:
+            return Run(None, self.plan, (e.problem,), tuple(self.warnings))
+
+    def _go(self) -> Run:
         table, rows = self.source_rows()
         units = self.units(table, rows)
         outcomes: list[_Outcome] = []
@@ -299,7 +336,7 @@ class _Runner:
 
     def nested_rows(self, over, unit, members, src, rows, pick, table) -> list[int]:
         if over == "all":
-            return _row_ids(pick, table)
+            return self.ids(pick, table)
         if over == "group":                           # this call's group
             return members
         if isinstance(over, Group):                   # this row's group, by its key
@@ -583,7 +620,7 @@ class _Runner:
             if not isinstance(a.source, Pick):
                 continue
             table = self.inputs[a.source.step]
-            all_rows[table.id] = tuple(_row_ids(a.source, table))
+            all_rows[table.id] = tuple(self.ids(a.source, table))
             over = a.nest.arg("over", "all") if a.nest is not None else None
             if over is None:
                 scope = "row"

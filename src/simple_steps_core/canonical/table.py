@@ -338,6 +338,8 @@ class Held:
     numbers: tuple[int, ...] | None
     column_ids: tuple[int, ...] | None
     replaced: int
+    #: a condition's columns, by name as written and their column ids
+    condition_columns: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -367,7 +369,10 @@ def hold(pick: Pick, table: Table) -> Held:
     names = (None if pick.columns is None else
              (pick.columns,) if isinstance(pick.columns, str) else pick.columns)
     column_ids = None if names is None else tuple(table.column_id(n) for n in names)
-    return Held(pick, table.id, row_ids, numbers, column_ids, table.replaced)
+    from .rows import Condition, columns_of
+    in_condition = (tuple((n, table.column_id(n)) for n in columns_of(pick.rows))
+                    if isinstance(pick.rows, Condition) else ())
+    return Held(pick, table.id, row_ids, numbers, column_ids, table.replaced, in_condition)
 
 
 def resolve(held: Held, table: Table) -> Resolved:
@@ -389,6 +394,15 @@ def resolve(held: Held, table: Table) -> Resolved:
         else:
             columns = names[0] if isinstance(pick.columns, str) else tuple(names)
     rows: Any = pick.rows
+    if held.condition_columns:                       # a condition follows a rename, by id
+        from .rows import renamed
+        now = {old: table.name_of(cid) for old, cid in held.condition_columns}
+        gone = [old for old, new in now.items() if new is None]
+        if gone:
+            problems.append(Problem("ID2", f"the column {gone[0]!r} that the condition on "
+                                           f"{pick.step!r} reads is gone"))
+        else:
+            rows = renamed(rows, {o: n for o, n in now.items() if o != n})
     row_ids = held.row_ids
     if held.row_ids is not None:
         replaced = table.replaced != held.replaced
@@ -415,9 +429,12 @@ def resolve(held: Held, table: Table) -> Resolved:
     if problems:
         return Resolved(None, None, tuple(problems), tuple(warnings))
     now = Pick(pick.step, rows, columns)
+    from .rows import columns_of as _cols_of, Condition as _Condition
     again = Held(now, table.id, row_ids,
                  None if held.row_ids is None else ((rows,) if isinstance(rows, int) else rows),
-                 held.column_ids, table.replaced)
+                 held.column_ids, table.replaced,
+                 tuple((n, table.column_id(n)) for n in _cols_of(rows))
+                 if isinstance(rows, _Condition) else ())
     return Resolved(now, again, (), tuple(warnings))
 
 

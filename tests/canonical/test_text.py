@@ -138,9 +138,22 @@ literals = st.recursive(scalars, lambda inner: st.one_of(
     st.dictionaries(st.one_of(st.text(max_size=4), st.integers(-9, 9)), inner, max_size=3)),
     max_leaves=6)
 row_number = st.integers(-50, 50)
+from simple_steps_core.canonical.rows import All, Any_, Col, Not, RowOf, Test  # noqa: E402
+
+tests_ = st.builds(Test, st.one_of(st.builds(Col, st.text(min_size=1, max_size=4)),
+                                   st.builds(RowOf, st.text(min_size=1, max_size=4))),
+                   st.sampled_from(["==", "!=", "<", "<=", ">", ">="]),
+                   st.one_of(st.none(), st.booleans(), st.integers(-9, 9), st.text(max_size=3),
+                             st.floats(allow_nan=False, allow_infinity=False))) | st.builds(
+    Test, st.builds(Col, st.text(min_size=1, max_size=4)), st.just("isin"),
+    st.lists(st.one_of(st.integers(-9, 9), st.text(max_size=2)), max_size=3).map(tuple))
+conditions = st.recursive(tests_, lambda inner: st.one_of(
+    st.builds(Not, inner),
+    st.lists(inner, min_size=2, max_size=3).map(lambda ps: All(tuple(ps))),
+    st.lists(inner, min_size=2, max_size=3).map(lambda ps: Any_(tuple(ps)))), max_leaves=4)
 picks = st.builds(
     Pick, st.text(min_size=1, max_size=6),
-    st.one_of(st.none(), row_number, st.lists(row_number, max_size=3),
+    st.one_of(st.none(), row_number, st.lists(row_number, max_size=3), conditions,
               st.builds(slice, st.one_of(st.none(), row_number), st.one_of(st.none(), row_number))),
     st.one_of(st.none(), st.text(max_size=5), st.lists(st.text(max_size=5), min_size=1, max_size=3)))
 values = st.one_of(literals, picks, st.builds(Resource, st.text(min_size=1, max_size=5)),

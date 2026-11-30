@@ -293,7 +293,10 @@ def run_cases(draw):
     table = Table.of(pd.DataFrame(data) if n else pd.DataFrame({c: pd.Series(dtype=object) for c in data}),
                      id="P")
     names = list(data)
-    col = lambda: Pick("p", columns=draw(st.sampled_from(names)))  # noqa: E731
+    from simple_steps_core.canonical.rows import Col, Not, Test
+    part = draw(st.sampled_from([None, Test(Col("g"), "==", "a"), Test(Col("g"), "isin", ("b",)),
+                                 Not(Test(Col("g"), "==", "a"))]))          # one rows part for all
+    col = lambda: Pick("p", part, draw(st.sampled_from(names)))  # noqa: E731
     calls = draw(st.sampled_from(["each_row", "each_group", "once"]))
     tool = draw(st.sampled_from(TOOLS_EACH_ROW + TOOLS_LIST if calls == "each_row" else TOOLS_LIST))
     mods, bindings = [], {}
@@ -307,9 +310,9 @@ def run_cases(draw):
             mods.append(mod.input.nest(p.name, over="all"))
         elif tool in TOOLS_LIST:
             mods.append(mod.input.nest(p.name, over=draw(st.sampled_from(
-                [Group(Pick("p", columns="g")), Window(1)]))))      # "all" alone: RP2
+                [Group(Pick("p", part, "g")), Window(1)]))))      # "all" alone: RP2
     mods.append(mod.calls.each_row() if calls == "each_row" else mod.calls.once() if calls == "once"
-                else mod.calls.each_group(by=Pick("p", columns="g")))
+                else mod.calls.each_group(by=Pick("p", part, "g")))
     if calls == "each_row" and tool.name == "hot" and draw(st.booleans()):
         mods.append(mod.output.keep_if())
     else:

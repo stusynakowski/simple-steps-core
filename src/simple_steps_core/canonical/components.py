@@ -207,12 +207,13 @@ class Pick:
             rows = tuple(rows)
         if isinstance(columns, list):
             columns = tuple(columns)
-        if not (rows is None or _row_number(rows)
+        from .rows import Condition
+        if not (rows is None or _row_number(rows) or isinstance(rows, Condition)
                 or (isinstance(rows, slice) and rows.step is None
                     and all(b is None or _row_number(b) for b in (rows.start, rows.stop)))
                 or (isinstance(rows, tuple) and all(_row_number(r) for r in rows))):
-            raise TypeError(f"a pick's rows are a row number, a range or a list of row "
-                            f"numbers (for now), not {self.rows!r}")
+            raise TypeError(f"a pick's rows are a row number, a range, a list of row "
+                            f"numbers or a condition, not {self.rows!r}")
         if not (columns is None or isinstance(columns, str)
                 or (isinstance(columns, tuple) and columns
                     and all(isinstance(c, str) for c in columns))):

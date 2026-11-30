@@ -95,8 +95,7 @@ spec is its table id, its data in the run key. Picks follow their rows and
 renamed columns, the text showing their numbers now. The store is a part
 (hook 6: `get`, `put`, `latest`). Undo is free. The law L40c as a property
 at 20,000: after any edits and runs, a fresh kernel with the same workflow
-and store reaches the same states. **Next:** core's own tools (take, join,
-…) on the new core, each primitive against its page; then saving.
+and store reaches the same states. **Conditions in picks** (2026-11-29, `canonical/rows.py`): `wf["p"][cols["age"] > 60]`, `&`, `|`, `~`, `.isin`, `row["p"]` of the step's own rows, as data never run; TK7, TK8 (refused when the type is known, else the step fails naming the value), TK9 (a gap: dropped and said), TK20 (lists and dicts: refused until `key(…, read=…)`); one form (`&` and `|` flattened); a condition's columns follow a rename by id. Lineage tests on another step's rows: later (RP0). **Next:** core's own tools (take, join, …) on the new core, each primitive against its page; then saving.
 
 **How the owner works** (memory, and these pages): small pieces; a test
 that fails before; every check (`scripts/sweep.py`); the stress run before a

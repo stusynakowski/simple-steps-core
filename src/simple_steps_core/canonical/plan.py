@@ -127,7 +127,7 @@ class _Planner:
         if schema is None:
             return None
         columns = self.columns_of(src, schema)
-        if columns is None:
+        if columns is None or not self.condition_fits(src, schema):
             return None
         convert = next((m.arg("to") for m in self.e.of_class("input")
                         if m.word == "convert" and m.arg("param") == param), None)
@@ -162,6 +162,31 @@ class _Planner:
             known = ", ".join(sorted(self.inputs)) or "none"
             self.problems.append(Problem("C2", f"no step {pick.step!r} to read (the steps: {known})"))
         return schema
+
+    def condition_fits(self, pick: Pick, schema: Schema) -> bool:
+        """A pick's condition: its columns there (C2), its tests decidable on
+        their types (TK8, TK20), its row tests on the pick's own step."""
+        from .rows import Condition, columns_of, steps_of, tests_of, type_problem
+        if not isinstance(pick.rows, Condition):
+            return True
+        missing = [n for n in columns_of(pick.rows) if schema.column(n) is None]
+        if missing and schema.columns_known:
+            self.problems.append(Problem("C2", f"the condition reads cols[{missing[0]!r}], which "
+                                               f"{pick.step!r} doesn't have",
+                                         f"its columns: {', '.join(schema.names) or 'none'}"))
+            return False
+        other = [s for s in steps_of(pick.rows) if s != pick.step]
+        if other:
+            self.problems.append(Problem("RP0", f"a test on {other[0]!r}'s row numbers (lineage) "
+                                                f"comes later; row[{pick.step!r}] works now"))
+            return False
+        for t in tests_of(pick.rows):
+            col = schema.column(t.on.name) if hasattr(t.on, "name") else None
+            why = type_problem(t, col.type if col is not None else None)
+            if why is not None:
+                self.problems.append(Problem("TK20" if "TK20" in why else "TK8", why))
+                return False
+        return True
 
     def columns_of(self, pick: Pick, schema: Schema) -> tuple[Column, ...] | None:
         if pick.columns is None:
@@ -361,10 +386,13 @@ class _Planner:
 # ── helpers ─────────────────────────────────────────────────────────────────
 
 def _rows_of(source: tuple[Pick, Schema]) -> Rows:
+    from .rows import Condition
     pick, schema = source
     rows, n = pick.rows, schema.rows
     if rows is None:
         return n
+    if isinstance(rows, Condition):
+        return Rows(0, n.at_most)                     # at most the input's (TK25)
     if isinstance(rows, int):
         return Rows.exactly(1)
     if isinstance(rows, tuple):

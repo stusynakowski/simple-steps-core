@@ -115,10 +115,13 @@ def _value_text(value: Any) -> str:
 
 
 def _pick_text(pick: Pick) -> str:
+    from .rows import Condition, condition_text
     text = f"wf[{_value_text(pick.step)}]"
     rows, columns = pick.rows, pick.columns
     if rows is not None:
-        if isinstance(rows, slice):
+        if isinstance(rows, Condition):
+            text += f"[{condition_text(rows)}]"
+        elif isinstance(rows, slice):
             text += f"[{'' if rows.start is None else rows.start}:{'' if rows.stop is None else rows.stop}]"
         elif isinstance(rows, tuple):
             text += f"[{_value_text(list(rows))}]"
@@ -276,6 +279,8 @@ class _Reader:
             self.refuse(node, str(e))
 
     def pick_part(self, node: ast.AST) -> tuple[str, Any]:
+        if _looks_like_condition(node):
+            return "rows", self.condition(node)
         if isinstance(node, ast.Slice):
             if node.step is not None:
                 self.refuse(node, "a range of rows has no step: start:stop")
@@ -286,6 +291,45 @@ class _Reader:
                                       and all(isinstance(v, str) for v in value)):
             return "columns", value
         return "rows", value
+
+    def condition(self, node: ast.AST) -> Any:
+        """A pick's condition: tests on cols[…] or row[…], joined by &, |, ~."""
+        from .rows import All, Any_, Col, Not, RowOf, Test
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.BitAnd, ast.BitOr)):
+            left, right = self.condition(node.left), self.condition(node.right)
+            kind = All if isinstance(node.op, ast.BitAnd) else Any_
+            parts = []
+            for side in (left, right):                 # (a & b) & c is one All
+                parts += list(side.parts) if isinstance(side, kind) else [side]
+            return kind(tuple(parts))
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Invert):
+            return Not(self.condition(node.operand))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
+                and node.func.attr == "isin" and len(node.args) == 1 and not node.keywords:
+            values = self.value(node.args[0])
+            if not isinstance(values, (list, tuple)):
+                self.refuse(node, ".isin takes a list of values")
+            return Test(self.operand(node.func.value), "isin", tuple(values))
+        if isinstance(node, ast.Compare) and len(node.ops) == 1:
+            ops = {ast.Eq: "==", ast.NotEq: "!=", ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">",
+                   ast.GtE: ">="}
+            op = ops.get(type(node.ops[0]))
+            if op is None:
+                self.refuse(node, "a test is ==, !=, <, <=, >, >= or .isin([…])")
+            try:
+                return Test(self.operand(node.left), op, self.value(node.comparators[0]))
+            except TypeError as e:
+                self.refuse(node, str(e))
+        self.refuse(node, "a condition is tests on cols[\"…\"] or row[\"…\"] joined by &, | "
+                          f"and ~, each in brackets: found {_describe(node)}")
+
+    def operand(self, node: ast.AST) -> Any:
+        from .rows import Col, RowOf
+        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) \
+                and node.value.id in ("cols", "row") and isinstance(node.slice, ast.Constant) \
+                and isinstance(node.slice.value, str):
+            return Col(node.slice.value) if node.value.id == "cols" else RowOf(node.slice.value)
+        self.refuse(node, f"a test reads cols[\"…\"] or row[\"…\"]: found {_describe(node)}")
 
     def scope(self, node: ast.Call) -> Group | Window:
         try:
@@ -298,6 +342,14 @@ class _Reader:
             return Window(self.value(node.args[0]))
         except TypeError as e:
             self.refuse(node, str(e))
+
+
+def _looks_like_condition(node: ast.AST) -> bool:
+    return (isinstance(node, (ast.Compare, ast.UnaryOp)) and not (
+        isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub))
+        or (isinstance(node, ast.BinOp) and isinstance(node.op, (ast.BitAnd, ast.BitOr)))
+        or (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "isin"))
 
 
 def _describe(node: ast.AST) -> str:
