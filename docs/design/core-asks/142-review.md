@@ -35,9 +35,15 @@ they need to be mapped to the core framework `tool[modifiers](args)`."*
   canonical expression that meets the conditions).
 - **Data too** (owner, 2026-12-01: *"assigning a dataframe is basically
   loading the dataframe"*): `k["p"] = df` is a shorthand for loading it, and
-  opens into a load tool in the canonical form, like any source (the tool's
-  name proposed: `core.load_table(data=…)`, the same tool that loads a file
-  with `path=`; confirmed when built). No step is an exception.
+  opens into a load tool in the canonical form, like any source. No step is
+  an exception. **It must replicate from the text**, never a live object in
+  the expression (owner: *"since its already loaded into memory … you
+  wouldnt be able to replicate the workflow"*): **inline when small, a file
+  when not**. A small value that round-trips exactly through JSON is written
+  into the text, `core.load_table(data='{"n": [1, 2]}')`; anything else is
+  saved as Parquet in the session folder and loaded by path,
+  `core.load_table(path="data/p.parquet")`, its hash in the run key. (The
+  tool's name and the size limit are confirmed when built.)
 - **Every step expression is a valid Python expression; not every Python
   expression is a valid step expression** (owner, 2026-12-01). Core's reader
   takes only the forms that open into `tool[modifiers](args)` and refuses
@@ -47,7 +53,7 @@ they need to be mapped to the core framework `tool[modifiers](args)`."*
 
 | # | Decided (owner, 2026-12-01) |
 |---|---|
-| D0 | **A step is an expression defined in a workflow object**, in the canonical form `tool[modifiers](args)` (the principle above); a shorthand is stored as the canonical expression it opens into. Assigning data (`k["p"] = df`) is loading it: a load tool, like any source |
+| D0 | **A step is an expression defined in a workflow object**, in the canonical form `tool[modifiers](args)` (the principle above); a shorthand is stored as the canonical expression it opens into. Assigning data (`k["p"] = df`) is loading it: a load tool, like any source, made replicable from the text: inline JSON when small, a Parquet file in the session folder when not |
 | D1 | **A plain call of a tool runs its function** (`scale(3)`), to explore before making a step: it is not a step. A step always has the canonical form's brackets, `scale[mod.map()](…)`; core's reader refuses a bracketless call as a step, naming the fix |
 | D2 | **`k.explore(text, rows=…)`**: opens the formula to its canonical expression exactly as assigning would, and runs it on the workflow's data without assigning it (no step, no store, no version change), the UI's "just run it"; "add as a step" sends the same text as an edit |
 | D3 | The new API lives in `simple_steps_core.lang` (pure, no pandas) and `simple_steps_core.engine` until 2.0; at 2.0 the top level re-exports what a terminal types |
