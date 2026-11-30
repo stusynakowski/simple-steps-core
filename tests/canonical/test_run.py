@@ -187,6 +187,18 @@ def test_a_gap_nested_is_none_to_the_tool():
     assert seen == [[10.0, None, 200.0, 30.0]]
 
 
+def test_a_gap_marker_returned_is_an_absent_cell_never_a_value():
+    from simple_steps_core.canonical.types import GAP, is_gap
+
+    def gap(x: float) -> float | None:
+        return GAP
+    q = Table.of(pd.DataFrame({"x": [1.0, 2.0]}), id="Q")
+    out = run(Tool.of(gap)[mod.calls.each_row(), mod.output.place("row")](x=Pick("q", columns="x")),
+              {"q": q}, "s").output
+    assert all(v is not GAP and is_gap(v) for v in out.frame()["s"].tolist())   # core's marker never shown
+    assert [out.state(out.cell(i, "s")).state for i in range(2)] == ["absent", "absent"]
+
+
 def test_convert_by_convert_md_and_a_value_that_doesnt_convert_blocks_its_call():
     assert convert("1.5", float) == (1.5, None) and convert(2.0, int) == (2, None)
     assert convert(1.7, int)[1].endswith("(CV5)") and convert("yes", bool) == (True, None)

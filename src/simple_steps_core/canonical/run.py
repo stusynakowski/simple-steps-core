@@ -47,8 +47,8 @@ import pandas as pd
 from .components import Expression, Group, Literal, Pick, Resource, Window, strict
 from .conditions import Problem
 from .plan import KEY, Plan, _record_fields, planned
-from .table import CellId, CellState, Lineage, Table
-from .types import conforms, fits, for_tool, is_gap, schema_of
+from .table import ABSENT, CellId, CellState, Lineage, Table
+from .types import GAP, conforms, fits, for_tool, is_gap, schema_of
 
 
 # ── the run loop's hooks ────────────────────────────────────────────────────
@@ -756,6 +756,8 @@ class _Runner:
                 if name is None:
                     continue
                 value, st = v
+                if value is GAP:                    # core's marker returned: an absent cell, never shown
+                    value, st = None, st if st is not None else ABSENT
                 columns[name][i] = value
                 if st is not None:
                     states[(i, name)] = st
