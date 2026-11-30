@@ -178,7 +178,22 @@ class _Planner:
         schema = self.output(source)
         if self.problems or schema is None:
             return Plan(None, tuple(self.problems), tuple(self.warnings))
-        return Plan(replace(schema, rows_of=self.same_rows(source)), (), tuple(self.warnings))
+        return Plan(replace(schema, rows_of=self.same_rows(source), rows_from=self.rows_from(source)),
+                    (), tuple(self.warnings))
+
+    def rows_from(self, source: tuple[Pick, Schema] | None) -> tuple[str, ...]:
+        """The steps each output row came from exactly one row of: one call
+        per row, each output row from its call's row (kept, dropped, or
+        unnested into several: never several input rows into one)."""
+        if source is None or self.calls != "each_row":
+            return ()
+        out = {m.word: m for m in self.e.of_class("output")}
+        if out.get("place", mod.output.place("row")).arg("where") != "row" and "keep_if" not in out:
+            return ()
+        if "unnest" in out and out["unnest"].arg("into") == "table":
+            return ()
+        step = source[0].step
+        return tuple(dict.fromkeys((step, *source[1].rows_from, self.origin(step))))
 
     def same_rows(self, source: tuple[Pick, Schema] | None) -> str | None:
         """The step whose rows this step's are, one to one: one call per row
@@ -399,7 +414,7 @@ class _Planner:
                 if self.calls == "once":
                     continue                        # each given whole: any steps (R15)
                 if (self.calls == "each_row" and name in unnested and p.rows is None
-                        and self.origin(p.step) == self.origin(first.step)):
+                        and self.origin(p.step) in self.reach(first.step)):
                     self.matched.add(p.step)        # the call's rows, one to one (owner, 2026-11-30)
                     continue
                 self.problems.append(Problem(
@@ -409,6 +424,13 @@ class _Planner:
                 return None
         schema = self.inputs[first.step]
         return first, schema
+
+    def reach(self, step: str) -> set[str]:
+        """The steps each of *step*'s rows has exactly one row of: itself,
+        the steps it came from (Schema.rows_from), and their origins."""
+        s = self.inputs.get(step)
+        back = (step, *(s.rows_from if s is not None else ()))
+        return {x for b in back for x in (b, self.origin(b))}
 
     def origin(self, step: str) -> str:
         s = self.inputs.get(step)
