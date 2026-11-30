@@ -41,7 +41,9 @@ from .types import Schema
 #: The shorthands, each a verb: its settings. HOW says how a tool is called
 #: (one per call); WRAPS add to it (any number); TABLE verbs take a pick.
 HOW = {"map": (), "filter": (), "expand": ("keep",), "collapse": ("by",), "assign": (),
-       "sweep": None, "pipe": (), "source": ()}
+       "sweep": None, "pipe": (), "source": (),
+       # proposed (roadmap step 1, awaiting the owner's yes)
+       "transform": ("by",), "rolling": ("n", "by"), "expanding": ("by",)}
 WRAPS = {"retry": ("times",), "timeout": ("seconds",), "try_except": ("default",),
          "breaker": ("after",), "expect": ("rows",), "cast": None, "name": ("to",)}
 TABLE = {"select": ("columns", "rows"), "drop": ("columns",), "slice": ("start", "stop", "at"),
@@ -247,10 +249,18 @@ class _Verbs:
 
         def make(*names: Any, **settings: Any) -> Verb:
             allowed = VERBS[name]
-            if names and not (name == "sweep" or (name == "name" and len(names) == 1)):
+            if names and not (name == "sweep" or (name in ("name", "rolling") and len(names) == 1)):
                 raise TypeError(f"{name} takes its settings by name")
             if name == "name" and names:
                 settings = {"to": names[0], **settings}
+            if name == "rolling" and names:
+                settings = {"n": names[0], **settings}
+            if name == "rolling" and (isinstance(settings.get("n"), bool)
+                                      or not isinstance(settings.get("n"), int) or settings["n"] < 1):
+                raise TypeError(f"rolling(n): n is 1 or more rows, counting this one, not "
+                                f"{settings.get('n')!r}")
+            if name == "transform" and settings.get("by") is None:
+                raise TypeError("transform(by=…): the group whose value goes beside each row")
             if allowed is not None:
                 bad = [k for k in settings if k not in allowed]
                 if bad:
@@ -533,6 +543,26 @@ def _verb(verb: Verb | None, tool: Tool, bindings: dict, schemas: Mapping[str, S
             said.append(f"by ← {_shown(by)}, the step the arguments come from")
         mods = [mod.input.nest(n, over="group") for n, s in bindings.items() if isinstance(s, Pick)]
         return mods + [mod.calls.each_group(by=by), mod.output.place("new_row")], bindings
+    if verb.name in ("transform", "rolling", "expanding"):      # each row, beside it, over a scope
+        from .components import Group, Window
+        picks = [s for s in bindings.values() if isinstance(s, Pick)]
+        by = verb.arg("by")
+        if isinstance(by, str):
+            if not picks:
+                problems.append(Problem("RP2", f"{verb.name}(by=…) needs an argument giving the rows"))
+                return None
+            by = Pick(picks[0].step, picks[0].rows, by)
+            said.append(f"by ← {_shown(by)}, the step the arguments come from")
+        if verb.name == "transform":
+            over: Any = Group(by)
+        elif verb.name == "rolling":
+            n = verb.arg("n")
+            over = Window(n - 1, by)
+            said.append(f"rolling({n}): {n} rows counting this one, as pandas' rolling, so window({n - 1})")
+        else:
+            over = Window(None, by)
+        nests = [mod.input.nest(n_, over=over) for n_, s_ in bindings.items() if isinstance(s_, Pick)]
+        return nests + [mod.calls.each_row(), mod.output.place("row")], bindings
     problems.append(Problem("RP0", f"the shorthand {verb.name!r} comes later"))
     return None
 

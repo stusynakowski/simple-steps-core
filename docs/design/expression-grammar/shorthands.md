@@ -146,6 +146,15 @@ has it.
 
 | `wf["p"]["y"].tolist()`, `.tolist(by="k")`, `.tolist(window=n)`, `.tolist(window=n, by="k")` | that argument's `mod.input.nest("ys", over="all")`, `over=group(by=wf["p"]["k"])`, `over=window(n-1)`, `over=window(n-1, by=…)`: n rows counting this one, as pandas' `rolling(n)`, and said. It takes the place of the nest a verb would give that argument (under `collapse`, a whole column beside the group's). Checked against pandas (`sum`, `groupby().transform`, `rolling`) |
 
+**Proposed, on branch `phase4-proposed`** (built for review; awaiting the
+owner's yes before they land on `core-handover`):
+
+| Written | Opens into |
+|---|---|
+| `t[mod.transform(by="k")](wf["p"])` | each argument `nest(…, over=group(by=wf["p"]["k"]))`, `each_row`, `place("row")`: the group's value beside each row (pandas' `transform`) |
+| `t[mod.rolling(n, by=)](…)` | `nest(…, over=window(n-1, by=…))`, `each_row`, `place("row")`: n rows counting this one, as pandas' `rolling(n)`, said |
+| `t[mod.expanding(by=)](…)` | `nest(…, over=window(by=…))`, `each_row`, `place("row")`: every row from the first (pandas' `expanding`) |
+
 **Methods on picks** (owner, 2026-11-30: "pick needs to work"; the list
 "a good start"; a result usable as a step of its own or as an argument,
 "both are fine"; in the table's current order, as windows: "yes"):
