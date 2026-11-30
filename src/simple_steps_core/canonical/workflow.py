@@ -61,6 +61,10 @@ class Workflow:
         self._next_table = 0
         self._kernels: list[Any] = []              # the kernels running it, told of each change
         self._own: Any = None                      # its own kernel, built on first use (D31)
+        self._viewer: Any = None                   # plans from the types alone: the staged state (D34)
+        self.version = 0                           # one per change, each logged (D35)
+        self._log: list[LogEntry] = []
+        self._by = "python"                        # who makes changes now (D36)
 
     @property
     def steps(self) -> tuple[str, ...]:
@@ -108,6 +112,7 @@ class Workflow:
                 self._tell(self.steps[0])
             for k in self._kernels:
                 k._live.pop(name, None)
+            self._record("define", name, f"w.define({name!r}, {_settings_text(settings)})")
             return
         if rtype is None:
             raise TypeError(f"w.define({name!r}, <a resource type>, …): which type?")
@@ -121,6 +126,7 @@ class Workflow:
             self._tell(self.steps[0])
         for k in self._kernels:
             k._live.pop(name, None)
+        self._record("define", name, f"w.define({name!r}, {rt.name}, {_settings_text(settings)})")
 
     @property
     def resources(self) -> tuple[str, ...]:
@@ -148,6 +154,7 @@ class Workflow:
         (identity.md §2). Runs nothing."""
         if not isinstance(name, str) or not name.isidentifier():
             raise ValueError(f"a step's name is a Python name, not {name!r}")
+        written = _written(value)
         foreign = _foreign_pick(value, self)
         if foreign is not None:                    # workflows are isolated (owner, 2026-12-01, D32)
             raise ValueError(f"{name!r} reads step {foreign.step!r} of another workflow: workflows are "
@@ -157,6 +164,7 @@ class Workflow:
             self._set(name, value)
         finally:
             self._tell(name)
+        self._record("set", name, written)
 
     def _set(self, name: str, value: Any) -> None:
         import pandas as pd
@@ -236,6 +244,7 @@ class Workflow:
         step.data = out
         step.source = "inline" if inline_json(out.frame()) is not None else None   # edited: in step
         self._tell(name)
+        self._record("edit", name, None)
 
     def _before(self, first: str, then: str) -> None:
         """*first* moved just before *then*, when *then* is a step already."""
@@ -266,6 +275,74 @@ class Workflow:
     def _tell(self, name: str) -> None:
         for k in self._kernels:
             k._changed(name)
+        if self._viewer is not None:
+            self._viewer._changed(name)
+
+    # ── the staged state: from the types, no kernel needed (D34) ────────────
+    def plan(self, name: str) -> Any:
+        """Step *name*'s plan from the types alone: what assigning it gives,
+        before anything runs."""
+        if self._viewer is None:
+            from .kernel import Kernel
+            self._viewer = Kernel._viewing(self)
+        return self._viewer.plan(name)
+
+    def problems(self, name: str) -> tuple:
+        step = self._step(name)
+        if step.data is not None and not step.empty and step.source is None:
+            from .kernel import _in_memory
+            return (_in_memory(name),)
+        return tuple(self.plan(name).problems) if step.expression is not None else ()
+
+    def said(self, name: str) -> tuple[str, ...]:
+        return tuple(self._step(name).said)
+
+    def text(self, name: str) -> str | None:
+        """Step *name*'s canonical text, as staged (its picks as written)."""
+        from .text import to_text
+        step = self._step(name)
+        if step.waits_for is not None:
+            from .surface import surface_text
+            return surface_text(step.provisional)
+        if step.data is not None and not step.empty:
+            if step.source == "inline":
+                return to_text(_load(data=inline_json(step.data.frame())))
+            return None if step.source is None else to_text(_load(path=step.source))
+        return None if step.expression is None else to_text(step.expression)
+
+    # ── the log (D35, D36) ───────────────────────────────────────────────────
+    @property
+    def log(self) -> tuple["LogEntry", ...]:
+        return tuple(self._log)
+
+    def log_since(self, version: int) -> tuple["LogEntry", ...]:
+        """The changes after *version*: what a client catches up on."""
+        return tuple(e for e in self._log if e.version > version)
+
+    def as_client(self, label: str) -> Any:
+        """``with w.as_client("ann · tab 2"): …``: the changes made inside
+        are logged as by *label* (recorded, never checked: D36)."""
+        from contextlib import contextmanager
+
+        @contextmanager
+        def client():
+            before, self._by = self._by, label
+            try:
+                yield self
+            finally:
+                self._by = before
+        return client()
+
+    def _record(self, kind: str, name: str, written: str | None) -> None:
+        import time
+        self.version += 1
+        staged = name in self._steps
+        self._log.append(LogEntry(
+            self.version, kind, name, written,
+            self.text(name) if staged else None,
+            self.said(name) if staged else (),
+            tuple((p.condition, p.message, p.fix) for p in self.problems(name)) if staged else (),
+            self._by, time.time()))
 
     def _hold(self, step: _Step) -> None:
         for k in self._kernels[:1]:
@@ -344,6 +421,19 @@ class Step(Pick):
     def state(self) -> str:
         return self.of.kernel.state(self.step).state
 
+    # its staged state, the workflow's: no kernel needed (D34)
+    @property
+    def plan(self) -> Any:
+        return self.of.plan(self.step)
+
+    @property
+    def problems(self) -> tuple:
+        return self.of.problems(self.step)
+
+    @property
+    def said(self) -> tuple[str, ...]:
+        return self.of.said(self.step)
+
     @property
     def table(self) -> Any:
         t = self.of.kernel.table(self.step)
@@ -382,3 +472,36 @@ def _foreign_pick(value: Any, workflow: Workflow, seen: int = 0) -> Pick | None:
         if found is not None:
             return found
     return None
+
+
+@dataclass(frozen=True)
+class LogEntry:
+    """One change to a workflow (D35): its version, what kind (set, edit,
+    define), the step or resource, the text as written, the canonical text
+    and what was said and refused then, who (D36), and when."""
+
+    version: int
+    kind: str
+    step: str
+    written: str | None
+    canonical: str | None
+    said: tuple[str, ...]
+    problems: tuple[tuple, ...]
+    by: str
+    at: float
+
+
+def _written(value: Any) -> str | None:
+    """A change as written: its text, or a shorthand printed as Python
+    would read it; a table, None (its canonical text says it)."""
+    if isinstance(value, str):
+        return value
+    try:
+        from .surface import surface_text
+        return surface_text(value)
+    except TypeError:
+        return None
+
+
+def _settings_text(settings: dict) -> str:
+    return ", ".join(f"{k}={v!r}" for k, v in settings.items())

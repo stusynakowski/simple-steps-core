@@ -345,7 +345,13 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
              for sp in kernel.workflow._specs.values()]
     workflow = {"format": FORMAT, "next_table": kernel._next_table, "steps": steps, "records": records,
                 "resources": sorted(kernel.resources), "specs": specs,
-                "changes": kernel.workflow._changes}
+                "changes": kernel.workflow._changes,
+                # its history (D35): every change, in order, with who made it
+                "version": kernel.workflow.version,
+                "log": [{"version": e.version, "kind": e.kind, "step": e.step, "written": e.written,
+                         "canonical": e.canonical, "said": list(e.said),
+                         "problems": [list(p) for p in e.problems], "by": e.by, "at": e.at}
+                        for e in kernel.workflow.log]}
     (root / "workflow.json").write_text(json.dumps(workflow, indent=1))
     (root / "report.json").write_text(json.dumps(report, indent=1))
     # a data step that couldn't be kept: its table saved with those cells invalid
@@ -397,6 +403,11 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
     k = Kernel(Workflow(tools=tools, resources=resource_types, loaded=loaded), resources=resources)
     for name, changes in w.get("changes", {}).items():  # a workflow's changes to ready-made ones
         k.workflow._changes[name] = changes
+    from .workflow import LogEntry
+    k.workflow._log = [LogEntry(e["version"], e["kind"], e["step"], e["written"], e["canonical"],
+                                tuple(e["said"]), tuple(tuple(p) for p in e["problems"]), e["by"], e["at"])
+                       for e in w.get("log", ())]
+    k.workflow.version = w.get("version", 0)
     for sp in w.get("specs", ()):                       # rebuilt from the spec when first needed (D26)
         settings = tuple((key, Env(v["env"]) if isinstance(v, dict) and set(v) == {"env"} else v)
                          for key, v in sp["settings"].items())

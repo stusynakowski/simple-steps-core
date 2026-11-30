@@ -93,3 +93,43 @@ def test_workflows_are_isolated():
         b["x"] = double[mod.map()](a["p"])
     b["x"] = double[mod.map()](wf["p"])                   # wf: the workflow it's assigned to
     assert b.steps[-1] == "x"
+
+
+# ── 5e (owner, 2026-12-01: D34-D36): the staged state is the workflow's; it logs
+# its changes, saved, with who made each ─────────────────────────────────────
+def test_the_staged_state_needs_no_kernel():
+    w = Workflow(tools=[double])
+    w["p"] = pd.DataFrame({"n": [1, 2]})
+    w["d"] = double[mod.map()](wf["p"])
+    w["bad"] = 'double[mod.calls.each_row(), mod.output.place("row")](n=wf["p"]["nope"])'
+    assert w["d"].plan.schema.names == ("d",) and w["d"].problems == ()
+    assert w["d"].said and "by position" in w["d"].said[0]
+    assert [p.condition for p in w["bad"].problems] == ["C2"]
+    assert w._kernels == [] and w._own is None                      # nothing ran, no kernel made
+
+
+def test_every_change_is_logged_with_who():
+    w = Workflow(tools=[double])
+    w["p"] = pd.DataFrame({"n": [1, 2]})
+    with w.as_client("ann · tab 2"):
+        w["d"] = 'double[mod.map()](wf["p"])'
+    w.edit("p", lambda t: t.set_value(0, "n", 5))
+    assert w.version == 3 and [e.version for e in w.log] == [1, 2, 3]
+    p, d, e = w.log
+    assert (p.kind, p.step, p.by) == ("set", "p", "python")
+    assert (d.kind, d.step, d.by, d.written) == ("set", "d", "ann · tab 2", 'double[mod.map()](wf["p"])')
+    assert d.canonical.startswith("double[mod.calls.each_row()") and d.said and d.problems == ()
+    assert (e.kind, e.step) == ("edit", "p")
+    assert [x.step for x in w.log_since(1)] == ["d", "p"]
+
+
+def test_the_log_is_saved_with_the_workflow(tmp_path):
+    w = Workflow(tools=[double])
+    w["p"] = pd.DataFrame({"n": [1]})
+    with w.as_client("bob"):
+        w["d"] = double[mod.map()](wf["p"])
+    w.kernel.save(tmp_path)
+    back = Kernel.load(tmp_path, tools=[double]).workflow
+    assert back.version == w.version
+    assert [(e.version, e.kind, e.step, e.by, e.written, e.canonical) for e in back.log] == \
+           [(e.version, e.kind, e.step, e.by, e.written, e.canonical) for e in w.log]
