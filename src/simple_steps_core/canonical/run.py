@@ -100,8 +100,27 @@ class Run:
 def schemas_of(tables: Mapping[str, Table]) -> dict[str, Schema]:
     """Each table's schema, with the step whose rows its rows are, one to
     one, as its lineage records (Schema.rows_of; R17, a)."""
-    return {name: dataclasses.replace(schema_of(t.frame()), rows_of=rows_of(name, tables))
+    return {name: dataclasses.replace(schema_of(t.frame()), rows_of=rows_of(name, tables),
+                                      rows_from=rows_from(name, tables))
             for name, t in tables.items()}
+
+
+def rows_from(name: str, tables: Mapping[str, Table], seen: frozenset = frozenset()) -> tuple[str, ...]:
+    """The steps each of *name*'s rows came from exactly one row of, as its
+    lineage records (Schema.rows_from): every row mapped to a row there."""
+    t = tables[name]
+    lin = t.lineage
+    if lin is None or lin.rows_of is None or name in seen:
+        return ()
+    src = next((s for s, u in tables.items() if u.id == lin.rows_of and s != name), None)
+    if src is None:
+        return ()
+    back = dict(lin.rows)
+    there = set(tables[src].row_ids)
+    if set(back) != set(t.row_ids) or not set(back.values()) <= there:
+        return ()
+    further = rows_from(src, tables, seen | {name})
+    return tuple(dict.fromkeys((src, *further, rows_of(src, tables) or src)))
 
 
 def rows_of(name: str, tables: Mapping[str, Table], seen: frozenset = frozenset()) -> str | None:
@@ -122,13 +141,15 @@ def rows_of(name: str, tables: Mapping[str, Table], seen: frozenset = frozenset(
     return rows_of(src, tables, seen | {name}) or src
 
 
-def _back_to_origin(t: Table, tables: Mapping[str, Table]) -> dict[int, int]:
-    """Each of *t*'s rows, the row it was made from in the table its rows
-    first came from, following lineage row by row (rows_of's chain)."""
+def _back_to(t: Table, target: str, tables: Mapping[str, Table]) -> dict[int, int]:
+    """Each of *t*'s rows, the row of table *target* it was made from,
+    following lineage row by row; empty when lineage doesn't reach it."""
     by_id = {u.id: u for u in tables.values()}
     out = {r: r for r in t.row_ids}
     seen = set()
-    while t.lineage is not None and t.lineage.rows_of in by_id and t.id not in seen:
+    while t.id != target:
+        if t.lineage is None or t.lineage.rows_of not in by_id or t.id in seen:
+            return {}
         seen.add(t.id)
         back = dict(t.lineage.rows)
         out = {r: back[x] for r, x in out.items() if x in back}
@@ -408,8 +429,10 @@ class _Runner:
         """Each row of the call's rows, the same row of *step* (relate)."""
         cache = self.__dict__.setdefault("_matching", {})
         if step not in cache:
-            mine = _back_to_origin(src, self.inputs)
-            theirs = {o: r for r, o in _back_to_origin(self.inputs[step], self.inputs).items()}
+            target = self.inputs[step]                 # one to one with its origin: walk both there
+            origin = self.inputs[rows_of(step, self.inputs) or step]
+            mine = _back_to(src, origin.id, self.inputs)
+            theirs = {o: r for r, o in _back_to(target, origin.id, self.inputs).items()}
             cache[step] = {r: theirs[o] for r, o in mine.items() if o in theirs}
         return cache[step]
 

@@ -91,6 +91,10 @@ class Schema:
     #: (made row by row from it, or from a step that was): None, their own.
     #: R17 reads such a step row by row beside it (owner, 2026-11-30).
     rows_of: str | None = None
+    #: the steps each of these rows came from exactly one row of (a filter, an
+    #: expand, a step made row by row, back through them): R17 reads such a
+    #: step's rows, one to one with one of these, row by row (owner, 2026-11-30)
+    rows_from: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         names = [c.name for c in self.columns]

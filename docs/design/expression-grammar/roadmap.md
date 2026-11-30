@@ -10,7 +10,7 @@
 **The one-line state:** the new core (phase 3) is **built**; phase 4, the
 shorthand map, is **about half built**. Today's engine is untouched and
 still what the app runs on. Branch `core-handover`, last commit `487068b`,
-every check green (1603 tests passed, 6 known failures; core asks 36/39;
+every check green (1607 tests passed, 6 known failures; core asks 36/39;
 the core-asks probe 85/85).
 
 ### Where the new core is
@@ -67,7 +67,10 @@ the core-asks probe 85/85).
      named `<step>__<parameter>` (owner: "s__sum"), read as one fixed cell
      or looked up on its group's key; `cumsum`, `rank`, `shift`, read row
      by row (R17 (a), owner: "a) is fine": a step whose rows are the call's
-     one to one, `Schema.rows_of`). **Methods on picks are built.**
+     one to one, `Schema.rows_of`), loosened to "every row the call goes over has
+     exactly one row there" (owner: "yes, build it"; `Schema.rows_from`: a
+     filter's or an expand's rows read the step they came from). **Methods
+     on picks are built.**
      **Decided**: a total of nothing is 0, so `cumsum` differs from pandas
      at a gap's row and on a window of only gaps (said).
    **Decided** (owner, 2026-11-30): the list `.tolist`, `.sum`, `.mean`,

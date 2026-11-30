@@ -120,3 +120,71 @@ def test_lineage_names_the_cell_each_call_read_in_the_other_step():
                     if c.table != k.table("p").id]
             assert len(read) == 1 and read[0] in other, (step, i, read)
             assert read[0] == {"s": [2.0, 4.0, 6.0], "f": [200.0] * 3}[step][i]
+
+
+# ── loosened (owner, 2026-11-30: "yes, build it"): every row the call goes
+# over has exactly one row there ────────────────────────────────────────────
+def parts(name: str) -> list[str]:
+    return name.split("-")
+
+
+def add(a: float, b: float) -> float:
+    return a + b
+
+
+def tot(xs: list[float]) -> float:
+    return float(sum(xs))
+
+
+def wide():
+    k = Kernel(tools=[minus, double, hot, parts, add, tot])
+    k["p"] = pd.DataFrame({"k": ["a", "b", "a"], "x": [1.0, 2.0, 3.0], "name": ["a-b", "c", "d-e"]})
+    k["d"] = Tool.of(double)[mod.calls.each_row(), mod.output.place("row")](x=X)
+    k["f"] = Tool.of(hot)[mod.calls.each_row(), mod.output.keep_if()](x=X)
+    k["e"] = Tool.of(parts)[mod.calls.each_row(), mod.output.unnest(into="rows"),
+                            mod.output.keep_input()](name=Pick("p", columns="name"))
+    k["g"] = Tool.of(tot)[mod.input.nest("xs", over="group"), mod.calls.each_group(by=Pick("p", columns="k")),
+                          mod.output.place("new_row")](xs=X)
+    return k
+
+
+EACH = (mod.calls.each_row(), mod.output.place("row"))
+
+
+def test_over_a_filtered_step_reading_where_its_rows_came_from():
+    for run_first in (False, True):
+        k = wide()
+        if run_first:
+            k.run("f")
+        k["s"] = Tool.of(add)[EACH](a=Pick("f", columns="x"), b=Pick("p", columns="x"))
+        assert k.plan("s").valid, k.plan("s").problems
+        k.run("s")
+        assert k.table("s").frame()["s"].tolist() == [4.0, 6.0]          # f keeps 2.0 and 3.0
+
+
+def test_over_an_expanded_step_and_through_a_step_made_row_by_row():
+    k = wide()
+    k["s"] = Tool.of(add)[EACH](a=Pick("e", columns="x"), b=Pick("d", columns="d"))
+    k.run("s")
+    assert k.table("s").frame()["s"].tolist() == [3.0, 3.0, 6.0, 9.0, 9.0]  # x + 2x, each part of its row
+    k["t"] = Tool.of(add)[EACH](a=Pick("f", columns="x"), b=Pick("d", columns="d"))
+    k.run("t")
+    assert k.table("t").frame()["t"].tolist() == [6.0, 9.0]
+
+
+def test_still_refused_where_a_row_would_have_nothing_or_several():
+    k = wide()
+    k["s1"] = Tool.of(add)[EACH](a=X, b=Pick("f", columns="x"))          # p's row 0 has no row in f
+    k["s2"] = Tool.of(add)[EACH](a=X, b=Pick("e", columns="x"))          # p's rows have several in e
+    k["s3"] = Tool.of(add)[EACH](a=Pick("g", columns="g"), b=X)          # a group has many rows of p
+    for s in ("s1", "s2", "s3"):
+        assert [p.condition for p in k.plan(s).problems] == ["R17"], s
+
+
+def test_lineage_names_the_row_read():
+    k = wide()
+    k["s"] = Tool.of(add)[EACH](a=Pick("e", columns="x"), b=Pick("d", columns="d"))
+    k.run("s")
+    s, d = k.table("s"), k.table("d")
+    read = [[d.value(c) for c in s.came_from(s.cell(i, "s")) if c.table == d.id] for i in range(5)]
+    assert read == [[2.0], [2.0], [4.0], [6.0], [6.0]]
