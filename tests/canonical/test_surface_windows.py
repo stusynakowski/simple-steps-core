@@ -1,5 +1,4 @@
-"""Proposed spellings (roadmap step 1, awaiting the owner's yes; branch
-phase4-proposed): mod.transform(by=), mod.rolling(n, by=), mod.expanding(by=),
+"""Spellings (owner, 2026-12-01: "yes"): mod.transform(by=), mod.rolling(n, by=), mod.expanding(by=),
 each opening into one canonical form; checked against pandas."""
 
 from __future__ import annotations

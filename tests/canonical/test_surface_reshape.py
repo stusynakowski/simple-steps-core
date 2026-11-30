@@ -1,5 +1,4 @@
-"""Proposed spellings (roadmap step 1, awaiting the owner's yes; branch
-phase4-proposed): pivot and melt in pandas' words, unpivot and fill in
+"""Spellings (owner, 2026-12-01: "yes"): pivot and melt in pandas' words, unpivot and fill in
 core's, each opening into one of core's steps; checked against pandas."""
 
 from __future__ import annotations

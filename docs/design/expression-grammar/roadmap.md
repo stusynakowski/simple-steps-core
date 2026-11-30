@@ -46,12 +46,14 @@ the core-asks probe 85/85).
    steps a method adds), or is refused naming a known condition. Built: `map`, `filter`,
    `expand`, `collapse`, `assign` (was `group`), `pipe` (was `table`),
    `source`, `sweep`, the wrappers, the table verbs, the combines,
-   `load_table`. **Proposed, awaiting the owner's yes** (asked
-   2026-11-30): `mod.transform(by=)`, `mod.rolling(n, by=)` (n rows
-   counting this one, as pandas: `window(n-1)`), `mod.expanding(by=)`,
-   `pivot(…)`, `melt(…)` and `unpivot(…)`, `fill(…)`, `copy(wf["f"],
-   rows_in="p")` (lineage as a column named `p_row`), and **`auto`** (port
-   today's choice rules, checked against today's choices). **Methods on
+   `load_table`; and (owner, 2026-12-01: "yes") `mod.transform(by=)`,
+   `mod.rolling(n, by=)` (n rows counting this one, as pandas:
+   `window(n-1)`), `mod.expanding(by=)`, `pivot(…)`, `melt(…)` and
+   `unpivot(…)`, `fill(…)`, and **`auto`** (today's rules from the
+   signature; a fold refused, "a single row" dropped). **Left:
+   `copy(wf["f"], rows_in="p")`** (lineage as a column named `p_row`; its
+   design, a `lineage=` setting on `core.take`, taken as yes 2026-12-01).
+   **Methods on
    picks are part of phase 4** (owner, 2026-11-30: "pick needs to work");
    two kinds (grammar.md §5):
    - **an input modifier for that argument**: **built** (2026-11-30):
@@ -109,26 +111,10 @@ the core-asks probe 85/85).
 
 ### Open with the owner
 
-**For the morning of 2026-12-01** (worked overnight; the owner asked to
-continue). On branch **`phase4-proposed`**, not yet on `core-handover`,
-each its own commit, every check green there, a yes or no each:
+**2026-12-01:** the owner said yes to branch `phase4-proposed`'s three
+(transform, rolling, expanding; pivot, melt, unpivot, fill; auto), merged
+into `core-handover`, and (read as yes) to `copy`'s design (step 1).
 
-1. `mod.transform(by=)`, `mod.rolling(n, by=)` (n rows counting this one,
-   as pandas), `mod.expanding(by=)` (`37d0e23`).
-2. `pivot(…)` and `melt(…)` in pandas' words, `unpivot(…)` and `fill(…)` in
-   core's (`62be048`).
-3. `mod.auto()`: today's rules, from the signature when written (`d7d5cd9`).
-   Two departures from today: a fold (`acc, x`) is refused, since the new
-   core has no fold; "the input is a single row" is dropped, since it read
-   the data.
-
-Then phase 4 lacks only **`copy`** (lineage made data, `p_row`): core has
-no primitive that writes a row's lineage as a column. A proposal to decide:
-a setting on `core.take`, `lineage=["p"]`, adding a column `p_row` of the
-row numbers each row came from in `p` (through lineage, as `row["p"]` reads
-them), and `copy(wf["f"], rows_in="p")` opening into it.
-
-- The spellings in step 1 above.
 - The **run defaults** listed 2026-11-29, treated as accepted: `keep_if` on
   a failed test keeps the row's values with every cell marked failed; a
   gap in a group-by column is its own group; a list unnested into columns

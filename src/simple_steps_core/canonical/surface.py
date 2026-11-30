@@ -42,7 +42,7 @@ from .types import Schema
 #: (one per call); WRAPS add to it (any number); TABLE verbs take a pick.
 HOW = {"map": (), "filter": (), "expand": ("keep",), "collapse": ("by",), "assign": (),
        "sweep": None, "pipe": (), "source": (),
-       # proposed (roadmap step 1, awaiting the owner's yes)
+       # owner, 2026-12-01: "yes"
        "transform": ("by",), "rolling": ("n", "by"), "expanding": ("by",), "auto": ()}
 WRAPS = {"retry": ("times",), "timeout": ("seconds",), "try_except": ("default",),
          "breaker": ("after",), "expect": ("rows",), "cast": None, "name": ("to",)}
@@ -108,7 +108,7 @@ def cross(left: Pick, right: Pick) -> TableWritten:
     return TableWritten("cross", (left, right))
 
 
-# proposed (roadmap step 1, awaiting the owner's yes): pivot and melt in
+# owner, 2026-12-01 ("yes"): pivot and melt in
 # pandas' words, unpivot and fill in core's, each opening into a core step
 def pivot(table: Pick, index: Any, columns: str, values: str, aggfunc: str | None = None) -> TableWritten:
     """pandas' ``pivot``: core.pivot(rows=index, names_from=columns,
@@ -405,7 +405,7 @@ ACCUMULATOR_NAMES = frozenset({"acc", "accumulator", "memo", "carry"})
 
 
 def _auto(w: Written, said: list, problems: list) -> Verb | None:
-    """``mod.auto()`` (proposed): today's choice rules (checks.infer_verb),
+    """``mod.auto()`` (owner, 2026-12-01: "yes"): today's choice rules (checks.infer_verb),
     decided from the tool's signature when written, never from the data;
     never stored: it opens into the verb it chose, and says why."""
     import pandas as pd

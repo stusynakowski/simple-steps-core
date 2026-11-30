@@ -1,5 +1,4 @@
-"""Proposed (roadmap step 1, awaiting the owner's yes; branch
-phase4-proposed): ``mod.auto()``, today's choice rules ported, decided
+"""Decided (owner, 2026-12-01: "yes"): ``mod.auto()``, today's choice rules ported, decided
 from the tool's signature when written (never from the data, never stored:
 it opens into the verb it chose, and says why). Checked against today's
 ``infer_verb`` on the same tools."""

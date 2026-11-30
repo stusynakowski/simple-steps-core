@@ -146,8 +146,8 @@ has it.
 
 | `wf["p"]["y"].tolist()`, `.tolist(by="k")`, `.tolist(window=n)`, `.tolist(window=n, by="k")` | that argument's `mod.input.nest("ys", over="all")`, `over=group(by=wf["p"]["k"])`, `over=window(n-1)`, `over=window(n-1, by=…)`: n rows counting this one, as pandas' `rolling(n)`, and said. It takes the place of the nest a verb would give that argument (under `collapse`, a whole column beside the group's). Checked against pandas (`sum`, `groupby().transform`, `rolling`) |
 
-**Proposed, on branch `phase4-proposed`** (built for review; awaiting the
-owner's yes before they land on `core-handover`):
+**Decided** (owner, 2026-12-01: "yes"; built on branch `phase4-proposed`,
+merged):
 
 | Written | Opens into |
 |---|---|
