@@ -1,0 +1,396 @@
+"""The plan: what an expression will make, stated from the types before it
+runs (roadmap phase 3, foundation 4: each primitive states its output from
+the types, and the run is checked against that statement).
+
+``plan(expression, inputs, step)`` takes the schemas of the steps the
+expression reads and gives the output's :class:`Schema`, or the problems
+that stop it, and what is said (warnings). Built here: a **user's cell
+tool** under ``each_row``, ``each_group`` or ``once``, landing by
+``place``, ``keep_if`` or ``unnest``, with ``rename`` and ``keep_input``.
+Core's own tools, ``each_combination``, ``each_column`` and the spreads
+come with their pieces (RP0 says so).
+
+What isn't written is implied, by decided rules only: the landing by the
+call (R18, R21: each row → ``"row"``; a group, or one call → ``"new_row"``),
+a nest's scope ``"all"`` and its form ``list``.
+
+Conditions: R11, R12, R17, R22, R23, R26 (conditions.md) and C2 (grammar.md
+§2: the step or column isn't there). RP… are the plan's own, proposed
+2026-11-29, listed in conditions.md.
+"""
+
+from __future__ import annotations
+
+import collections.abc
+import typing
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from .components import Expression, Group, Literal, Modifier, Pick, Resource, Window
+from .conditions import Problem, check
+from .types import DECLARED, UNKNOWN, Column, Rows, Schema, may_fit, type_of, union
+
+KEY = "key"                     # a mapping's keys unnested into rows (expand.md V2)
+
+
+@dataclass(frozen=True)
+class Plan:
+    """What a step will make: its schema, or the problems that stop it; and
+    what is said about it."""
+
+    schema: Schema | None
+    problems: tuple[Problem, ...] = ()
+    warnings: tuple[str, ...] = ()
+
+    @property
+    def valid(self) -> bool:
+        return self.schema is not None and not self.problems
+
+
+def plan(expression: Expression, inputs: Mapping[str, Schema], step: str) -> Plan:
+    """The plan of *expression* as step *step*, reading the steps in *inputs*."""
+    problems = list(check(expression))
+    if problems:
+        return Plan(None, tuple(problems))
+    return _Planner(expression, inputs, step).run()
+
+
+@dataclass(frozen=True)
+class _Arg:
+    """One bound argument, as the tool will get it."""
+
+    param: str
+    source: Any
+    nest: Modifier | None
+    type: Any                   # what each call gets, as a hint (None: unknown)
+
+
+class _Planner:
+    def __init__(self, e: Expression, inputs: Mapping[str, Schema], step: str) -> None:
+        self.e, self.inputs, self.step = e, inputs, step
+        self.problems: list[Problem] = []
+        self.warnings: list[str] = []
+        self.calls = e.of_class("calls")[0].word
+
+    def stop(self, condition: str, message: str, fix: str | None = None) -> Plan:
+        return Plan(None, (*self.problems, Problem(condition, message, fix)), tuple(self.warnings))
+
+    def run(self) -> Plan:
+        e = self.e
+        if e.tool.core:
+            return self.stop("RP0", f"core.{e.tool.name}'s plan comes with core's own tools "
+                                    f"(a later piece)")
+        if self.calls in ("each_combination", "each_column"):
+            return self.stop("RP0", f"the plan of mod.calls.{self.calls}() is a later piece")
+        later = [m.word for m in e.of_class("input") if m.word in ("as_keywords", "as_positions",
+                                                                   "lookup")]
+        if later:
+            return self.stop("RP0", f"the plan of mod.input.{later[0]} is a later piece")
+        args = [self.arg(param, src) for param, src in e.bindings]
+        if self.problems:
+            return Plan(None, tuple(self.problems), tuple(self.warnings))
+        source = self.row_source(args)
+        if self.problems:
+            return Plan(None, tuple(self.problems), tuple(self.warnings))
+        for a in args:
+            self.fit(a)
+        schema = self.output(source)
+        if self.problems or schema is None:
+            return Plan(None, tuple(self.problems), tuple(self.warnings))
+        return Plan(schema, (), tuple(self.warnings))
+
+    # ── the arguments ───────────────────────────────────────────────────────
+    def arg(self, param: str, src: Any) -> _Arg | None:
+        nest = next((m for m in self.e.of_class("input")
+                     if m.word == "nest" and m.arg("param") == param), None)
+        if isinstance(src, Literal):
+            return _Arg(param, src, None, type_of(src.value))
+        if isinstance(src, Resource):
+            return _Arg(param, src, None, None)
+        schema = self.schema_of(src)
+        if schema is None:
+            return None
+        columns = self.columns_of(src, schema)
+        if columns is None:
+            return None
+        convert = next((m.arg("to") for m in self.e.of_class("input")
+                        if m.word == "convert" and m.arg("param") == param), None)
+        form = nest.arg("form", "list") if nest is not None else None
+        if form in (None, "list", "array") and len(columns) != 1:
+            what = "a cell per row" if nest is None else f"nested as a {form}"
+            self.problems.append(Problem(
+                "RP1", f"{param!r} is {what}, and its pick has {len(columns)} columns",
+                f"pick one column, wf[{src.step!r}][\"…\"], or nest it as a table: "
+                f"mod.input.nest({param!r}, form=\"table\")"))
+            return None
+        if form == "dict":
+            self.problems.append(Problem("RP0", "the plan of nest(form=\"dict\") is a later piece"))
+            return None
+        col = columns[0] if len(columns) == 1 else None
+        cell = convert if convert is not None else (col.type if col is not None else None)
+        if cell is not None and col is not None and col.gaps:
+            cell = cell | None if convert is None else cell
+        if form is None:
+            kind = cell
+        elif form == "list":
+            kind = list[cell] if cell is not None else list
+        elif form == "array":
+            kind = np.ndarray
+        else:
+            kind = pd.DataFrame
+        return _Arg(param, src, nest, kind)
+
+    def schema_of(self, pick: Pick) -> Schema | None:
+        schema = self.inputs.get(pick.step)
+        if schema is None:
+            known = ", ".join(sorted(self.inputs)) or "none"
+            self.problems.append(Problem("C2", f"no step {pick.step!r} to read (the steps: {known})"))
+        return schema
+
+    def columns_of(self, pick: Pick, schema: Schema) -> tuple[Column, ...] | None:
+        if pick.columns is None:
+            return schema.columns
+        names = (pick.columns,) if isinstance(pick.columns, str) else pick.columns
+        missing = [n for n in names if schema.column(n) is None]
+        if missing and schema.columns_known:
+            self.problems.append(Problem(
+                "C2", f"{pick.step!r} has no column {missing[0]!r}",
+                f"its columns: {', '.join(schema.names) or 'none'}"))
+            return None
+        return tuple(schema.column(n) or Column(n) for n in names)
+
+    # ── whose rows the calls go over ────────────────────────────────────────
+    def row_source(self, args: list[_Arg]) -> tuple[Pick, Schema] | None:
+        """The pick whose rows the calls are made over: every argument given
+        per row, or per group, must come from those rows (R17)."""
+        picks: list[tuple[str, Pick]] = []
+        for a in args:
+            if not isinstance(a.source, Pick):
+                continue
+            over = a.nest.arg("over", "all") if a.nest is not None else None
+            if self.calls == "each_row":
+                if over is None or isinstance(over, Window):
+                    picks.append((a.param, a.source))
+                elif isinstance(over, Group):
+                    picks += [(a.param, a.source), (f"{a.param}'s group key", over.by)]
+            elif self.calls == "each_group" and over == "group":
+                picks.append((a.param, a.source))
+            elif self.calls == "once":
+                picks.append((a.param, a.source))
+        if self.calls == "each_group":
+            picks.insert(0, ("the group key", self.e.of_class("calls")[0].arg("by")))
+        if not picks:
+            if self.calls == "once":
+                return None                         # one call, nothing read: one row
+            self.problems.append(Problem(
+                "RP2", f"mod.calls.{self.calls}() goes over rows, and no argument gives them",
+                "bind an argument to a pick: param=wf[\"…\"][\"…\"]"))
+            return None
+        first_name, first = picks[0]
+        for name, p in picks[1:]:
+            if (p.step, p.rows) != (first.step, first.rows):
+                if self.calls == "once":
+                    continue                        # each given whole: any steps (R15)
+                self.problems.append(Problem(
+                    "R17", f"{name} comes from {_rows_text(p)}, and {first_name} from "
+                           f"{_rows_text(first)}: one call per row needs one set of rows",
+                    "join them first, or look the value up in the call (mod.input.lookup)"))
+                return None
+        schema = self.inputs[first.step]
+        return first, schema
+
+    # ── the types ───────────────────────────────────────────────────────────
+    def fit(self, a: _Arg) -> None:
+        p = self.e.tool.parameter(a.param)
+        if p is None or p.type is None or a.type is None:
+            return
+        if not may_fit(a.type, p.type):
+            self.warnings.append(
+                f"R11: {a.param!r} gets {_name(a.type)}, and {self.e.tool.name} takes "
+                f"{_name(p.type)}: the cells that don't fit fail, naming their input")
+        elif _may_be_none(a.type) and not _may_be_none(p.type) and a.nest is None:
+            self.warnings.append(
+                f"R12: {a.param!r} may get a gap, and {self.e.tool.name}'s {a.param} isn't "
+                f"Optional: such a cell fails, with its reason")
+
+    # ── the output ──────────────────────────────────────────────────────────
+    def output(self, source: tuple[Pick, Schema] | None) -> Schema | None:
+        e = self.e
+        out_mods = {m.word: m for m in e.of_class("output")}
+        place = out_mods["place"].arg("where") if "place" in out_mods else (
+            "row" if self.calls == "each_row" else "new_row")
+        into = out_mods["unnest"].arg("into") if "unnest" in out_mods else None
+        rows_in = _rows_of(source) if source is not None else Rows.exactly(1)
+
+        if "keep_if" in out_mods:                   # take on the output (R19)
+            pick, schema = source
+            return Schema(schema.columns, Rows(0, rows_in.at_most), schema.columns_known)
+
+        written, known = self.written(into)
+        if written is None:
+            return None
+        written, known = self.renamed(written, known, out_mods.get("rename"))
+        if written is None:
+            return None
+
+        # the rows
+        if self.calls == "each_group" and place == "new_row":
+            rows = Rows(min(1, rows_in.at_least), rows_in.at_most)
+        elif self.calls == "once" and place == "new_row":
+            rows = Rows.exactly(1)
+        else:
+            rows = rows_in
+        if into == "rows":
+            rows = Rows(rows.at_least, None)        # a row never lost by unnesting (V4, V19)
+
+        # what is kept beside
+        beside: list[Column] = []
+        if self.calls == "each_group" and place == "new_row":
+            by = e.of_class("calls")[0].arg("by")
+            key = source[1].column(by.columns) if isinstance(by.columns, str) else None
+            beside.append(key or Column(by.columns if isinstance(by.columns, str) else "group"))
+        if "keep_input" in out_mods:
+            if place == "new_row" and self.calls != "each_row":
+                self.problems.append(Problem(
+                    "RP6", "keep_input keeps the input's columns beside the output, and the "
+                           "output lands on new rows, one per call, which have no input row",
+                    "place(\"group_rows\"), or leave keep_input out"))
+                return None
+            beside += [c for c in source[1].columns if c not in beside]
+        return Schema(tuple(beside) + self.suffixed(beside, written), rows,
+                      known and (source is None or source[1].columns_known
+                                 or "keep_input" not in out_mods))
+
+    def written(self, into: str | None) -> tuple[list[Column] | None, bool]:
+        """The columns the tool's output makes, and whether they are all known."""
+        ret = self.e.tool.returns
+        cert = DECLARED if ret is not None else UNKNOWN
+
+        def col(name: str, hint: Any) -> Column:
+            return Column(name, hint, DECLARED if hint is not None else UNKNOWN)
+
+        if into is None:
+            return [Column(self.step, ret, cert)], True
+        fields = _record_fields(ret)
+        origin = typing.get_origin(ret) or ret
+        if into == "rows":
+            if ret is None:
+                return [Column(self.step)], True
+            if fields is not None:                  # a record by field (V3)
+                return [col(KEY, str), col(self.step, union(set(fields.values())))], True
+            if _is_mapping(origin):
+                k, v = (typing.get_args(ret) or (None, None))
+                return [col(KEY, k), col(self.step, v)], True
+            if _is_sequence(origin):
+                args = typing.get_args(ret)
+                item = (args[0] if len(args) == 1 or (len(args) == 2 and args[1] is Ellipsis)
+                        else union(set(args)) if args else None)
+                return [col(self.step, item)], True
+            self.warnings.append(f"R22: {self.e.tool.name} returns {_name(ret)}, one value: "
+                                 f"unnested into rows it passes through as one item")
+            return [Column(self.step, ret, DECLARED)], True
+        # into columns (R23)
+        if fields is not None:
+            return [col(f, t) for f, t in fields.items()], True
+        if ret is None or _is_mapping(origin) or _is_sequence(origin):
+            return [], False                        # names known only by running
+        self.warnings.append(f"R23: {self.e.tool.name} returns {_name(ret)}, one value, which "
+                             f"has no fields to make columns of: each row fails")
+        return [], False
+
+    def renamed(self, written: list[Column], known: bool, rename: Modifier | None
+                ) -> tuple[list[Column] | None, bool]:
+        if rename is None:
+            return written, known
+        to = rename.arg("to")
+        names = [c.name for c in written]
+        if isinstance(to, str):
+            if len(written) != 1:
+                self.problems.append(Problem("RP5", f"rename gives one name, and the output "
+                                                    f"has {len(written) if known else 'unknown'} "
+                                                    f"columns", "give a list, or a dict old: new"))
+                return None, known
+            return [_with_name(written[0], to)], known
+        if isinstance(to, list):
+            if not known or len(to) != len(written) or not all(isinstance(n, str) and n for n in to):
+                self.problems.append(Problem("RP5", f"rename gives {len(to)} names, and the output "
+                                                    f"has {len(written) if known else 'unknown'} "
+                                                    f"columns", f"its columns: {names}"))
+                return None, known
+            return [_with_name(c, n) for c, n in zip(written, to)], known
+        bad = [k for k in to if k not in names]
+        if known and bad:
+            self.problems.append(Problem("RP5", f"rename names {bad[0]!r}, which the output "
+                                                f"doesn't have", f"its columns: {names}"))
+            return None, known
+        return [_with_name(c, to.get(c.name, c.name)) for c in written], known
+
+    def suffixed(self, beside: list[Column], written: list[Column]) -> tuple[Column, ...]:
+        """R26: an output named like a column kept beside it is suffixed, and said."""
+        taken = {c.name for c in beside}
+        out = []
+        for c in written:
+            name, n = c.name, 1
+            while name in taken:
+                name, n = f"{c.name}_{n}", n + 1
+            if name != c.name:
+                self.warnings.append(f"R26: the output {c.name!r} is named {name!r}, since the "
+                                     f"input's {c.name!r} is kept beside it")
+            taken.add(name)
+            out.append(_with_name(c, name))
+        return tuple(out)
+
+
+# ── helpers ─────────────────────────────────────────────────────────────────
+
+def _rows_of(source: tuple[Pick, Schema]) -> Rows:
+    pick, schema = source
+    rows, n = pick.rows, schema.rows
+    if rows is None:
+        return n
+    if isinstance(rows, int):
+        return Rows.exactly(1)
+    if isinstance(rows, tuple):
+        return Rows.exactly(len(rows))
+    if n.exact is not None:
+        return Rows.exactly(len(range(n.exact)[rows]))
+    return Rows(0, n.at_most)
+
+
+def _rows_text(p: Pick) -> str:
+    return f"{p.step!r}" + ("" if p.rows is None else f" rows {p.rows!r}")
+
+
+def _with_name(c: Column, name: str) -> Column:
+    return Column(name, c.type, c.certainty, c.gaps)
+
+
+def _record_fields(hint: Any) -> dict | None:
+    import dataclasses
+    if isinstance(hint, type) and issubclass(hint, tuple) and hasattr(hint, "_fields"):
+        ann = typing.get_type_hints(hint)
+        return {f: ann.get(f) for f in hint._fields}
+    if isinstance(hint, type) and dataclasses.is_dataclass(hint):
+        return dict(typing.get_type_hints(hint))
+    return None
+
+
+def _is_mapping(origin: Any) -> bool:
+    return isinstance(origin, type) and issubclass(origin, collections.abc.Mapping)
+
+
+def _is_sequence(origin: Any) -> bool:
+    return isinstance(origin, type) and issubclass(origin, (list, tuple)) \
+        and not hasattr(origin, "_fields")
+
+
+def _may_be_none(hint: Any) -> bool:
+    return type(None) in typing.get_args(hint)
+
+
+def _name(hint: Any) -> str:
+    return getattr(hint, "__name__", None) if isinstance(hint, type) else str(hint)

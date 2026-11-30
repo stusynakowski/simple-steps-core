@@ -81,10 +81,12 @@ class Rows:
 
 @dataclass(frozen=True)
 class Schema:
-    """A table's columns, in order, and its rows."""
+    """A table's columns, in order, and its rows. ``columns_known`` False:
+    more columns may come, known only by running (a dict's keys)."""
 
     columns: tuple[Column, ...] = ()
     rows: Rows = Rows()
+    columns_known: bool = True
 
     def __post_init__(self) -> None:
         names = [c.name for c in self.columns]
@@ -253,7 +255,7 @@ def conforms(schema: Schema, frame: pd.DataFrame) -> tuple[str, ...]:
     no gap where it said none, and the row count within its bounds."""
     out: list[str] = []
     names = tuple(frame.columns)
-    if names != schema.names:
+    if schema.columns_known and names != schema.names:
         out.append(f"columns {list(names)}, where the plan said {list(schema.names)}")
     if not schema.rows.allows(len(frame)):
         bound = (f"exactly {schema.rows.exact}" if schema.rows.exact is not None else
@@ -275,3 +277,44 @@ def conforms(schema: Schema, frame: pd.DataFrame) -> tuple[str, ...]:
             out.append(f"column {c.name!r} holds {bad[1]!r} at row {bad[0]}, which isn't "
                        f"{_hint_name(c.type)} as the plan said ({c.certainty})")
     return tuple(out)
+
+
+# ── could a type fit another (the plan's question, R11) ─────────────────────
+
+_NUMERIC_TOWER = {float: (int, float), complex: (int, float, complex)}
+
+
+def may_fit(given: Any, hint: Any) -> bool:
+    """Could a value of type *given* fit the parameter type *hint*? Unknown
+    either side: yes (checked when it runs). A union fits if any part may;
+    an ``int`` may go where a ``float`` is taken (PEP 484's numeric tower);
+    a ``bool`` never where an ``int`` is."""
+    if given is None or hint is None or given is Any or hint is Any:
+        return True
+    g_origin, h_origin = typing.get_origin(given), typing.get_origin(hint)
+    if h_origin is typing.Annotated:
+        return may_fit(given, typing.get_args(hint)[0])
+    if g_origin is typing.Annotated:
+        return may_fit(typing.get_args(given)[0], hint)
+    if g_origin in (typing.Union, types.UnionType):
+        return any(may_fit(g, hint) for g in typing.get_args(given))
+    if h_origin in (typing.Union, types.UnionType):
+        return any(may_fit(given, h) for h in typing.get_args(hint))
+    if given is type(None):
+        return hint is type(None)
+    if hint in _NUMERIC_TOWER:
+        return given in _NUMERIC_TOWER[hint]
+    if hint is int:
+        return given is int
+    g_base = g_origin or given
+    h_base = h_origin or hint
+    if not (isinstance(g_base, type) and isinstance(h_base, type)):
+        return True
+    if not issubclass(g_base, h_base):
+        return False
+    g_args, h_args = typing.get_args(given), typing.get_args(hint)
+    if h_base in (list, set, frozenset) and g_args and h_args:
+        return may_fit(g_args[0], h_args[0])
+    if h_base is dict and len(g_args) == 2 and len(h_args) == 2:
+        return may_fit(g_args[0], h_args[0]) and may_fit(g_args[1], h_args[1])
+    return True

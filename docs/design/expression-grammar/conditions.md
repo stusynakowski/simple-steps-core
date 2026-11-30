@@ -139,6 +139,29 @@ R19, R20, R25, R25b, R25c, RF1–RF10. **With the plan and the resolver**,
 since they need the data or the types: R1–R6, R9–R12, R16, R17, R22, R23,
 R25a, R26.
 
+### The plan's own (RP): proposed, 2026-11-29
+
+Found while building the plan (`canonical/plan.py`). **Proposed**, for the
+owner.
+
+| # | When | Then |
+|---|---|---|
+| **RP0** | a form whose plan is a later piece (core's tools; `each_combination`, `each_column`; `as_keywords`, `as_positions`, `lookup`; `nest(form="dict")`) | refused, saying it comes later: never guessed |
+| **RP1** | a pick of several columns given per row, or nested as a list or an array | refused: pick one column, or nest it as a table |
+| **RP2** | calls over rows (`each_row`, `each_group`) and no argument bound to a pick | refused: nothing gives the rows |
+| **RP5** | `rename` whose names don't match the output's columns (one name for several; a list of another length; a dict naming a column it doesn't have) | refused, naming the output's columns |
+| **RP6** | `keep_input` where the output lands on new rows, one per group or one in all | refused: those rows have no input row; `place("group_rows")` |
+
+**What the plan implies** (decided rules only): the landing by the call
+(each row: `"row"`; per group or once: `"new_row"`: R18, R21), a nest's scope
+`"all"` and its form `list`. `keep_if` keeps the input step's columns, its
+rows at most the input's. A pick's rows: the arguments given per row (or per
+group) must all come from one step and one row part, else R17. An `int` may
+go where a `float` is taken (PEP 484), so R11 doesn't warn of it; a `bool`
+never where an `int` is.
+
+**Built**: R11, R12, R17, R22, R23, R26, C2 (grammar.md §2), RP0–RP6.
+
 ## Status, 2026-11-23
 
 **Every condition here is decided** (owner, 2026-11-23: "do all in one

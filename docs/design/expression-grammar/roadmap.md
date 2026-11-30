@@ -56,11 +56,15 @@ quirks stopping there (an `int64` is an `int`, a `bool` never an `int`, an
 `object` column the union of its values' types, `NaN`/`None`/`NA`/`NaT`
 each a gap); `conforms(schema, frame)` names each way data differs from
 its plan (foundation 4). A property test: any frame conforms to its own
-schema (run once at 20,000). **Next:** the plan: for a cell tool's
-expression and its input's schema, the output's schema stated from the
-types (each_row, each_group, once; place, keep_if, unnest), and the
-conditions that need types (R9–R12, R22, R23, R26); then running it, the
-run checked against the plan.
+schema (run once at 20,000). **The plan** (2026-11-29,
+`canonical/plan.py`): `plan(e, inputs, step)` states a user's cell tool's
+output schema from the types (each_row, each_group, once; place, keep_if,
+unnest into rows or columns, rename, keep_input), with R11, R12, R17, R22,
+R23, R26, C2 and the plan's own RP0–RP6 (proposed, conditions.md). Two
+properties at 20,000: any expression is planned or refused, never a crash;
+every expression valid as written is planned, its names unique. **Next:**
+running it (each call, each cell's state, lineage per cell: hooks 5 and 7),
+the run checked against its plan by `conforms` (foundation 4).
 
 **How the owner works** (memory, and these pages): small pieces; a test
 that fails before; every check (`scripts/sweep.py`); the stress run before a
