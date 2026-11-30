@@ -42,8 +42,11 @@ they need to be mapped to the core framework `tool[modifiers](args)`."*
   when not**. A small value that round-trips exactly through JSON is written
   into the text, `core.load_table(data='{"n": [1, 2]}')`; anything else is
   saved as Parquet in the session folder and loaded by path,
-  `core.load_table(path="data/p.parquet")`, its hash in the run key. (The
-  tool's name and the size limit are confirmed when built.)
+  `core.load_table(path="data/p.parquet")`, its hash in the run key
+  (`load_table`, up to about 1,000 cells inline: owner, D14, D15).
+- **A valid workflow starts only from literals or resources** (owner,
+  2026-12-01, D16): a table only in memory makes its step invalid until the
+  session is saved, which writes it to a file the step then reads.
 - **Every step expression is a valid Python expression; not every Python
   expression is a valid step expression** (owner, 2026-12-01). Core's reader
   takes only the forms that open into `tool[modifiers](args)` and refuses
