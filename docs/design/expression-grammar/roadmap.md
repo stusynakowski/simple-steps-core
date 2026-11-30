@@ -28,6 +28,16 @@ doesn't have (blocks.md, from 015).
 (2.0), so no interim 1.0.x release; **progress and cancel** (the app's K23)
 stay phase 5's first feature.
 
+**Phase 3, built so far** (in `src/simple_steps_core/canonical/`, beside
+today's engine; tests in `tests/canonical/`): **the five components as
+values** (2026-11-29): `Tool` (its signature from its type hints; `core.<name>`
+for core's own), `mod.input` / `mod.calls` / `mod.run` / `mod.output` with
+names.md's words, kept in that class order whatever order is typed (O1),
+the order within a class kept; bindings by keyword only, each a `Pick`, a
+`Literal` or a `Resource`; `Expression`. **Next:** the printer and the
+parser (one canonical text, printed back exactly); then the conditions; then
+the resolver.
+
 **How the owner works** (memory, and these pages): small pieces; a test
 that fails before; every check (`scripts/sweep.py`); the stress run before a
 behaviour change; docs (rules.md, the primitive's page, the roadmap);
