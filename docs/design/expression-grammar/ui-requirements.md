@@ -7,7 +7,9 @@
 > says how components are declared, the app's 137 and 139 how they're drawn.
 > Each requirement is a sentence a user could say, with **done when** (how
 > we'd know) and a first priority: **must** (the first version), **should**
-> (soon after), **later**. The owner cuts the scope.
+> (soon after), **later**. **Scoped by the owner, 2026-12-01**: every "should" of
+> tools, resources and data is in the first version (marked "must (owner)");
+> D12 added as a should.
 
 ## 0. Rules for all three
 
@@ -34,9 +36,9 @@
 | **T7** | **try the tool on a few rows** without making a step, and change the arguments until it's right | trying shows the result for the selected rows; no step exists until I add it (`k.explore`) | must |
 | **T8** | **add it as a step**, then edit it later in the same form | "add as a step" writes the text; reopening the step shows the form filled from it | must |
 | **T9** | **see why a call failed**, per cell, and which cells were affected downstream | a failed cell shows its error; a blocked cell names the cell it waited on | must |
-| **T10** | **get a better input than the type gives**: a slider's step, a file pattern, a code editor, a colour | a declared widget overrides the type's input, within what the type allows (UD3) | should |
-| **T11** | **see the result shown the right way**, e.g. an array as an image | a tool can say how its result is viewed when the value's type can't | should |
-| **T12** | **tune a tool in its own panel**: controls, a live result, then add as a step | a panel with a slider and a live view adds a step with the chosen value (UD5) | should |
+| **T10** | **get a better input than the type gives**: a slider's step, a file pattern, a code editor, a colour | a declared widget overrides the type's input, within what the type allows (UD3) | **must** (owner) |
+| **T11** | **see the result shown the right way**, e.g. an array as an image | a tool can say how its result is viewed when the value's type can't | **must** (owner) |
+| **T12** | **tune a tool in its own panel**: controls, a live result, then add as a step | a panel with a slider and a live view adds a step with the chosen value (UD5) | **must** (owner) |
 | **T13** | **use a control nobody built yet** | a developer's registered component or sandboxed HTML appears in a panel (UD4) | later |
 
 ## 2. Resources: things tools use (a database, a model, a folder)
@@ -50,9 +52,9 @@
 | **R5** | **know its state**: not loaded, loading, ready, or failed with why | the resource shows its state and, failed, the reason (G7) | must |
 | **R6** | **use its tools** (its methods marked as tools) like any other tool | `res["db"].query[mod.source()](sql=…)` is offered in the palette under the resource (M3) | must |
 | **R7** | **see which steps use it**, and that changing its settings makes them stale | the resource lists its steps; a settings change marks them stale | must |
-| **R8** | **browse what it holds**: a database's tables, a folder's files, a model's details | a resource can show a view of what it holds when opened (G5) | should |
-| **R9** | **work with it interactively before making a step**: chat with a model, run a query, pick files, then make it a step | a resource's panel does it, and "make it a step" writes the text (UD5) | should |
-| **R10** | **check it connects** before relying on it | a resource can be loaded on demand and say whether it's ready | should |
+| **R8** | **browse what it holds**: a database's tables, a folder's files, a model's details | a resource can show a view of what it holds when opened (G5) | **must** (owner) |
+| **R9** | **work with it interactively before making a step**: chat with a model, run a query, pick files, then make it a step | a resource's panel does it, and "make it a step" writes the text (UD5) | **must** (owner) |
+| **R10** | **check it connects** before relying on it | a resource can be loaded on demand and say whether it's ready | **must** (owner) |
 
 ## 3. Data: the values in the cells
 
@@ -65,8 +67,9 @@
 | **D5** | **select cells and use the selection** in a formula, as an address that follows its rows | selecting rows 1–3 of `x` gives `wf["p"][1:3]["x"]`, and it still points at the same rows after a sort upstream | must |
 | **D6** | **page through a large table** without loading all of it | a million-row step scrolls, fetching only the rows shown | must |
 | **D7** | **edit a value in a data step**, and see what depends on it go stale | editing a cell of a loaded table updates its text (inline or file, D16) and marks readers stale | must |
-| **D8** | **look at a selection without making a step**: plot it, describe it, count values | plotting two selected columns shows a scatter; nothing is added to the workflow | should |
-| **D9** | **see numeric arrays as images** (a heat map with a scale) | a 2-D float array shows as a colour-mapped image | should |
+| **D8** | **look at a selection without making a step**: plot it, describe it, count values | plotting two selected columns shows a scatter; nothing is added to the workflow | **must** (owner) |
+| **D9** | **see numeric arrays as images** (a heat map with a scale) | a 2-D float array shows as a colour-mapped image | **must** (owner) |
+| **D12** | **keep a selection as a solid reference other steps read**: name the rows I chose, so several steps use the same ones, and they follow those rows through edits upstream | a named selection is read by two steps; after a sort upstream both still read the chosen rows (owner: *"possibly pass solid references for other steps if needed"*; D5 already makes one selection an address that follows its rows) | should |
 | **D10** | **inspect a rich value in its own panel**: page a big image, adjust contrast | a cell type's panel opens on the value (UD5) | later |
 | **D11** | **show my own kind of value my own way** | a developer's view kind draws a custom type | later |
 
