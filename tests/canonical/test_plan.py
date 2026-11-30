@@ -293,3 +293,11 @@ def test_every_valid_expression_is_planned(case):
     pl = plan(e, inputs, "s")
     assert pl.valid, [str(p) for p in pl.problems]
     assert len(set(pl.schema.names)) == len(pl.schema.names)       # names unique (R26)
+
+
+def test_a_group_key_on_a_step_that_doesn_t_exist_is_refused_never_a_crash():
+    # found by the plan's property (2026-12-01): each_group(by=…) on no such step
+    from simple_steps_core.canonical import core
+    from simple_steps_core.canonical.plan import plan
+    problems = plan(core.load_table[mod.calls.each_group(by=Pick("nope"))].declare(), {}, "s").problems
+    assert any(p.condition == "C2" and "'nope'" in p.message for p in problems)

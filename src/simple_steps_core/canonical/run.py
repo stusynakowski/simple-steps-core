@@ -34,6 +34,7 @@ import json
 import math
 import time
 import dataclasses
+import functools
 import typing
 import uuid
 from collections.abc import Callable, Mapping
@@ -579,6 +580,8 @@ class _Runner:
     # ── one call ────────────────────────────────────────────────────────────
     def call(self, kwargs: dict) -> _Outcome:
         fn = self.e.tool.fn
+        if self.e.tool.resource is not None:                         # a resource's method (M3)
+            fn = functools.partial(fn, self.resources[self.e.tool.resource])
         error = None
         kwargs = {k: for_tool(v) for k, v in kwargs.items()}        # NS10: a tool sees None
         positions: tuple = ()

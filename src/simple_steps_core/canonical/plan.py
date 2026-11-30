@@ -426,6 +426,11 @@ class _Planner:
                            f"{_rows_text(first)}: one call per row needs one set of rows",
                     "join them first, or look the value up in the call (mod.input.lookup)"))
                 return None
+        missing = [p for _, p in picks if p.step not in self.inputs]
+        if missing:                                 # a step that isn't there: C2, never a crash
+            self.problems.append(Problem("C2", f"no step {missing[0].step!r} to read (the steps: "
+                                               f"{', '.join(sorted(self.inputs)) or 'none'})"))
+            return None
         schema = self.inputs[first.step]
         return first, schema
 

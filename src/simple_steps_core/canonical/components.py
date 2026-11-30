@@ -342,9 +342,23 @@ class Literal:
 @dataclass(frozen=True)
 class Resource:
     """A resource from the catalog, by name (``llm=res["llm"]``): a literal
-    to the expression, its secret never in it."""
+    to the expression, its secret never in it. ``res["db"].query`` is a tool
+    on it: the method ``query`` of its type, marked a tool (D4, M3)."""
 
     name: str
+
+    def __getattr__(self, method: str) -> "Tool":
+        if method.startswith("_") or method in RESERVED_ON_RESOURCE:
+            raise AttributeError(method)
+        return Tool(method, resource=self.name)
+
+
+#: names core asks of any value (``getattr(x, "…")``), so never a resource's tool by
+#: ``res["db"].<name>``: a method so named is used on the object, not as a step's tool
+RESERVED_ON_RESOURCE = frozenset({
+    "args", "by", "by_read", "col_offset", "is_method_on_pick", "is_shorthand", "keywords",
+    "lookups", "pick", "picks", "positional", "tool", "written", "fix", "parts", "value",
+    "over", "item", "run", "declare", "expression", "text"})
 
 
 Source = typing.Union[Pick, Literal, Resource]
@@ -490,6 +504,16 @@ class Tool:
     #: runs as soon as it's called with values only, without staging (D27): a cheap tool
     #: the frontend can run itself, like a literal definition
     run_at_declaration: bool = field(default=False, compare=False, repr=False)
+    #: a method of a resource's type, run on resource *resource*'s live object (D4, M3):
+    #: ``res["db"].query``; with no function yet, named only, resolved by the workflow
+    resource: str | None = None
+
+    def __get__(self, obj: Any, objtype: Any = None) -> Any:
+        """A tool that is a method binds to its object like any method: the
+        resource's class works as plain Python (the app's M3)."""
+        if obj is None or self.fn is None:
+            return self
+        return types.MethodType(self.fn, obj)
 
     @classmethod
     def of(cls, fn: Callable, name: str | None = None) -> "Tool":

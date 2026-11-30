@@ -58,7 +58,7 @@ def to_text(expression: Expression) -> str:
     if not isinstance(expression, Expression):
         raise TextError(f"to_text prints an expression, not {type(expression).__name__}")
     tool = expression.tool
-    head = f"core.{tool.name}" if tool.core else tool.name
+    head = _head_text(tool)
     if not tool.core and not tool.name.isidentifier():
         raise TextError(f"a tool's name must be a Python name to be written, not {tool.name!r}")
     brackets = (f"[{', '.join(_modifier_text(m) for m in expression.modifiers)}]"
@@ -205,10 +205,17 @@ class _Reader:
             return getattr(core, node.attr)
         if isinstance(node, ast.Name):
             if node.id not in self.catalog:
-                known = ", ".join(sorted(self.catalog)) or "none"
+                known = ", ".join(sorted(k for k in self.catalog if not k.startswith("res["))) or "none"
                 self.refuse(node, f"no tool {node.id!r} in the catalog (it has {known})")
             return self.catalog[node.id]
-        self.refuse(node, f"a tool is a name, or core.<name>: found {_describe(node)}")
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Subscript) \
+                and isinstance(node.value.value, ast.Name) and node.value.value.id == "res" \
+                and isinstance(node.value.slice, ast.Constant) and isinstance(node.value.slice.value, str):
+            key = f'res["{node.value.slice.value}"].{node.attr}'          # a resource's tool (M3)
+            if key in self.catalog:
+                return self.catalog[key]
+            return Tool(node.attr, resource=node.value.slice.value)       # resolved by its workflow
+        self.refuse(node, f"a tool is a name, core.<name> or res[\"…\"].<method>: found {_describe(node)}")
 
     def modifier(self, node: ast.AST) -> Modifier:
         f = node.func if isinstance(node, ast.Call) else None
@@ -379,4 +386,6 @@ def _describe(node: ast.AST) -> str:
 
 
 def _head_text(tool: Tool) -> str:
+    if tool.resource is not None:
+        return f"res[{tool.resource!r}].{tool.name}".replace("'", '"')
     return f"core.{tool.name}" if tool.core else tool.name

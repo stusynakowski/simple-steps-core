@@ -761,4 +761,7 @@ def _resources_read(e: Any) -> list[str]:
     from .components import Resource
     if e is None:
         return []
-    return sorted({s.name for _, s in e.bindings if isinstance(s, Resource)})
+    named = {s.name for _, s in e.bindings if isinstance(s, Resource)}
+    if e.tool.resource is not None:                       # a resource's method runs on it (M3)
+        named.add(e.tool.resource)
+    return sorted(named)

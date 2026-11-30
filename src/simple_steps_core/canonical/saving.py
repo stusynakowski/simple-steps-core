@@ -432,7 +432,7 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
             from .surface import read
             step.provisional, step.waits_for = read(entry["written"], k.tools), entry.get("waits_for")
         if "expression" in entry:
-            step.expression = from_text(entry["expression"], k.tools)
+            step.expression = from_text(entry["expression"], {**k.tools, **k.workflow.resource_tools()})
             for where, pick_text, tid, row_ids, numbers, column_ids, replaced, cond in entry["held"]:
                 pick = from_text(f"x[mod.calls.once()](p={pick_text})", [Tool("x")]).binding("p")
                 step.held[_tuples(where)] = Held(pick, tid, _tuples(row_ids), _tuples(numbers),

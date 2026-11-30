@@ -128,6 +128,42 @@ class Workflow:
             k._live.pop(name, None)
         self._record("define", name, f"w.define({name!r}, {rt.name}, {_settings_text(settings)})")
 
+    def resource_tools(self) -> dict[str, Tool]:
+        """Each resource's tools, by their text: ``res["db"].query``, the
+        methods of its type marked ``@simple_step_tool``, run on its live
+        object (D4, M3)."""
+        out: dict[str, Tool] = {}
+        for name in self.resources:
+            spec = self.spec(name)
+            rt = self.resource_types.get(spec.type_name) if spec is not None else None
+            if rt is None:
+                continue
+            for attr, value in vars(rt.cls).items():
+                if isinstance(value, Tool) and value.fn is not None:
+                    params = value.parameters[1:]          # its object: the live resource
+                    out[f'res["{name}"].{value.name}'] = Tool(
+                        value.name, params, value.returns, value.fn, open=value.open, doc=value.doc,
+                        extras=value.extras, panel=value.panel, resource=name)
+        return out
+
+    def _resolve_resource_tool(self, value: Any) -> Any:
+        """A shorthand or an expression naming ``res["db"].method``: its tool
+        resolved against the resource's type, or refused naming what's there."""
+        import dataclasses
+        tool = getattr(value, "tool", None)
+        if not isinstance(tool, Tool) or tool.resource is None or tool.fn is not None:
+            return value
+        if tool.resource not in self.resources:
+            raise ValueError(f"no resource {tool.resource!r}: define it, w.define({tool.resource!r}, "
+                             f"<type>, …); the resources: {', '.join(self.resources) or 'none'}")
+        found = self.resource_tools().get(f'res["{tool.resource}"].{tool.name}')
+        if found is None:
+            spec = self.spec(tool.resource)
+            mine = [k.split(".", 1)[1] for k in self.resource_tools() if k.startswith(f'res["{tool.resource}"]')]
+            raise ValueError(f"res[{tool.resource!r}].{tool.name} isn't a tool of {spec.type_name}: its "
+                             f"tools are {', '.join(mine) or 'none'} (mark a method @simple_step_tool)")
+        return dataclasses.replace(value, tool=found)
+
     @property
     def resources(self) -> tuple[str, ...]:
         """The resources it can read, by name: defined, and ready-made."""
@@ -155,6 +191,7 @@ class Workflow:
         if not isinstance(name, str) or not name.isidentifier():
             raise ValueError(f"a step's name is a Python name, not {name!r}")
         written = _written(value)
+        value = self._resolve_resource_tool(value)
         foreign = _foreign_pick(value, self)
         if foreign is not None:                    # workflows are isolated (owner, 2026-12-01, D32)
             raise ValueError(f"{name!r} reads step {foreign.step!r} of another workflow: workflows are "
@@ -172,7 +209,8 @@ class Workflow:
         from .table import Table
         from .surface import Computed, Packed, TableWritten, Written, open_, read
         if isinstance(value, str):                         # text: read as Python builds it (shorthand
-            value = read(value, self.tools)                # or longhand: app-surface.md §8)
+            value = read(value, {**self.tools, **self.resource_tools()})   # or longhand: §8)
+            value = self._resolve_resource_tool(value)
             from .components import reads_workflow
             if getattr(getattr(value, "tool", None), "run_at_declaration", False) \
                     and not reads_workflow(value):

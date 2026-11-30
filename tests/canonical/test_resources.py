@@ -176,3 +176,67 @@ def test_unlocked_settings_set_by_a_workflow_are_saved_the_ready_made_never(monk
     assert again.state("q").state == "completed"
     without = Kernel.load(tmp_path, tools=[scale], resources=[Pair])     # the deployment's missing
     assert without.state("q").state == "invalid" and "'pair'" in str(without.state("q").problems[0])
+
+
+# ── piece 7: a resource's methods as tools (owner, 2026-12-01: D4; the app's M3) ──
+@simple_step_resource
+class Model:
+    """A model with a temperature."""
+
+    def __init__(self, temperature: float = 0.0) -> None:
+        self.temperature = temperature
+
+    @simple_step_tool
+    def ask(self, prompt: str) -> str:
+        """Answer a prompt."""
+        return f"{prompt}@{self.temperature}"
+
+    def secret_helper(self) -> str:                  # not marked: not a tool
+        return "x"
+
+
+def model_workflow():
+    k = Kernel(tools=[], resources=[Model])
+    w = k.workflow
+    w["p"] = pd.DataFrame({"prompt": ["hi", "yo"]})
+    w.define("llm", Model, temperature=0.5)
+    return k, w
+
+
+def test_a_marked_method_is_a_tool_on_its_resource():
+    k, w = model_workflow()
+    w["a"] = res["llm"].ask[mod.map()](wf["p"])
+    assert w["a"].text == ('res["llm"].ask[mod.calls.each_row(), mod.output.place("row")]'
+                           '(prompt=wf["p"])')
+    assert w["a"].run().state == "completed"
+    assert w["a"].table["a"].tolist() == ["hi@0.5", "yo@0.5"]
+    assert Model(2.0).ask("plain") == "plain@2.0"                    # the class works as before
+
+
+def test_its_text_reads_back_and_its_resource_counts_for_staleness():
+    k, w = model_workflow()
+    w["a"] = 'res["llm"].ask[mod.map()](wf["p"])'
+    w["a"].run()
+    w.define("llm", Model, temperature=0.9)
+    assert w["a"].state == "stale"
+    w["a"].run()
+    assert w["a"].table["a"].tolist() == ["hi@0.9", "yo@0.9"]
+
+
+def test_what_isnt_a_tool_on_it_is_refused_naming_its_tools():
+    k, w = model_workflow()
+    with pytest.raises(ValueError, match="secret_helper.*isn't a tool.*ask"):
+        w["a"] = res["llm"].secret_helper[mod.map()](wf["p"])
+    with pytest.raises(ValueError, match="no resource 'nope'"):
+        w["b"] = res["nope"].ask[mod.map()](wf["p"])
+
+
+def test_a_resource_s_tool_step_is_saved_and_loaded(tmp_path):
+    k, w = model_workflow()
+    w["a"] = res["llm"].ask[mod.map()](wf["p"])
+    w["a"].run()
+    k.save(tmp_path)
+    back = Kernel.load(tmp_path, resources=[Model])
+    assert back.text("a") == k.text("a") and back.state("a").state == "completed"
+    back.workflow["b"] = 'res["llm"].ask[mod.map()](wf["p"])'
+    assert back.workflow["b"].run().state == "completed"
