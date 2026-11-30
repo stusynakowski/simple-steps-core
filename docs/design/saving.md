@@ -158,3 +158,18 @@ saved)"*).
 
 These go with plan.md P-D12–P-D17 (entered data saved, the folder, layer 3,
 pyarrow, how a column is written, step names in file names).
+
+## 9. On the new core (2026-11-30)
+
+`Kernel.save(path)` and `Kernel.load(path, tools=…)` (`canonical/saving.py`)
+keep the promises of §1: `workflow.json` (the steps in order, each one's
+table id, canonical text and the picks in it held by identity; the store's
+results, by run key), and a folder per table: `table.parquet` (typed; a
+column Parquet can't keep exactly as tagged JSON, each value naming its
+type), `meta.json` (its ids, key, state table and lineage), `files/<hash>.npy`.
+Every table is read back and its data version compared. A value neither
+can keep is reported: a data step's cells load `invalid` with the reason, a
+result isn't kept (its step re-runs). Loading imports nothing and unpickles
+nothing. A property: any session of edits and runs, saved then loaded, has
+the same states, reasons, texts and data versions. Images and Plotly
+figures (S-D1–S-D3) come with phase 5's media.

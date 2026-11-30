@@ -72,6 +72,7 @@ class Store(Protocol):
     def get(self, run_key: str) -> Record | None: ...
     def put(self, record: Record) -> None: ...
     def latest(self, step: str) -> Record | None: ...
+    def all(self) -> Iterable[Record]: ...              # every result kept, in the order put
 
 
 class MemoryStore:
@@ -93,6 +94,9 @@ class MemoryStore:
     def latest(self, step: str) -> Record | None:
         found = self._by_step.get(step)
         return found[-1] if found else None
+
+    def all(self) -> list[Record]:
+        return [r for records in self._by_step.values() for r in records]
 
 
 # ── steps ───────────────────────────────────────────────────────────────────
@@ -292,6 +296,21 @@ class Kernel:
         if result.cancelled:
             return StepState(name, "stale", "the last run was cancelled", warnings=result.warnings)
         return self.state(name)
+
+    # ── saving ──────────────────────────────────────────────────────────────
+    def save(self, path: Any) -> list[dict]:
+        """This kernel into a folder (saving.py); the report of what couldn't
+        be kept exactly. Runs nothing."""
+        from .saving import save
+        return save(self, path)
+
+    @classmethod
+    def load(cls, path: Any, tools: Iterable[Tool | Callable] = (),
+             resources: Mapping[str, Any] | None = None) -> "Kernel":
+        """The kernel saved in *path*, its tools from the catalog given; runs
+        nothing, imports nothing, unpickles nothing."""
+        from .saving import load
+        return load(path, tools, resources)
 
     # ── inside ──────────────────────────────────────────────────────────────
     def _table_id(self) -> str:
