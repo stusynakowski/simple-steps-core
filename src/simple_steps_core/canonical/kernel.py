@@ -174,13 +174,16 @@ class Kernel:
             return self.resources[name]
         if name in self._live:
             return self._live[name]
-        spec = self.workflow._specs.get(name)
+        spec = self.workflow.spec(name)
         if spec is None:
             raise KeyError(f"no resource {name!r}: the resources are "
-                           f"{', '.join([*self.resources, *self.workflow._specs]) or 'none'}")
+                           f"{', '.join([*self.resources, *self.workflow.resources]) or 'none'}")
         rt = self.workflow.resource_types.get(spec.type_name)
         if rt is None:
             raise KeyError(f"its type {spec.type_name!r} isn't given")
+        ld = self.workflow.loaded.get(name)
+        if ld is not None and ld.shared and name not in self.workflow._changes and ld.live is not None:
+            return ld.live                            # shared: one for every kernel (D24)
         from .resources import Env
         settings = {}
         for k, v in spec.settings:
@@ -195,12 +198,17 @@ class Kernel:
             self._failed[name] = f"{type(e).__name__}: {e}"
             raise RuntimeError(self._failed[name]) from None
         self._failed.pop(name, None)
+        if ld is not None and ld.shared and name not in self.workflow._changes:
+            ld.live = obj                             # held by the deployment's Loaded
+            return obj
         self._live[name] = obj
         return obj
 
     def resource_state(self, name: str) -> tuple[str, str | None]:
         """("ready" | "not loaded" | "failed", why)."""
-        if name in self.resources or name in self._live:
+        ld = self.workflow.loaded.get(name)
+        if name in self.resources or name in self._live or (
+                ld is not None and ld.shared and ld.live is not None and name not in self.workflow._changes):
             return ("ready", None)
         if name in self._failed:
             return ("failed", self._failed[name])
@@ -211,11 +219,11 @@ class Kernel:
         """What stops resource *name* being built, known without building it."""
         if name in self.resources or name in self._live:
             return None
-        spec = self.workflow._specs.get(name)
+        spec = self.workflow.spec(name)
         if spec is None:
             return Problem("RN1", f"no resource {name!r}",
                            f"define it: w.define({name!r}, <type>, …); the resources: "
-                           f"{', '.join([*self.resources, *self.workflow._specs]) or 'none'}")
+                           f"{', '.join([*self.resources, *self.workflow.resources]) or 'none'}")
         if spec.type_name not in self.workflow.resource_types:
             return Problem("RN2", f"res[{name!r}]'s type {spec.type_name!r} isn't given",
                            f"give it: Workflow(resources=[{spec.type_name}, …])")
@@ -234,7 +242,7 @@ class Kernel:
         live object given, by its type."""
         out = []
         for r in _resources_read(step.expression):
-            spec = self.workflow._specs.get(r)
+            spec = self.workflow.spec(r)
             out.append((r, spec.key() if spec is not None else
                         type(self.resources[r]).__qualname__ if r in self.resources else None))
         return out
@@ -437,12 +445,12 @@ class Kernel:
     @classmethod
     def load(cls, path: Any, tools: Iterable[Tool | Callable] = (),
              resources: Mapping[str, Any] | None = None,
-             resource_types: Iterable[type] = ()) -> "Kernel":
+             resource_types: Iterable[type] = (), loaded: Any = None) -> "Kernel":
         """The kernel saved in *path*, its tools and resource types from the
         catalog given; runs nothing, imports nothing, unpickles nothing. A
         resource it can't rebuild leaves only its readers invalid (D26)."""
         from .saving import load
-        return load(path, tools, resources, resource_types)
+        return load(path, tools, resources, resource_types, loaded)
 
     # ── inside ──────────────────────────────────────────────────────────────
     def _step(self, name: str) -> _Step:

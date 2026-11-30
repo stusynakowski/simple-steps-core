@@ -344,7 +344,8 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
               "settings": {k: ({"env": v.name} if isinstance(v, Env) else v) for k, v in sp.settings}}
              for sp in kernel.workflow._specs.values()]
     workflow = {"format": FORMAT, "next_table": kernel._next_table, "steps": steps, "records": records,
-                "resources": sorted(kernel.resources), "specs": specs}
+                "resources": sorted(kernel.resources), "specs": specs,
+                "changes": kernel.workflow._changes}
     (root / "workflow.json").write_text(json.dumps(workflow, indent=1))
     (root / "report.json").write_text(json.dumps(report, indent=1))
     # a data step that couldn't be kept: its table saved with those cells invalid
@@ -380,7 +381,8 @@ def _save_invalid(t: Table, root: Path, step: str, report: list, count: list) ->
 
 
 def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
-         resources: Mapping[str, Any] | None = None, resource_types: Iterable[type] = ()) -> Any:
+         resources: Mapping[str, Any] | None = None, resource_types: Iterable[type] = (),
+         loaded: Any = None) -> Any:
     """The kernel saved in the folder *path*: its tools from *tools* (the
     catalog: nothing is imported), its resources from *resources*. Runs
     nothing."""
@@ -392,7 +394,9 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
         raise ValueError(f"this folder's format is {w.get('format')!r}; this core reads {FORMAT}")
     from .resources import Env, ResourceSpec
     from .workflow import Workflow
-    k = Kernel(Workflow(tools=tools, resources=resource_types), resources=resources)
+    k = Kernel(Workflow(tools=tools, resources=resource_types, loaded=loaded), resources=resources)
+    for name, changes in w.get("changes", {}).items():  # a workflow's changes to ready-made ones
+        k.workflow._changes[name] = changes
     for sp in w.get("specs", ()):                       # rebuilt from the spec when first needed (D26)
         settings = tuple((key, Env(v["env"]) if isinstance(v, dict) and set(v) == {"env"} else v)
                          for key, v in sp["settings"].items())

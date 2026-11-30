@@ -104,3 +104,75 @@ def test_saved_by_name_never_the_secret_and_rebuilt(monkeypatch, tmp_path):
     missing = Kernel.load(tmp_path, tools=[scale])                          # its type isn't given
     st = missing.state("q")
     assert st.state == "invalid" and "Scaler" in str(st.problems[0])
+
+
+# ── 6b: ready-made resources (owner, 2026-12-01: D24, D25, D29) ─────────────
+from simple_steps_core.lang import Loaded  # noqa: E402
+
+
+def deployment(shared=False):
+    return {"study": Loaded(Scaler, factor=10.0, api_key=env("SCALER_KEY"), locked=["factor"],
+                            shared=shared)}
+
+
+def reading_study(loaded):
+    w = Workflow(tools=[scale], resources=[Scaler], loaded=loaded)
+    w["p"] = pd.DataFrame({"n": [1.0]})
+    w["q"] = scale[mod.map()](wf["p"], by=res["study"])
+    return w
+
+
+def test_a_ready_made_resource_is_used_without_defining_it(monkeypatch):
+    monkeypatch.setenv("SCALER_KEY", "k")
+    BUILT.clear()
+    w = reading_study(deployment())
+    w["q"].run()
+    assert w["q"].table["q"].tolist() == [10.0] and len(BUILT) == 1
+    other = Kernel(w)
+    other.run("q")
+    assert len(BUILT) == 2                                                   # per kernel, by default
+
+
+def test_shared_is_built_once_for_every_kernel(monkeypatch):
+    monkeypatch.setenv("SCALER_KEY", "k")
+    BUILT.clear()
+    loaded = deployment(shared=True)
+    a, b = reading_study(loaded), reading_study(loaded)
+    a["q"].run()
+    b["q"].run()
+    Kernel(a).run("q")
+    assert len(BUILT) == 1
+
+
+def test_locked_settings_are_fixed_the_rest_may_be_set(monkeypatch):
+    monkeypatch.setenv("SCALER_KEY", "k")
+    w = reading_study(deployment())
+    with pytest.raises(TypeError, match="'factor' is locked"):
+        w.define("study", factor=99.0)
+    with pytest.raises(TypeError, match="'api_key' is locked"):
+        w.define("study", api_key="mine")                                    # a secret: always locked
+    with pytest.raises(TypeError, match="ready-made.*Scaler"):
+        w.define("study", Scaler, factor=1.0)
+
+
+def test_unlocked_settings_set_by_a_workflow_are_saved_the_ready_made_never(monkeypatch, tmp_path):
+    monkeypatch.setenv("SCALER_KEY", "k")
+
+    @simple_step_resource
+    class Pair:
+        def __init__(self, factor: float, offset: float = 0.0) -> None:
+            self.factor = factor + offset
+    loaded = {"pair": Loaded(Pair, factor=1.0, locked=["factor"])}
+    w = Workflow(tools=[scale], resources=[Pair], loaded=loaded)
+    w["p"] = pd.DataFrame({"n": [1.0]})
+    w["q"] = scale[mod.map()](wf["p"], by=res["pair"])
+    w["q"].run()
+    w.define("pair", offset=4.0)
+    assert w["q"].state == "stale"
+    w["q"].run()
+    assert w["q"].table["q"].tolist() == [5.0]
+    w.kernel.save(tmp_path)
+    again = Kernel.load(tmp_path, tools=[scale], resource_types=[Pair], loaded=loaded)
+    assert again.state("q").state == "completed"
+    without = Kernel.load(tmp_path, tools=[scale], resource_types=[Pair])     # the deployment's missing
+    assert without.state("q").state == "invalid" and "'pair'" in str(without.state("q").problems[0])

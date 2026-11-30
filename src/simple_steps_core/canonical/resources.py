@@ -124,3 +124,32 @@ def spec_of(name: str, rtype: ResourceType, settings: Mapping[str, Any]) -> Reso
         raise TypeError(f"{rtype.name} needs {needed[0]!r}: w.define({name!r}, {rtype.name}, "
                         f"{needed[0]}=…)")
     return ResourceSpec(name, rtype.name, tuple(settings.items()))
+
+
+class Loaded:
+    """A deployment's ready-made resource (owner, 2026-12-01: D24, D25, D29):
+    ``Loaded(ClinicalDB, url=…, api_key=env("DB_KEY"), locked=["url"],
+    shared=True)``. Used as ``res["study"]`` with nothing defined; the
+    settings named in ``locked`` (and every ``env`` one, a secret) are
+    fixed, the rest a workflow may set; ``shared=True`` builds one live object
+    for every kernel, held here, by the deployment. Never saved with a
+    workflow: the deployment provides it."""
+
+    def __init__(self, rtype: Any, *, locked: Any = (), shared: bool = False, **settings: Any) -> None:
+        self.type = type_of_resource(rtype)
+        spec = spec_of("ready-made", self.type, settings)
+        self.settings = dict(spec.settings)
+        unknown = [n for n in locked if self.type.setting(n) is None]
+        if unknown:
+            raise TypeError(f"{self.type.name} has no setting {unknown[0]!r} to lock")
+        self.locked = frozenset(locked) | {k for k, v in self.settings.items() if isinstance(v, Env)}
+        self.shared = bool(shared)
+        self.live: Any = None                     # shared: built once, for every kernel
+
+    def __repr__(self) -> str:
+        return f"Loaded({self.type.name}, locked={sorted(self.locked)}, shared={self.shared})"
+
+    def spec(self, name: str, changes: Mapping[str, Any] | None = None) -> ResourceSpec:
+        """Its spec as resource *name*, with a workflow's *changes* to its
+        unlocked settings."""
+        return ResourceSpec(name, self.type.name, tuple({**self.settings, **dict(changes or {})}.items()))

@@ -38,7 +38,8 @@ class _Step:
 class Workflow:
     """The steps, in order: what is staged, saved and replicated."""
 
-    def __init__(self, tools: Iterable[Tool | Callable] = (), resources: Iterable[type] = ()) -> None:
+    def __init__(self, tools: Iterable[Tool | Callable] = (), resources: Iterable[type] = (),
+                 loaded: Any = None) -> None:
         from .resources import type_of_resource
         self.tools: dict[str, Tool] = {}
         for t in tools:
@@ -50,6 +51,12 @@ class Workflow:
             rt = type_of_resource(cls)
             self.resource_types[rt.name] = rt
         self._specs: dict[str, Any] = {}           # the resources defined: name -> ResourceSpec
+        #: a deployment's ready-made resources (D29), never saved; and this workflow's
+        #: changes to their unlocked settings, which are
+        self.loaded: dict[str, Any] = dict(loaded or {})
+        for ld in self.loaded.values():
+            self.resource_types.setdefault(ld.type.name, ld.type)
+        self._changes: dict[str, dict[str, Any]] = {}
         self._steps: dict[str, _Step] = {}
         self._next_table = 0
         self._kernels: list[Any] = []              # the kernels running it, told of each change
@@ -77,14 +84,33 @@ class Workflow:
         return self._own
 
     # ── resources (owner, 2026-12-01: D6, D30; the app's M4) ───────────────
-    def define(self, name: str, rtype: Any, **settings: Any) -> None:
+    def define(self, name: str, rtype: Any = None, **settings: Any) -> None:
         """A resource by its settings: ``w.define("db", ClinicalDB,
         url="…", api_key=env("DB_KEY"))``, read in a step as ``res["db"]``.
         Its settings are checked against the type's; the live object is
         built by a kernel when a step first needs it."""
-        from .resources import spec_of, type_of_resource
+        from .resources import Env, spec_of, type_of_resource
         if not (isinstance(name, str) and name.isidentifier()):
             raise ValueError(f"a resource's name is a Python name, not {name!r}")
+        if name in self.loaded:                    # ready-made: only its unlocked settings (D25)
+            ld = self.loaded[name]
+            if rtype is not None:
+                raise TypeError(f"{name!r} is ready-made ({ld.type.name}): set its unlocked settings, "
+                                f"w.define({name!r}, setting=…)")
+            for key, value in settings.items():
+                if key in ld.locked:
+                    raise TypeError(f"{name!r}'s setting {key!r} is locked by the deployment")
+                if isinstance(value, Env):
+                    raise TypeError(f"{name!r}'s secrets are the deployment's")
+            spec_of(name, ld.type, {**ld.settings, **self._changes.get(name, {}), **settings})
+            self._changes[name] = {**self._changes.get(name, {}), **settings}
+            if self.steps:
+                self._tell(self.steps[0])
+            for k in self._kernels:
+                k._live.pop(name, None)
+            return
+        if rtype is None:
+            raise TypeError(f"w.define({name!r}, <a resource type>, …): which type?")
         rt = self.resource_types.get(rtype) if isinstance(rtype, str) else type_of_resource(rtype)
         if rt is None:
             raise TypeError(f"no resource type {rtype!r}: the types are "
@@ -98,8 +124,17 @@ class Workflow:
 
     @property
     def resources(self) -> tuple[str, ...]:
-        """The resources defined, by name."""
-        return tuple(self._specs)
+        """The resources it can read, by name: defined, and ready-made."""
+        return tuple(dict.fromkeys([*self._specs, *self.loaded]))
+
+    def spec(self, name: str) -> Any:
+        """Resource *name*'s spec: defined here, or ready-made with this
+        workflow's changes; None when it has neither."""
+        if name in self._specs:
+            return self._specs[name]
+        if name in self.loaded:
+            return self.loaded[name].spec(name, self._changes.get(name))
+        return None
 
     def run_all(self) -> None:
         """Every step, in order, on the workflow's own kernel."""
