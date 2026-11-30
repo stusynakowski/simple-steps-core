@@ -33,16 +33,21 @@ they need to be mapped to the core framework `tool[modifiers](args)`."*
   uses, the step is the same canonical expression (core's parity property:
   `read(text) == eval(text)`; and every shorthand round-trips to a
   canonical expression that meets the conditions).
-- **The one exception today is data** (`k["p"] = df`): canonical.md §4 has
-  a value as "the value itself", with no `tool[…](…)`. **Open with the
-  owner**: keep that, or give data a canonical form too (for example
-  `core.data[mod.calls.once(), mod.output.unnest(into="table")](value=…)`).
+- **Data too** (owner, 2026-12-01: *"assigning a dataframe is basically
+  loading the dataframe"*): `k["p"] = df` is a shorthand for loading it, and
+  opens into a load tool in the canonical form, like any source (the tool's
+  name proposed: `core.load_table(data=…)`, the same tool that loads a file
+  with `path=`; confirmed when built). No step is an exception.
+- **Every step expression is a valid Python expression; not every Python
+  expression is a valid step expression** (owner, 2026-12-01). Core's reader
+  takes only the forms that open into `tool[modifiers](args)` and refuses
+  the rest, naming what and where.
 
 ## The owner's decisions 142 needs to carry
 
 | # | Decided (owner, 2026-12-01) |
 |---|---|
-| D0 | **A step is an expression defined in a workflow object**, in the canonical form `tool[modifiers](args)` (the principle above); a shorthand is stored as the canonical expression it opens into. Data (`k["p"] = df`) is the value itself, for now (open, above) |
+| D0 | **A step is an expression defined in a workflow object**, in the canonical form `tool[modifiers](args)` (the principle above); a shorthand is stored as the canonical expression it opens into. Assigning data (`k["p"] = df`) is loading it: a load tool, like any source |
 | D1 | **A plain call of a tool runs its function** (`scale(3)`), to explore before making a step: it is not a step. A step always has the canonical form's brackets, `scale[mod.map()](…)`; core's reader refuses a bracketless call as a step, naming the fix |
 | D2 | **`k.explore(text, rows=…)`**: opens the formula to its canonical expression exactly as assigning would, and runs it on the workflow's data without assigning it (no step, no store, no version change), the UI's "just run it"; "add as a step" sends the same text as an edit |
 | D3 | The new API lives in `simple_steps_core.lang` (pure, no pandas) and `simple_steps_core.engine` until 2.0; at 2.0 the top level re-exports what a terminal types |
