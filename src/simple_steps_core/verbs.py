@@ -572,8 +572,10 @@ def expand_(source: Any, fn: Callable, *, name: str = VALUE_COLUMN,
             continue
         # expand never tidies data for you (reshaping.md §9.2, J-D3): None, [],
         # {} keep their row, its item absent (I2, counted and said); a dict is
-        # a mapping, one row per key (J-D4); a single value where a list
+        # a mapping, one row per key (J-D4), and a record opens by field as a
+        # mapping does (E2, expand.md V3); a single value where a list
         # belongs fails its row.
+        produced = record_items(produced) or produced
         mapping = isinstance(produced, Mapping)
         if produced is None or produced is ABSENT:
             none_rows += 1
@@ -690,7 +692,8 @@ def _unpack(source: Any, columns: list[str], restore: str | None, keep: bool = T
     _require_columns("expand", frame, columns)
     blocked = _upstream_failures(source)
     kept = [c for c in variables(frame.columns) if c not in columns] if keep else []
-    dicts = any(isinstance(v, Mapping) for c in columns for v in frame[c]
+    dicts = any(isinstance(v, Mapping) or record_items(v) is not None
+                for c in columns for v in frame[c]
                 if not is_id_column(c) and not _is_missing(v))
     if dicts and KEY_COLUMN in frame.columns and KEY_COLUMN not in columns:
         raise ValueError(f"expand of a dict writes its keys to {KEY_COLUMN!r}, which the input "
@@ -717,6 +720,8 @@ def _unpack(source: Any, columns: list[str], restore: str | None, keep: bool = T
             ids.append(_child_id(index, 0))
             continue
         lists = {c: (frame.at[index, c] if is_id_column(c) else row.get(c)) for c in columns}
+        # a record opens by field, as a mapping (E2, expand.md V3)
+        lists = {c: record_items(v) or v for c, v in lists.items()}
         if all(v is None for v in lists.values()):
             none_rows += 1                   # no list: kept, its items absent (I2)
             keep_empty(index, row)
@@ -1535,7 +1540,7 @@ from .errors import SelectionError  # noqa: E402
 from .output import _is_missing  # noqa: E402
 from .modifiers import _d_apply  # noqa: E402
 from .system_tools import _base  # noqa: E402
-from .values import _optional_parts, _return_hint  # noqa: E402
+from .values import _optional_parts, _return_hint, record_items  # noqa: E402
 from .output import (  # noqa: E402
     Output,
     ROW_ID,

@@ -334,6 +334,17 @@ def _record_fields(cls: Any) -> dict | None:
     return None
 
 
+def record_items(value: Any) -> dict | None:
+    """A record instance (a ``NamedTuple``, a ``dataclass``) as its fields,
+    name → value, in order; else None. A plain tuple is not a record."""
+    import dataclasses
+    if isinstance(value, tuple) and hasattr(type(value), "_fields"):
+        return dict(zip(type(value)._fields, value))
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return {f.name: getattr(value, f.name) for f in dataclasses.fields(value)}
+    return None
+
+
 def named_columns(rule: dict | None, columns: list[str], step: str | None,
                   tool: str | None) -> list[str]:
     """The names *columns* (what a step writes, before naming) get under the

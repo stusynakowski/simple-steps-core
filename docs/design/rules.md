@@ -57,8 +57,9 @@ order, so sort it into a list first. A field's name is text (a key `1` is
 `var1`, a `#` is dropped); one taken by another field, or by a column kept
 beside it, is named `name_1`, and you're told (`replace=True` lets it take
 the column's place).
-`expand` never loses a row: an empty list, `None` or a gap keeps its row, its item absent, said in a warning; no tool is called for it, and nesting it back gives the empty list again. `expand` takes lists and tuples; a string is one value, and a set has no
-order, so sort it first.
+`expand` never loses a row: an empty list, `None` or a gap keeps its row, its item absent, said in a warning; no tool is called for it, and nesting it back gives the empty list again. `expand` takes lists and tuples; a dict, or a record (a `NamedTuple`, a
+`dataclass`), gives a row per key or field, its name in `key`; a string is
+one value, and a set has no order, so sort it first.
 
 **7. Rows line up only when they are the same rows.** `zip_` and a column
 argument pair each row with the same row, in any order: a step beside its

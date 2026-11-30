@@ -1,6 +1,6 @@
 # Roadmap: a new instruction set
 
-> **2026-11-23, for the owner.** The plan from the expression grammar to a
+> **2026-11-23, for the owner; brought up to date 2026-11-29.** The plan from the expression grammar to a
 > built core. It replaces the pile of pieces in [blocks.md](../blocks.md)
 > §6. Each piece is small, and each behaviour is confirmed with the owner
 > before it lands (CLAUDE.md).
@@ -11,21 +11,20 @@
 grammar.md, primitives.md, conditions.md, canonical.md, names.md, and one
 page per primitive (widen.md, expand.md, nest.md, joins.md, take.md,
 convert.md, pivot-fill-columns.md), tidy.md, closure.md. **Phase 0 and 1
-done; phase 2 mostly done** (commits `2e7358a` … `93b3c3c`, each with its
-tests, every check, and the 500-example stress run).
+done; phase 1b drafted (shorthands.md); phase 2 mostly done** (commits
+`2e7358a` … `93b3c3c` and E2's, each with its tests, every check, and the
+500-example stress run).
 
-**Phase 2, left:** E2 (a record under `expand` opens by field, expand.md
-V3); NS9 (a gap packed into a dict is a missing key, nest.md); NS10 (a gap
-nested into a list is a marker expand turns back into absent); the "can be
-None" check misses a parameter bound by convention to the value column; the
-widen recipe's formula names a column the input doesn't have (blocks.md,
-from 015).
+**Phase 2, left:** NS9 (a gap packed into a dict is a missing key, nest.md;
+accepted 2026-11-29); NS10 (a gap nested into a list is a marker expand
+turns back into absent); the "can be None" check misses a parameter bound by
+convention to the value column; the widen recipe's formula names a column
+the input doesn't have (blocks.md, from 015).
 
-**Open questions for the owner** (asked 2026-11-29): build phase 3 as a
-layer that compiles canonical expressions to today's engine (recommended),
-or a full rewrite; when the app moves (at once, or beside the old syntax as
-phase 3 lands); tag a release for phase 2's fixes (1.0.5 or 1.1.0); the
-first phase-5 feature (progress and cancel, the app's K23?).
+**Decided 2026-11-29** (below, *The decisions it rests on*): phase 3 is a
+**full rewrite**; the app moves **all at once**, as a **new major version**
+(2.0), so no interim 1.0.x release; **progress and cancel** (the app's K23)
+stay phase 5's first feature.
 
 **How the owner works** (memory, and these pages): small pieces; a test
 that fails before; every check (`scripts/sweep.py`); the stress run before a
@@ -57,6 +56,15 @@ and stay green while today's code is worked on (phase 2); the new set
 brings its own (phase 3), and the old ones change or go with what they test
 when it is switched over (phase 6). CLAUDE.md is unchanged.
 
+*Owner, 2026-11-29*, answering the four open questions:
+
+| Question | Decided | So |
+|---|---|---|
+| phase 3: a layer compiling to today's engine, or a full rewrite | **"full rewrite"** | the canonical core is built new, underneath too; today's engine is the reference its behaviour is checked against, not its base |
+| when the app moves | **"all at once; this will be a full version change"** | one switch at phase 6, as **2.0**; the old syntax isn't kept beside the new |
+| a release for phase 2's fixes | (follows) no interim **1.0.x**; they reach the app in 2.0 | read from "a full version change"; to be confirmed |
+| phase 5's first feature | **"progress and cancel are still there"** | execution's progress and cancel (the app's K23) come first in phase 5 |
+
 **Extensions, later**: writing to databases or files, streaming, work
 across machines, charts beyond a figure in a cell (closure.md §1): outside
 the first closed core, added after it.
@@ -73,7 +81,7 @@ I2) live under any instruction set, so they **are fixed**, in today's code.
 | **0. Consolidate** | this roadmap; blocks.md trimmed to its evidence (runs, findings, freezing, iterables, moves), the superseded parts cut to a short "how we got here"; the keep/toss inventory (below) reviewed; a note to the app (015) on the direction | the owner has reviewed the inventory |
 | **1. Names** | the primitives' names first (decided 2026-11-23: take, nest, unnest, combine, convert, rename, pivot, unpivot, fill; names.md), then the canonical form's (the classes, the modifiers, the scopes, the levels); one naming page, candidates and reasons, the owner deciding each | every name in canonical.md is decided |
 | **1b. The shorthand map** | once the primitives and their conditions are solid: **every current modifier and combine** (`map`, `filter`, `group`, `expand`, `collapse`, `table`, `sweep`, `source`, `select`, `drop`, `slice`, `sort`, `distinct`, `rename`, `copy`, `widen`, `pack`, `name`, `cast`, `expect`, `retry`, `timeout`, `breaker`, `try_except`, `auto`; `join`, `zip_`, `stack`) written as **how it is built from the primitives** in the canonical form, or marked tossed (owner, 2026-11-23: "after the solid primitives and conditions on them, I will want a mapping between the current shorthand modifiers and how they are built from primitives"). primitives.md §5 is its start | every current modifier is mapped or tossed |
-| **2. The data layer's silent losses** | **F1 done** (2026-11-25: every gap in data given is absent; expand says a gap as it says `None`; `identity` of a row with no values is `None`, never `{}`), **F2 done** (a column keeps its dtype; a float column of whole numbers and gaps is warned, never turned into `Int64`; 008 C14's test and probe moved to `Int64`), I1 (`widen` opens a list, refuses what it can't open), **combine's done** (2026-11-25: JF1, JF2: keys that never match refused when declared, a stack's mixed column said); **take's silent losses done** (2026-11-25: TK9, TK12 with `undecided=` on `filter`, TF1); **convert's silent losses done** (2026-11-25: CF1, CF2, and the defaults CV6, CV9, CV12 in today's `cast`; its arguments with the canonical `convert`); **column names done** (2026-11-25: duplicates suffixed and said, MultiIndex flattened with `_`: tidy.md C2, C3); **widen's names done** (2026-11-25: W2, W5, W6, U12, U15–U20, U29: names as text, `#` dropped and said, collisions suffixed and said, the plan naming fields as the run does; extra and missing declared fields, 50+ fields, zero rows said); **I1 and widen's opening done** (2026-11-25: lists by position, ragged rows to the longest with gaps, a unit or a set fails its own row, the failures visible when nothing opens; widen.md U3–U5, U7, U11, U13); **I2 done** (2026-11-25: a placeholder row for no item, its id `"<parent>.-"`; no call made for it; nesting gives nothing for it; an empty list core packed from zero rows unnests to zero rows; expand.md §A.1): one at a time, each confirmed | each has its test, every check green |
+| **2. The data layer's silent losses** | **Done** (2026-11-25 … 29, one commit each, `2e7358a` … `93b3c3c` and E2's): F1 (a gap in data given is absent), F2 (a column keeps its dtype), I2 (expand never loses a row: a placeholder for no item, expand.md §A.1), I1 and widen's opening (widen.md U3–U5, U7, U11, U13), widen's names (U2, U5, U6, U12, U15–U20, U29), column names (tidy.md C2, C3; and names made one by making them text suffixed, owner 2026-11-29, core-asks L21b changed with it), convert's losses (CF1, CF2, CV6, CV9, CV12), take's (TK9, TK12, TF1), combine's (JF1, JF2), E2 (a record under expand opens by field, expand.md V3). **Left:** NS9, NS10 (nest.md), the "can be None" check for a parameter bound by convention to the value column, the widen recipe's formula (blocks.md, from 015) | each has its test, every check green |
 | **3. The canonical core** | the new instruction set built: the five components as objects, the parser and the printer (one canonical text, printed back exactly), the resolver (written, implied, convention: grammar.md §1), the conditions (conditions.md) each with its problem text; tests written for it, and a property test that generates expressions from the grammar: each runs, or is refused naming its condition | every condition decided and tested |
 | **4. The surface** | shorthands mapped into the canonical form, each opening into it exactly (presets; methods on picks; `auto`, writing the most likely and saying why). A spelling has no behaviour of its own (the principle, README.md): each is tested only for opening into the right combination of primitives | every shorthand round-trips |
 | **5. What's new** | a locale-aware reading method, and data formats for structures as text (convert.md §E); pivot, fill, one call per column (in scope: closure.md §4); recursive expansion as a layer on widen and expand (widen.md, expand.md, *Later*); the outputs gathered into one list, a group as a table, unnesting a table cell (nest.md §E); `key(…, read=…)` (nest.md §A.1); opening a 1-D array like a list (expand.md, *Later*); the scopes of nesting (`"group"`, `group(by=…)`, `"all"`, `window(n)`); landing on every row of a group; execution's primitives at their levels (time limit, progress, on failure, cancel, pace: the app's K23); freezing; `k.block`, `k.accepts`, `k.fits` | each confirmed |

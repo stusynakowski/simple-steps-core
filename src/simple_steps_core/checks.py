@@ -1768,8 +1768,8 @@ def _unpacks(operation: "Operation", columns: list, workflow: "Workflow") -> str
             continue
         hint = workflow._column_types(operation).get(c)
         origin = typing.get_origin(hint) or hint
-        if origin in (dict, collections.abc.Mapping):
-            kinds.add("mapping")
+        if origin in (dict, collections.abc.Mapping) or _record_fields(origin):
+            kinds.add("mapping")              # a record opens by field (E2, expand.md V3)
         elif origin in (list, tuple):
             kinds.add("list")
         else:
@@ -1795,6 +1795,8 @@ def _expands_into(operation: "Operation", fn: Any, workflow: "Workflow | None") 
     origin = typing.get_origin(hint) or hint
     if origin in (dict, collections.abc.Mapping) or (isinstance(origin, type) and issubclass(origin, dict)):
         return "mapping"
+    if _record_fields(origin):
+        return "mapping"                       # a record opens by field (E2, expand.md V3)
     if origin in (list, tuple, set, frozenset) or (isinstance(origin, type) and issubclass(
             origin, collections.abc.Iterable) and origin not in (str, bytes)):
         return "list"
