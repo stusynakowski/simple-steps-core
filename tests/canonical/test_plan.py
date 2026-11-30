@@ -197,8 +197,9 @@ def test_c2_the_step_or_column_isnt_there():
 def test_r17_another_steps_rows_per_row_are_refused():
     refused(planned(Tool.of(to_f)[mod.calls.each_row()](temp_c=N, offset=Pick("q", columns="y"))),
             "R17", "'q'", "join")
-    refused(planned(Tool.of(to_f)[mod.calls.each_row()](temp_c=N, offset=Pick("p", rows=0, columns="x"))),
-            "R17")
+    # one fixed cell is fine (R17 as written; owner, 2026-11-30: "yes, as R17 is written")
+    assert planned(Tool.of(to_f)[mod.calls.each_row()](temp_c=N, offset=Pick("p", rows=0, columns="x"))).valid
+    assert planned(Tool.of(to_f)[mod.calls.each_row()](temp_c=N, offset=Pick("q", rows=0, columns="y"))).valid
 
 
 def test_rp1_several_columns_into_one_cell():

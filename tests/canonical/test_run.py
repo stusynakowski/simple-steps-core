@@ -202,6 +202,20 @@ def test_rp2_as_written_a_column_nested_whole_gives_each_row_its_rows():
     assert two.output.frame()["s"].tolist() == [6.0, 7.0]
 
 
+def test_r17_as_written_one_fixed_cell_is_the_same_for_every_call():
+    def share(x: float, s: float) -> float:
+        return x / s
+    t = Table.of(pd.DataFrame({"v": [1.0, 2.0, 4.0]}), id="T")
+    q = Table.of(pd.DataFrame({"y": [8.0, 99.0]}), id="Q")
+    each = (mod.calls.each_row(), mod.output.place("row"))
+    out = run(Tool.of(share)[each](x=Pick("t", columns="v"), s=Pick("q", 0, "y")), {"t": t, "q": q}, "s")
+    assert not out.problems and out.output.frame()["s"].tolist() == [0.125, 0.25, 0.5]   # another step's
+    same = run(Tool.of(share)[each](x=Pick("t", columns="v"), s=Pick("t", 2, "v")), {"t": t}, "s")
+    assert same.output.frame()["s"].tolist() == [0.25, 0.5, 1.0]                          # its own step's
+    alone = run(Tool.of(lambda s: s, "f")[each](s=Pick("q", 1, "y")), {"q": q}, "s")      # alone: its one row
+    assert alone.output.frame()["s"].tolist() == [99.0]
+
+
 def test_a_gap_marker_returned_is_an_absent_cell_never_a_value():
     from simple_steps_core.canonical.types import GAP, is_gap
 

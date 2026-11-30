@@ -46,7 +46,7 @@ import pandas as pd
 
 from .components import Expression, Group, Literal, Pick, Resource, Window, strict
 from .conditions import Problem
-from .plan import KEY, Plan, _record_fields, planned
+from .plan import KEY, Plan, _record_fields, fixed_cell, planned
 from .table import ABSENT, CellId, CellState, Lineage, Table
 from .types import GAP, conforms, fits, for_tool, is_gap, schema_of
 
@@ -385,8 +385,12 @@ class _Runner:
                 kwargs[a.param] = value
                 continue
             if a.nest is None:                        # its row's cell, as it is
-                r = members[0]
-                cell = table.cell(table.row_number(r), names[0])
+                if fixed_cell(pick) and (self.p.source is None or self.p.source[0] != pick):
+                    if not 0 <= pick.rows < len(table.row_ids):   # one fixed cell, every call (R17)
+                        return {}, CellState("failed", f"{a.param}: {pick.step!r} has no row {pick.rows}")
+                    cell = table.cell(pick.rows, names[0])
+                else:
+                    cell = table.cell(table.row_number(members[0]), names[0])
                 state = table.state(cell)
                 if state.state in ("failed", "blocked", "pending", "invalid"):
                     return {}, CellState("blocked", f"{a.param}'s input is {state.state}",

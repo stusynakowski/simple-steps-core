@@ -349,6 +349,9 @@ class _Planner:
             if not isinstance(a.source, Pick) or a.param in getattr(self, "lookups", {}):
                 continue                         # a looked-up value comes from other rows (§E)
             over = a.nest.arg("over", "all") if a.nest is not None else None
+            if over is None and fixed_cell(a.source) and self.calls in ("each_row", "each_group"):
+                whole.append((a.param, a.source))   # R17: one fixed cell, the same for every call
+                continue
             if self.calls == "each_row":
                 if over is None or isinstance(over, Window):
                     picks.append((a.param, a.source))
@@ -365,8 +368,8 @@ class _Planner:
         by = self.e.of_class("calls")[0].arg("by") if self.calls == "each_group" else None
         if isinstance(by, Pick):                    # none: RF2 refuses it already
             picks.insert(0, ("the group key", by))
-        if not picks and whole:                     # RP2 as written (owner, 2026-11-30): a column
-            picks = whole[:1]                       # given whole still gives each_row its step's rows
+        if not picks and whole and self.calls == "each_row":   # RP2 as written (owner, 2026-11-30):
+            picks = whole[:1]                       # a column given whole, or a fixed cell, gives its rows
         if not picks:
             if self.calls == "once":
                 return None                         # one call, nothing read: one row
@@ -589,3 +592,10 @@ def _may_be_none(hint: Any) -> bool:
 
 def _name(hint: Any) -> str:
     return getattr(hint, "__name__", None) if isinstance(hint, type) else str(hint)
+
+
+def fixed_cell(p: Any) -> bool:
+    """``wf["q"][0]["y"]``: one row by number, one column: one fixed cell,
+    fine beside any rows (R17, as written)."""
+    return (isinstance(p, Pick) and isinstance(p.columns, str) and isinstance(p.rows, int)
+            and not isinstance(p.rows, bool))
