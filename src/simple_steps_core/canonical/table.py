@@ -89,6 +89,14 @@ class Lineage:
     #: output row id → where it came from (its input row, group key or item),
     #: so a rerun gives a row from the same place the same id
     keys: Mapping[int, tuple] = field(default_factory=lambda: MappingProxyType({}))
+    #: the table the ``rows`` map points into (so two steps' rows can be related)
+    rows_of: str | None = None
+    #: a combine's sides, each (table id, output row id → its row there); a
+    #: column's scope ``("side", i)`` names side i's cell of the output row
+    sides: tuple[tuple[str, Mapping[int, int]], ...] = ()
+    #: a lookup's matches: name → (output row id → the rows it found)
+    lookups: Mapping[str, Mapping[int, tuple[int, ...]]] = field(
+        default_factory=lambda: MappingProxyType({}))
 
     def came_from(self, cell: "CellId") -> tuple["CellId", ...]:
         out: list[CellId] = []
@@ -97,6 +105,11 @@ class Lineage:
                 rows = (self.rows[cell.row],) if cell.row in self.rows else ()
             elif scope == "all":
                 rows = self.all_rows.get(table, ())
+            elif scope[0] == "side":
+                found = self.sides[scope[1]][1].get(cell.row)
+                rows = () if found is None else (found,)
+            elif scope[0] == "lookup":
+                rows = self.lookups.get(scope[1], {}).get(cell.row, ())
             elif scope[0] == "group":
                 g = self.groups.get(scope[1], {}).get(cell.row)
                 rows = () if g is None else self.group_rows[scope[1]][g]

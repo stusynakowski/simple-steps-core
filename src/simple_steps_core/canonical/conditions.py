@@ -51,8 +51,8 @@ class Problem:
 def check(expression: Expression) -> tuple[Problem, ...]:
     """Every problem with *expression* as written; empty when it is valid."""
     out: list[Problem] = []
-    if expression.tool.core and expression.tool.name == "take":
-        return ()                     # take checks its own settings, with its table (core_tools)
+    if expression.tool.core and expression.tool.name in CORE_TABLE_TOOLS:
+        return ()                     # a table tool checks its own settings, with its tables
     calls = _calls(expression, out)
     _bindings(expression, out)
     _input(expression, calls, out)

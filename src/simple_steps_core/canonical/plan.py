@@ -108,20 +108,34 @@ class _Planner:
                 return Plan(None, tuple(self.problems))
             self.take = spec
             return Plan(take_schema(spec, schema), (), tuple(self.warnings))
+        from .combines import SETTINGS as COMBINES
+        if e.tool.core and e.tool.name in COMBINES:
+            from .combines import schema_of_combine, spec_of
+            spec = spec_of(e, self.inputs, self.problems)
+            if spec is not None:
+                for p in spec.picks:
+                    if not self.condition_fits(p, self.inputs[p.step]):
+                        break
+            if spec is None or self.problems:
+                return Plan(None, tuple(self.problems), tuple(self.warnings))
+            self.combine = spec
+            return Plan(schema_of_combine(spec, self.inputs, self.warnings), (), tuple(self.warnings))
         if e.tool.core:
             return self.stop("RP0", f"core.{e.tool.name}'s plan comes with core's own tools "
                                     f"(a later piece)")
         if self.calls in ("each_combination", "each_column"):
             return self.stop("RP0", f"the plan of mod.calls.{self.calls}() is a later piece")
-        later = [m.word for m in e.of_class("input") if m.word in ("as_keywords", "as_positions",
-                                                                   "lookup")]
+        later = [m.word for m in e.of_class("input") if m.word in ("as_keywords", "as_positions")]
         if later:
             return self.stop("RP0", f"the plan of mod.input.{later[0]} is a later piece")
         args = [self.arg(param, src) for param, src in e.bindings]
         if self.problems:
             return Plan(None, tuple(self.problems), tuple(self.warnings))
+        self.lookups = {m.arg("param"): m for m in e.of_class("input") if m.word == "lookup"}
         self.args = args
         source = self.source = self.row_source(args)
+        if not self.problems:
+            self.lookup_fits(source)
         if self.problems:
             return Plan(None, tuple(self.problems), tuple(self.warnings))
         for a in args:
@@ -145,6 +159,19 @@ class _Planner:
         columns = self.columns_of(src, schema)
         if columns is None or not self.condition_fits(src, schema):
             return None
+        looked = any(m.word == "lookup" and m.arg("param") == param for m in self.e.of_class("input"))
+        if looked:
+            if len(columns) != 1:
+                self.problems.append(Problem("RP1", f"{param!r} is looked up, one value per row, "
+                                                    f"and its pick has {len(columns)} columns",
+                                             f"pick one column, wf[{src.step!r}][\"…\"]"))
+                return None
+            p = self.e.tool.parameter(param)
+            cell = columns[0].type
+            takes_list = p is not None and (typing.get_origin(p.type) or p.type) is list
+            kind = (list[cell] if cell is not None else list) if takes_list else (
+                cell | None if cell is not None else None)       # no match: absent (JN19)
+            return _Arg(param, src, None, kind)
         convert = next((m.arg("to") for m in self.e.of_class("input")
                         if m.word == "convert" and m.arg("param") == param), None)
         form = nest.arg("form", "list") if nest is not None else None
@@ -217,13 +244,54 @@ class _Planner:
         return tuple(schema.column(n) or Column(n) for n in names)
 
     # ── whose rows the calls go over ────────────────────────────────────────
+    def lookup_fits(self, source: tuple[Pick, Schema] | None) -> None:
+        """A lookup (joins.md §E): one call per row (JN18); its key on this
+        side a column of the rows the calls go over, on the other a column
+        of the step looked in; the keys' types agreeing (JN21: JN11, JN14)."""
+        from .combines import _holds_lists, _keys_agree, _name
+        for param, m in self.lookups.items():
+            if self.calls != "each_row":
+                self.problems.append(Problem("JN18", f"a lookup finds a value for each row: "
+                                                     f"mod.calls.each_row(), not {self.calls}"))
+                return
+            on = m.arg("on")
+            pairs = ({on: on} if isinstance(on, str) else dict(on) if isinstance(on, dict) else None)
+            if not pairs or not all(isinstance(k, str) and isinstance(v, str) for k, v in pairs.items()):
+                self.problems.append(Problem("RF8", "a lookup's on= is a column's name, or a dict of "
+                                                    "this step's column: the other step's",
+                                             'on="sku", or on={"sku": "code"}'))
+                return
+            other: Pick = dict(self.e.bindings)[param]
+            there = self.inputs[other.step]
+            if source is None:
+                self.problems.append(Problem("RP2", "a lookup goes with the rows the calls go over, "
+                                                    "and no argument gives them"))
+                return
+            here = source[1]
+            for mine, theirs in pairs.items():
+                a, b = here.column(mine), there.column(theirs)
+                if a is None or b is None:
+                    which, step, name = (("this", source[0].step, mine) if a is None
+                                         else ("the other", other.step, theirs))
+                    self.problems.append(Problem("C2", f"the lookup's key {name!r} isn't a column of "
+                                                       f"{step!r} ({which} side)"))
+                    return
+                if _holds_lists(a.type) or _holds_lists(b.type):
+                    self.problems.append(Problem("JN14", f"the lookup's key {mine!r} holds lists, "
+                                                         f"matched by key(…, read=…), which comes later"))
+                elif a.type is not None and b.type is not None and not _keys_agree(a.type, b.type):
+                    self.problems.append(Problem("JN11", f"the lookup's key is {_name(a.type)} here "
+                                                         f"({mine!r}) and {_name(b.type)} in "
+                                                         f"{other.step!r} ({theirs!r})",
+                                                 "convert one"))
+
     def row_source(self, args: list[_Arg]) -> tuple[Pick, Schema] | None:
         """The pick whose rows the calls are made over: every argument given
         per row, or per group, must come from those rows (R17)."""
         picks: list[tuple[str, Pick]] = []
         for a in args:
-            if not isinstance(a.source, Pick):
-                continue
+            if not isinstance(a.source, Pick) or a.param in getattr(self, "lookups", {}):
+                continue                         # a looked-up value comes from other rows (§E)
             over = a.nest.arg("over", "all") if a.nest is not None else None
             if self.calls == "each_row":
                 if over is None or isinstance(over, Window):

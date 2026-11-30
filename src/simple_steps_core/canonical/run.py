@@ -128,6 +128,18 @@ def run(expression: Expression, inputs: Mapping[str, Table], step: str, *,
         differs = conforms(pl.schema, out.frame())
         return Run(out, pl, tuple(Problem("PL1", f"the run differs from its plan: {d}")
                                   for d in differs), tuple(warnings), False, 1)
+    from .combines import SETTINGS as COMBINES
+    if expression.tool.core and expression.tool.name in COMBINES:
+        from .combines import CombineFails, run_combine
+        warnings = list(pl.warnings)
+        try:
+            out = run_combine(planner.combine, inputs, pl.schema, table_id or (
+                previous.id if previous is not None else uuid.uuid4().hex), previous, warnings)
+        except CombineFails as e:
+            return Run(None, pl, (e.problem,), tuple(warnings))
+        differs = conforms(pl.schema, out.frame())
+        return Run(out, pl, tuple(Problem("PL1", f"the run differs from its plan: {d}")
+                                  for d in differs), tuple(warnings), False, 1)
     return _Runner(expression, inputs, step, pl, planner, resources, on_event,
                    cancel or Cancel(), table_id or (previous.id if previous is not None
                                                     else uuid.uuid4().hex), previous).go()
@@ -192,6 +204,9 @@ class _Runner:
         self.converts = {m.arg("param"): m.arg("to") for m in e.of_class("input") if m.word == "convert"}
         self.groupings: dict[str, tuple[dict, list]] = {}
         self._taken: dict[tuple, list[int]] = {}
+        self.lookups = {m.arg("param"): m for m in e.of_class("input") if m.word == "lookup"}
+        self.found: dict[str, dict[int, tuple[int, ...]]] = {p: {} for p in self.lookups}
+        self._indexes: dict[str, dict] = {}
 
     # ── the rows the calls go over ──────────────────────────────────────────
     def ids(self, pick: Pick, table: Table) -> list[int]:
@@ -304,6 +319,12 @@ class _Runner:
             pick: Pick = a.source
             table = self.inputs[pick.step]
             names = _names(pick, table)
+            if a.param in self.lookups:               # another step's value, by key (§E)
+                value, bad = self.looked_up(a.param, pick, table, names[0], members[0], src)
+                if bad is not None:
+                    return {}, bad
+                kwargs[a.param] = value
+                continue
             if a.nest is None:                        # its row's cell, as it is
                 r = members[0]
                 cell = table.cell(table.row_number(r), names[0])
@@ -345,6 +366,48 @@ class _Runner:
                 values.append(v)
             kwargs[a.param] = np.array(values) if form == "array" else values
         return kwargs, None
+
+    def looked_up(self, param: str, pick: Pick, there: Table, column: str, r: int, here: Table
+                  ) -> tuple[Any, CellState | None]:
+        """JN18–JN21: this row's key found in the other step: one match, its
+        cell; none, absent (a gap's rule, R12); several, nested into a list
+        the parameter takes, else the row fails, naming the key."""
+        on = self.lookups[param].arg("on")
+        pairs = {on: on} if isinstance(on, str) else dict(on)
+        if param not in self._indexes:
+            index: dict[tuple, list[int]] = {}
+            for x in self.ids(pick, there):
+                k = _match_key([there.value(CellId(there.id, x, there.column_id(t)))
+                                for t in pairs.values()])
+                if k is not None:
+                    index.setdefault(k, []).append(x)
+            self._indexes[param] = index
+        mine = [here.value(CellId(here.id, r, here.column_id(m))) for m in pairs]
+        k = _match_key(mine)
+        matches = tuple(self._indexes[param].get(k, ())) if k is not None else ()
+        self.found[param][r] = matches
+        p = self.e.tool.parameter(param)
+        takes_list = p is not None and (typing.get_origin(p.type) or p.type) is list
+        cells = [CellId(there.id, x, there.column_id(column)) for x in matches]
+        for c in cells:
+            st = there.state(c)
+            if st.state in ("failed", "blocked", "pending", "invalid"):
+                return None, CellState("blocked", f"the value looked up for {param} is {st.state}",
+                                       came_from=(c,))
+        values = [None if is_gap(there.value(c)) else there.value(c) for c in cells]
+        shown = mine[0] if len(mine) == 1 else tuple(mine)
+        if takes_list:
+            return values, None                       # every match, nested in order (JN20)
+        if len(values) > 1:
+            return None, CellState("failed", f"the key {shown!r} matches {len(values)} rows of "
+                                             f"{pick.step!r}, and {param} takes one value (JN20)",
+                                   came_from=cells)
+        if not values:
+            if p is not None and p.type is not None and type(None) not in typing.get_args(p.type):
+                return None, CellState("failed", f"the key {shown!r} matches no row of {pick.step!r}, "
+                                                 f"and {param} isn't Optional (JN19)")
+            return None, None
+        return values[0], None
 
     def nested_rows(self, over, unit, members, src, rows, pick, table) -> list[int]:
         if over == "all":
@@ -628,13 +691,18 @@ class _Runner:
             groups["calls"] = MappingProxyType(dict(group_of))
             group_rows["calls"] = tuple(tuple(g) for g in self.groupings["calls"][1])
         written_from = []
+        lookups = {}
         for a in self.p.args:
             if not isinstance(a.source, Pick):
                 continue
             table = self.inputs[a.source.step]
             all_rows[table.id] = tuple(self.ids(a.source, table))
             over = a.nest.arg("over", "all") if a.nest is not None else None
-            if over is None:
+            if a.param in self.lookups:
+                found = self.found[a.param]
+                lookups[a.param] = MappingProxyType({o: found.get(r, ()) for o, r in row_of.items()})
+                scope = ("lookup", a.param)
+            elif over is None:
                 scope = "row"
             elif over == "all":
                 scope = "all"
@@ -664,7 +732,8 @@ class _Runner:
                 columns[column_ids[i]] = tuple(written_from)
         return Lineage(MappingProxyType(columns), MappingProxyType(dict(row_of)),
                        MappingProxyType(groups), MappingProxyType(group_rows),
-                       MappingProxyType(all_rows))
+                       MappingProxyType(all_rows), rows_of=src.id if src is not None else None,
+                       lookups=MappingProxyType(lookups))
 
 
 # ── convert: convert.md's defaults ──────────────────────────────────────────
@@ -731,6 +800,16 @@ def _names(pick: Pick, table: Table) -> tuple[str, ...]:
     if pick.columns is None:
         return table.names
     return (pick.columns,) if isinstance(pick.columns, str) else pick.columns
+
+
+def _match_key(values: list) -> tuple | None:
+    """A key to match by (a join's, a lookup's): None when any part is a gap
+    (JN10: a missing key matches nothing); a number matches a number of the
+    same value."""
+    if any(is_gap(v) for v in values):
+        return None
+    return tuple(("number", float(v)) if isinstance(v, (int, float)) and not isinstance(v, bool)
+                 else _key(v) for v in values)
 
 
 def _key(v: Any) -> Any:

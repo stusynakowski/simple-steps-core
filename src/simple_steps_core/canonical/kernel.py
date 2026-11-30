@@ -39,7 +39,7 @@ from typing import Any, Protocol
 
 import pandas as pd
 
-from .components import Expression, Group, Modifier, Pick, Tool
+from .components import Expression, Group, Literal, Modifier, Pick, Tool
 from .conditions import Problem
 from .plan import Plan, plan
 from .run import Cancel, Event, run
@@ -445,6 +445,9 @@ def _pick_places(e: Expression | None) -> list[tuple[tuple, Pick]]:
     if e is None:
         return []
     out = [(("binding", n), s) for n, s in e.bindings if isinstance(s, Pick)]
+    for n, s in e.bindings:                     # a list of picks: append's tables=[…]
+        if isinstance(s, Literal) and isinstance(s.value, (list, tuple)):
+            out += [(("binding", n, i), v) for i, v in enumerate(s.value) if isinstance(v, Pick)]
     for i, m in enumerate(e.modifiers):
         for k, v in m.args:
             if isinstance(v, Pick):
@@ -462,7 +465,12 @@ def _with_picks(e: Expression, picks: Mapping[tuple, Pick]) -> Expression:
     """*e* with the picks at those places replaced."""
     if not picks:
         return e
-    bindings = tuple((n, picks.get(("binding", n), s)) for n, s in e.bindings)
+    def rebound(n: str, s: Any) -> Any:
+        if isinstance(s, Literal) and isinstance(s.value, (list, tuple)):
+            items = [picks.get(("binding", n, i), v) for i, v in enumerate(s.value)]
+            return Literal(type(s.value)(items))
+        return picks.get(("binding", n), s)
+    bindings = tuple((n, rebound(n, s)) for n, s in e.bindings)
     modifiers = []
     for i, m in enumerate(e.modifiers):
         args = []

@@ -73,6 +73,31 @@ Written on the argument (an input modifier; placeholder
 |---|---|---|
 | **JN22** | Stack: the sum, **exact**. Zip: the rows of the one origin, **exact**. Cross: the product, **exact**. Join: **bounded**: inner at most the product; left at least the left's rows; outer at least the larger side's | **decided (owner, 2026-11-29: "accept all proposed items as written")** |
 
+## F.1 The canonical forms (owner, 2026-11-29: "that's fine")
+
+```python
+core.append[mod.calls.once()](tables=[wf["a"], wf["b"]], columns="all")      # or "shared" (JN1's inner)
+core.align[mod.calls.once()](left=wf["a"], right=wf["b"])                    # match_ids=True: vouched for
+core.join[mod.calls.once()](left=wf["a"], right=wf["b"], on="id",
+                            how="inner", expect="one_to_one")
+core.cross[mod.calls.once()](left=wf["a"], right=wf["b"])
+price[mod.input.lookup("unit", on={"sku": "code"}), mod.calls.each_row()](
+    sku=wf["orders"]["sku"], unit=wf["prices"]["price"])                     # on="sku" when both say sku
+```
+
+`columns=` replaces `join="inner"`, which put the word "join" inside append.
+
+**Built in the new core** (2026-11-29, `canonical/combines.py`, lookups in
+`run.py`): JN1–JN22. Each output row names its row on each **side**, so a
+table read twice (a self-join) is two sides, and each cell's lineage names
+the cell it came from. A number key matches a number of the same value
+(`2` and `2.0`, JN11's one kind). **How two tables' rows relate** is one
+function, `relate` (foundation 2): the same table; one made from the other,
+row by row; both from one origin; or ids vouched for. Two properties at
+20,000: a join gives the rows `pandas.merge` gives, for every `how` (it
+found the plan's bounds wrong for an empty side); every combine conforms
+to its plan, its lineage naming real cells.
+
 ## G. The three places
 
 | Place | Combine there |

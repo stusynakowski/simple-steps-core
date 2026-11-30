@@ -154,6 +154,35 @@ def take_schema(spec: TakeSpec, schema: Schema) -> Schema:
     return Schema(columns, rows, schema.columns_known)
 
 
+def assign_row_ids(keys: list[tuple], previous: Table | None) -> tuple[list[int], int]:
+    """Each output row's id: the previous output's for the same row key (where
+    it came from), else a new one; never two rows one id (identity.md §2)."""
+    known = ({k: r for r, k in previous.lineage.keys.items()}
+             if previous is not None and previous.lineage is not None else {})
+    next_row = previous.next_row if previous is not None else 0
+    ids, used = [], set()
+    for k in keys:
+        rid = known.get(k)
+        if rid is None or rid in used:
+            rid, next_row = next_row, next_row + 1
+        used.add(rid)
+        ids.append(rid)
+    return ids, max([next_row, *[i + 1 for i in ids]])
+
+
+def assign_column_ids(names: list[str], previous: Table | None) -> tuple[tuple[int, ...], int]:
+    """Each output column's id: the previous output's for the same name, else new."""
+    next_column = previous.next_column if previous is not None else 0
+    out = []
+    for name in names:
+        if previous is not None and name in previous.names:
+            out.append(previous.column_id(name))
+        else:
+            out.append(next_column)
+            next_column += 1
+    return tuple(out), next_column
+
+
 class TakeFails(Exception):
     def __init__(self, problem: Problem) -> None:
         super().__init__(str(problem))
@@ -217,24 +246,8 @@ def run_take(spec: TakeSpec, table: Table, table_id: str, previous: Table | None
 
     # ids: a row taken keeps its place's id across reruns (its row key: the input row)
     keys = [("row", r) for r in rows]
-    prev_ids = ({k: i for i, k in previous.lineage.keys.items()}
-                if previous is not None and previous.lineage is not None else {})
-    next_row = previous.next_row if previous is not None else 0
-    ids, used = [], set()
-    for k in keys:
-        rid = prev_ids.get(k)
-        if rid is None or rid in used:
-            rid, next_row = next_row, next_row + 1
-        used.add(rid)
-        ids.append(rid)
-    next_column = previous.next_column if previous is not None else 0
-    column_ids = []
-    for c in names:
-        if previous is not None and c in previous.names:
-            column_ids.append(previous.column_id(c))
-        else:
-            column_ids.append(next_column)
-            next_column += 1
+    ids, next_row = assign_row_ids(keys, previous)
+    column_ids, next_column = assign_column_ids(names, previous)
     data = table.data.loc[rows, names].copy() if rows else table.data.iloc[0:0][names].copy()
     data.index = pd.Index(ids, dtype="int64")
     states: dict[CellId, CellState] = {}
@@ -251,7 +264,7 @@ def run_take(spec: TakeSpec, table: Table, table_id: str, previous: Table | None
                                   for c, cid in zip(names, column_ids)}),
         rows=MappingProxyType(dict(zip(ids, rows))),
         all_rows=MappingProxyType({table.id: tuple(rows)}),
-        keys=MappingProxyType(dict(zip(ids, keys))))
+        keys=MappingProxyType(dict(zip(ids, keys))), rows_of=table.id)
     out = Table(table_id, data, tuple(column_ids), MappingProxyType({}), None,
-                max([next_row, *[i + 1 for i in ids]]), next_column, 0, lineage)
+                next_row, next_column, 0, lineage)
     return out.with_states(states) if states else out
