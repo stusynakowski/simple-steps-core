@@ -119,7 +119,7 @@ class _Planner:
             if isinstance(pick, Pick) and (self.columns_of(pick, schema) is None
                                            or not self.condition_fits(pick, schema)):
                 return Plan(None, tuple(self.problems))
-            spec = take_spec(e, schema, self.problems)
+            spec = take_spec(e, schema, self.problems, steps=list(self.inputs))
             if spec is None:
                 return Plan(None, tuple(self.problems))
             self.take = spec

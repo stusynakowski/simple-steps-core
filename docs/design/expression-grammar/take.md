@@ -127,6 +127,15 @@ required**, so the same inputs give the same rows and a rerun reuses its
 result. Drawn after the pick, before sort and distinct; their order kept as
 in the table. `sample=` above the row count: refused, naming the count. **TK27**: `sample=` with no `seed=`, or more rows than there are, refused. **Built** 2026-11-30.
 
+**Lineage made data** (`copy`; owner, 2026-12-01: "yes"): `lineage=["p"]`
+adds a column `p_row` per step named, after the taken columns: each row's
+row number in p, traced back through lineage as `row["p"]` reads it (its
+input row, each side of a combine); none there or several, a gap, said.
+The steps named are read, so a change there makes the step stale.
+**TK28**: a step named that isn't an earlier one, refused, naming them.
+**TK29**: `p_row` already a column of the table, refused: rename or drop
+it first. **Built** 2026-12-01.
+
 ## H. The three places
 
 | Place | Take there |

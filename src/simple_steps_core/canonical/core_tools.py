@@ -34,9 +34,9 @@ from .components import Expression, Literal, Pick
 from .conditions import Problem
 from .rows import Condition, evaluate
 from .table import CellId, CellState, Lineage, Table
-from .types import Column, Rows, Schema, is_gap
+from .types import DECLARED, Column, Rows, Schema, is_gap
 
-TAKE_SETTINGS = ("table", "sort", "descending", "distinct", "undecided", "sample", "seed")
+TAKE_SETTINGS = ("table", "sort", "descending", "distinct", "undecided", "sample", "seed", "lineage")
 
 
 @dataclass(frozen=True)
@@ -49,9 +49,12 @@ class TakeSpec:
     sample: int | None = None                 # n rows drawn, seeded (take.md §G.2)
     seed: int | None = None
     reads: Mapping[str, str] = field(default_factory=dict)   # a column's key(…, read=…)
+    #: lineage made data (copy): each step named adds <step>_row, the row's number there
+    lineage: tuple[str, ...] = ()
 
 
-def take_spec(e: Expression, schema: Schema | None, problems: list) -> TakeSpec | None:
+def take_spec(e: Expression, schema: Schema | None, problems: list,
+              steps: Any = None) -> TakeSpec | None:
     """The settings of a ``core.take``, each checked; None when one is wrong."""
     def refuse(condition: str, message: str, fix: str | None = None) -> None:
         problems.append(Problem(condition, message, fix))
@@ -140,8 +143,24 @@ def take_spec(e: Expression, schema: Schema | None, problems: list) -> TakeSpec 
                 refuse("TK27", f"core.take draws sample={sample} rows, and the table has {exact}")
     elif seed is not None:
         refuse("RF8", "core.take's seed= goes with sample=")
+    lineage = setting.get("lineage") or ()
+    if isinstance(lineage, str):
+        lineage = (lineage,)
+    if not (isinstance(lineage, (list, tuple)) and all(isinstance(s, str) and s for s in lineage)):
+        refuse("RF8", f"core.take's lineage= is a step's name or a list of them, not {lineage!r}")
+        lineage = ()
+    lineage = tuple(lineage)
+    if steps is not None:
+        for s in lineage:
+            if s not in steps:
+                refuse("TK28", f"core.take's lineage= names {s!r}, which isn't an earlier step",
+                       f"the steps: {', '.join(steps) or 'none'}")
     if schema is not None:
         out_names = _picked_names(pick, schema)
+        for s in lineage:
+            if f"{s}_row" in out_names:
+                refuse("TK29", f"lineage={s!r} adds the column {s + '_row'!r}, which the table has",
+                       "rename it first, or drop it")
         for kind, cols in (("sort", sort), ("distinct", distinct or ())):
             for c in cols:
                 col = schema.column(c)
@@ -156,7 +175,8 @@ def take_spec(e: Expression, schema: Schema | None, problems: list) -> TakeSpec 
                                else {"sort": "TK17", "distinct": "TK20"}[kind], f"{c!r} {why}")
     if problems:
         return None
-    return TakeSpec(pick, sort, descending, distinct, undecided, sample, seed, MappingProxyType(reads))
+    return TakeSpec(pick, sort, descending, distinct, undecided, sample, seed, MappingProxyType(reads),
+                    lineage)
 
 
 def _picked_names(pick: Pick, schema: Schema) -> tuple[str, ...]:
@@ -187,6 +207,7 @@ def take_schema(spec: TakeSpec, schema: Schema) -> Schema:
         rows = Rows.exactly(spec.sample) if rows.exact is not None else Rows(spec.sample, spec.sample)
     if spec.distinct is not None:
         rows = Rows(min(1, rows.at_least), rows.at_most)
+    columns += tuple(Column(f"{s}_row", int, DECLARED) for s in spec.lineage)
     return Schema(columns, rows, schema.columns_known)
 
 
@@ -296,9 +317,27 @@ def run_take(spec: TakeSpec, table: Table, table_id: str, previous: Table | None
     # ids: a row taken keeps its place's id across reruns (its row key: the input row)
     keys = [("row", r) for r in rows]
     ids, next_row = assign_row_ids(keys, previous)
-    column_ids, next_column = assign_column_ids(names, previous)
+    made = [f"{s}_row" for s in spec.lineage]
+    column_ids, next_column = assign_column_ids(names + made, previous)
     data = table.data.loc[rows, names].copy() if rows else table.data.iloc[0:0][names].copy()
     data.index = pd.Index(ids, dtype="int64")
+    if spec.lineage:                                 # lineage made data (copy)
+        from .rows import traced
+        given = dict(inputs or {})
+        by_id = {t.id: t for t in given.values() if t is not None}
+        for s, name in zip(spec.lineage, made):
+            there = given.get(s)
+            if there is None:
+                raise TakeFails(Problem("TK28", f"core.take's lineage= names {s!r}, which isn't given"))
+            numbers, unclear = [], 0
+            for r in rows:
+                found = traced(table, r, there.id, by_id)
+                numbers.append(there.row_number(next(iter(found))) if len(found) == 1 else None)
+                unclear += len(found) != 1
+            data[name] = pd.array(numbers, dtype="Int64")
+            if unclear:
+                warnings.append(f"{name}: {unclear} row{'s' if unclear != 1 else ''} trace to no row "
+                                f"of {s!r}, or several: a gap")
     states: dict[CellId, CellState] = {}
     for out_r, in_r in zip(ids, rows):
         for c, cid in zip(names, column_ids):
@@ -309,8 +348,9 @@ def run_take(spec: TakeSpec, table: Table, table_id: str, previous: Table | None
                 states[CellId(table_id, out_r, cid)] = CellState(
                     "maybe", "the condition couldn't be decided (a gap) (TK9)", (src,))
     lineage = Lineage(
-        columns=MappingProxyType({cid: ((table.id, table.column_id(c), "row"),)
-                                  for c, cid in zip(names, column_ids)}),
+        columns=MappingProxyType({**{cid: ((table.id, table.column_id(c), "row"),)
+                                     for c, cid in zip(names, column_ids)},
+                                  **{cid: () for cid in column_ids[len(names):]}}),
         rows=MappingProxyType(dict(zip(ids, rows))),
         all_rows=MappingProxyType({table.id: tuple(rows)}),
         keys=MappingProxyType(dict(zip(ids, keys))), rows_of=table.id)

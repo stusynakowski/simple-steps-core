@@ -197,6 +197,8 @@ A step of the user's by that name is never replaced: refused, naming it. The can
 methods: one given to a canonical expression is refused, naming what to
 write.
 
-**Still to map:** `copy` (lineage made data), `auto` (the resolver writing
-the most likely call, and saying why), and the missing ones above
-(a group's value beside each row, windows, pivot, melt, fill).
+| `copy(wf["f"], rows_in="p")` (or a list) | `core.take[once](table=wf["f"], lineage=["p"])`: a column `p_row`, each row's number in p through lineage (take.md); none or several, a gap, said |
+
+**Every shorthand is mapped** (2026-12-01): today's, the missing ones
+above (transform, rolling, expanding, pivot, melt, fill), `auto` and
+`copy`, and the methods on picks.

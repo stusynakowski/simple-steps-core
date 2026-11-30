@@ -14,7 +14,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from simple_steps_core.canonical import Pick, Tool, check, from_text, mod, to_text
-from simple_steps_core.canonical.surface import (Computed, Packed, cross, join, load_table, open_,
+from simple_steps_core.canonical.surface import (Computed, Packed, copy, cross, join, load_table, open_,
                                                  stack, zip_)
 from simple_steps_core.canonical.types import schema_of
 
@@ -98,7 +98,8 @@ def written(draw):
             mod.select(columns=["temp"])(Pick("p")), mod.drop(columns=["name"])(Pick("p")),
             mod.slice(start=0, stop=1)(Pick("p")), mod.sort(by="temp", ascending=False)(Pick("p")),
             mod.distinct(columns=["ward"])(Pick("p")), mod.rename(columns={"temp": "t"})(Pick("p")),
-            mod.widen()(Pick("p")), mod.pack(columns=["temp", "xs"], name="r")(Pick("p"))]))
+            mod.widen()(Pick("p")), mod.pack(columns=["temp", "xs"], name="r")(Pick("p")),
+            copy(Pick("p"), rows_in="q")]))
     if kind == "combine":
         return draw(st.sampled_from([join(Pick("p"), Pick("q"), on="ward"), stack(Pick("p"), Pick("q")),
                                      zip_(Pick("p"), Pick("q")), cross(Pick("p"), Pick("q"))]))

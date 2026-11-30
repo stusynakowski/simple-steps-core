@@ -369,6 +369,11 @@ class Kernel:
         for p in _picks(step.expression):
             if isinstance(p.rows, Condition):
                 found |= set(steps_of(p.rows))
+        e = step.expression
+        if e is not None and e.tool.core and e.tool.name == "take":     # copy: lineage made data
+            lineage = e.binding("lineage")
+            value = lineage.value if isinstance(lineage, Literal) else None
+            found |= {value} if isinstance(value, str) else set(value or ())
         return [s for s in self._earlier(step.name) if s in found]
 
     def _schemas_before(self, name: str) -> dict[str, Schema]:

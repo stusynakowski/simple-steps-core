@@ -5,13 +5,14 @@
 > §6. Each piece is small, and each behaviour is confirmed with the owner
 > before it lands (CLAUDE.md).
 
-## Start here (a new session, 2026-11-30)
+## Start here (a new session, 2026-12-01)
 
 **The one-line state:** the new core (phase 3) is **built**; phase 4, the
-shorthand map, is **about half built**. Today's engine is untouched and
-still what the app runs on. Branch `core-handover`, last commit `487068b`,
-every check green (1607 tests passed, 6 known failures; core asks 36/39;
-the core-asks probe 85/85).
+shorthand map, is **done** (every shorthand mapped, the methods on picks
+built, the round-trip property green). Next: the app's surface on the new
+core (step 2 below). Today's engine is untouched and still what the app
+runs on. Branch `core-handover`, every check green (1628 tests passed, 6
+known failures; core asks 36/39; the core-asks probe 85/85).
 
 ### Where the new core is
 
@@ -50,9 +51,10 @@ the core-asks probe 85/85).
    `mod.rolling(n, by=)` (n rows counting this one, as pandas:
    `window(n-1)`), `mod.expanding(by=)`, `pivot(…)`, `melt(…)` and
    `unpivot(…)`, `fill(…)`, and **`auto`** (today's rules from the
-   signature; a fold refused, "a single row" dropped). **Left:
-   `copy(wf["f"], rows_in="p")`** (lineage as a column named `p_row`; its
-   design, a `lineage=` setting on `core.take`, taken as yes 2026-12-01).
+   signature; a fold refused, "a single row" dropped), and **`copy(wf["f"],
+   rows_in="p")`** (2026-12-01: `core.take(lineage=["p"])`, a column
+   `p_row`; take.md TK28, TK29). **Every shorthand is mapped: phase 4 is
+   done**, its done-when the round-trip property.
    **Methods on
    picks are part of phase 4** (owner, 2026-11-30: "pick needs to work");
    two kinds (grammar.md §5):

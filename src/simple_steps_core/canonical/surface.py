@@ -124,6 +124,15 @@ def melt(table: Pick, id_vars: Any, var_name: str = "variable", value_name: str 
                                            ("values_to", value_name)))
 
 
+def copy(table: Pick, rows_in: Any) -> TableWritten:
+    """``copy(wf["f"], rows_in="p")`` (owner, 2026-12-01): lineage made data,
+    each row's number in p as a column p_row: core.take(lineage=["p"])."""
+    steps = [rows_in] if isinstance(rows_in, str) else list(rows_in)
+    if not steps or not all(isinstance(s, str) and s for s in steps):
+        raise TypeError(f'copy(…, rows_in=…) names a step, or a list of them: rows_in="p", not {rows_in!r}')
+    return TableWritten("copy", (table,), (("lineage", steps),))
+
+
 def unpivot(table: Pick, **settings: Any) -> TableWritten:
     """core.unpivot in its own words: keep=, names_to=, values_to=."""
     return TableWritten("unpivot", (table,), tuple(settings.items()))
@@ -736,6 +745,8 @@ def _table(w: TableWritten, schemas: Mapping[str, Schema], said: list, problems:
         said.append(f"melt: names_to={w.setting('names_to')!r}, values_to={w.setting('values_to')!r}"
                     f" (pandas' var_name and value_name, its defaults \"variable\" and \"value\")")
         return core.unpivot[once](table=p, **dict(w.settings))
+    if n == "copy":
+        return core.take[once](table=p, lineage=list(w.setting("lineage")))
     if n in ("unpivot", "fill"):
         return getattr(core, n)[once](table=p, **dict(w.settings))
     problems.append(Problem("RP0", f"the shorthand {n!r} comes later"))
