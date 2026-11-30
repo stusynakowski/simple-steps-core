@@ -86,6 +86,9 @@ class Lineage:
         default_factory=lambda: MappingProxyType({}))
     #: table id → the row ids read from it, in order (for "all" and windows)
     all_rows: Mapping[str, tuple[int, ...]] = field(default_factory=lambda: MappingProxyType({}))
+    #: output row id → where it came from (its input row, group key or item),
+    #: so a rerun gives a row from the same place the same id
+    keys: Mapping[int, tuple] = field(default_factory=lambda: MappingProxyType({}))
 
     def came_from(self, cell: "CellId") -> tuple["CellId", ...]:
         out: list[CellId] = []

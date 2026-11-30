@@ -50,6 +50,16 @@ with it.
 | **the whole table is replaced**, with a **key** declared (`key="patient_id"`) | a row whose key was there keeps its row id; a new key, a new row id; a key no longer there, gone | matched by name |
 | **the whole table is replaced**, no key | every row new: no old row is known | matched by name |
 
+**A step's output, rerun** (a computed step's table): each output row
+records where it came from, its **row key**: its input row (each row, a
+group's value beside its rows, keep_if), its group's key (one per group),
+the one call, and, unnested into rows, its item (by key for a mapping, by
+place for a list). A rerun given the step's previous output gives a row
+from the same place the same row id, and a column of the same name the same
+column id; the table keeps its table id. So a pick of a computed step's rows
+follows them across reruns, as a pick of data follows its rows through
+edits.
+
 ## 3. What a pick does
 
 A pick defined **by a rule** re-applies to the table as it is now, whatever

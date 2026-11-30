@@ -37,6 +37,7 @@ import typing
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from dataclasses import replace as replace_lineage
 from types import MappingProxyType
 from typing import Any
 
@@ -98,8 +99,13 @@ class Run:
 def run(expression: Expression, inputs: Mapping[str, Table], step: str, *,
         resources: Mapping[str, Any] | None = None,
         on_event: Callable[[Event], None] | None = None,
-        cancel: Cancel | None = None, table_id: str | None = None) -> Run:
-    """Run *expression* as step *step* on the tables in *inputs*."""
+        cancel: Cancel | None = None, table_id: str | None = None,
+        previous: Table | None = None) -> Run:
+    """Run *expression* as step *step* on the tables in *inputs*. Given the
+    step's *previous* output, a row made from the same place (the same input
+    row, group key, or item) keeps its row id, and a column of the same name
+    its column id, so a pick of a computed step's rows follows them across
+    reruns (identity.md §2)."""
     schemas = {name: schema_of(t.frame()) for name, t in inputs.items()}
     pl, planner = planned(expression, schemas, step)
     if not pl.valid:
@@ -111,7 +117,8 @@ def run(expression: Expression, inputs: Mapping[str, Table], step: str, *,
     if problems:
         return Run(None, pl, problems, pl.warnings)
     return _Runner(expression, inputs, step, pl, planner, resources, on_event,
-                   cancel or Cancel(), table_id or uuid.uuid4().hex).go()
+                   cancel or Cancel(), table_id or (previous.id if previous is not None
+                                                    else uuid.uuid4().hex), previous).go()
 
 
 def _cant_run_yet(e: Expression) -> tuple[Problem, ...]:
@@ -140,7 +147,9 @@ _PENDING = CellState("pending", "cancelled")
 
 
 class _Runner:
-    def __init__(self, e, inputs, step, pl, planner, resources, on_event, cancel, table_id):
+    def __init__(self, e, inputs, step, pl, planner, resources, on_event, cancel, table_id,
+                 previous=None):
+        self.previous = previous
         self.e, self.inputs, self.step, self.plan, self.p = e, inputs, step, pl, planner
         self.resources, self.on_event, self.cancel, self.table_id = resources, on_event, cancel, table_id
         self.calls_kind = planner.calls
@@ -336,6 +345,7 @@ class _Runner:
         out_rows: list[dict] = []          # per output row: column → (value, state or None)
         row_of: dict[int, int] = {}        # output row → source row
         group_of: dict[int, int] = {}      # output row → the call's group
+        keys: list[tuple] = []             # output row → where it came from (its row key)
         beside = self.beside(src)
 
         def kept(r: int) -> dict:
@@ -362,8 +372,9 @@ class _Runner:
                 else:
                     row = {**kept(r), "__state__": o.state}
                 row_of[len(out_rows)] = r
+                keys.append(("row", r))
                 out_rows.append(row)
-            return self.finish(src, rows, out_rows, row_of, group_of, beside, [], beside_input)
+            return self.finish(src, rows, out_rows, row_of, group_of, beside, [], beside_input, keys)
 
         raw = [c.name for c in self.p.raw]
         if self.place == "group_rows":
@@ -381,8 +392,10 @@ class _Runner:
             else:
                 targets = [None]
             for target in targets:
-                for piece in pieces:
+                for k, piece in enumerate(pieces):
                     row = dict(piece)
+                    item = row.pop("__item__", k)
+                    keys.append(self.row_key(target, unit, members, item, len(pieces)))
                     if target is not None:
                         row.update(kept(target) if self.keep_input else {})
                         row_of[len(out_rows)] = target
@@ -392,7 +405,21 @@ class _Runner:
                             by = self.e.of_class("calls")[0].arg("by").columns
                             row[("__key__", by)] = members[0]
                     out_rows.append(row)
-        return self.finish(src, rows, out_rows, row_of, group_of, beside, raw, beside_input)
+        return self.finish(src, rows, out_rows, row_of, group_of, beside, raw, beside_input, keys)
+
+    def row_key(self, target, unit, members, item, pieces: int) -> tuple:
+        """Where an output row came from: its input row, its group's key, or
+        the one call; and, unnested into rows, its item (by key for a
+        mapping, by place for a list)."""
+        if target is not None:
+            base: tuple = ("row", target)
+        elif self.calls_kind == "each_group":
+            by = self.e.of_class("calls")[0].arg("by").columns
+            src = self.inputs[self.p.source[0].step]
+            base = ("group", _key(src.value(CellId(src.id, members[0], src.column_id(by)))))
+        else:
+            base = ("once",)
+        return base + ((item,) if self.into == "rows" else ())
 
     def beside(self, src: Table | None) -> list[str]:
         if self.calls_kind == "each_group" and self.place == "new_row":
@@ -421,7 +448,8 @@ class _Runner:
         if v is None or (hasattr(v, "__len__") and not isinstance(v, (str, bytes)) and len(v) == 0):
             return [{n: (None, None) for n in raw}]                      # kept, absent (V4)
         if isinstance(v, Mapping):
-            return [{KEY: (k, state), name: (x, state)} for k, x in v.items()]
+            return [{KEY: (k, state), name: (x, state), "__item__": ("key", _key(k))}
+                    for k, x in v.items()]
         if isinstance(v, (set, frozenset)):
             return [{n: (None, CellState("failed", "a set has no order to make rows in: sort it "
                                                    "first (V5)")) for n in raw}]
@@ -441,7 +469,7 @@ class _Runner:
         return {"__state__": CellState("failed", f"{v!r} has no fields to make columns of (U4)")}
 
     # ── the output table ────────────────────────────────────────────────────
-    def finish(self, src, rows, out_rows, row_of, group_of, beside, raw, beside_input):
+    def finish(self, src, rows, out_rows, row_of, group_of, beside, raw, beside_input, keys):
         schema = self.plan.schema
         if schema.columns_known:
             names = list(schema.names)
@@ -488,27 +516,62 @@ class _Runner:
             if row_state is not None:
                 for name in names:
                     states[(i, name)] = row_state
+        ids, next_row = self.row_ids(keys)
+        column_ids, next_column = self.column_ids(names)
         data = pd.DataFrame(index=pd.RangeIndex(n))
         for name in names:
             if name in sources and src is not None:
-                ids = sources[name]
                 data[name] = _kept_series(src, name if name in src.names else
-                                          self.e.of_class("calls")[0].arg("by").columns, ids)
+                                          self.e.of_class("calls")[0].arg("by").columns,
+                                          sources[name])
             else:
                 data[name] = _series(columns[name])
-        out = Table(self.table_id, data, tuple(range(len(names))), MappingProxyType({}), None,
-                    n, len(names), 0, self.lineage(src, rows, names, beside, written_map,
-                                                   row_of, group_of))
-        out = out.with_states({CellId(out.id, i, names.index(name)): st
+        data.index = pd.Index(ids, dtype="int64")
+        lineage = self.lineage(src, rows, names, beside, written_map,
+                               {ids[i]: r for i, r in row_of.items()},
+                               {ids[i]: g for i, g in group_of.items()}, column_ids)
+        lineage = replace_lineage(lineage, keys=MappingProxyType(dict(zip(ids, keys))))
+        out = Table(self.table_id, data, column_ids, MappingProxyType({}), None,
+                    next_row, next_column, 0, lineage)
+        out = out.with_states({CellId(out.id, ids[i], column_ids[names.index(name)]): st
                                for (i, name), st in states.items()})
         differs = conforms(schema, out.frame())
         problems = tuple(Problem("PL1", f"the run differs from its plan: {d}") for d in differs)
         return out, problems
 
+    def row_ids(self, keys: list[tuple]) -> tuple[list[int], int]:
+        """Each output row's id: the previous output's for the same row key,
+        else a new one; never two rows one id."""
+        prev = self.previous
+        known = ({k: r for r, k in prev.lineage.keys.items()}
+                 if prev is not None and prev.lineage is not None else {})
+        next_row = prev.next_row if prev is not None else 0
+        ids, used = [], set()
+        for k in keys:
+            rid = known.get(k)
+            if rid is None or rid in used:
+                rid, next_row = next_row, next_row + 1
+            used.add(rid)
+            ids.append(rid)
+        return ids, max([next_row, *[i + 1 for i in ids]])
+
+    def column_ids(self, names: list[str]) -> tuple[tuple[int, ...], int]:
+        prev = self.previous
+        next_column = prev.next_column if prev is not None else 0
+        out = []
+        for name in names:
+            if prev is not None and name in prev.names:
+                out.append(prev.column_id(name))
+            else:
+                out.append(next_column)
+                next_column += 1
+        return tuple(out), next_column
+
     def placeholder(self, row: dict, raw: list[str]) -> bool:
         return self.into == "rows" and all(row.get(n, (1, 1)) == (None, None) for n in raw)
 
-    def lineage(self, src, rows, names, beside, written_map, row_of, group_of) -> Lineage:
+    def lineage(self, src, rows, names, beside, written_map, row_of, group_of,
+                column_ids) -> Lineage:
         columns: dict[int, tuple] = {}
         all_rows: dict[str, tuple[int, ...]] = {}
         groups, group_rows = {}, {}
@@ -545,11 +608,11 @@ class _Runner:
                 col = name if name in src.names else None
                 if self.calls_kind == "each_group" and self.place == "new_row" and i == 0:
                     by = self.e.of_class("calls")[0].arg("by").columns
-                    columns[i] = ((src.id, src.column_id(by), ("group", "calls")),)
+                    columns[column_ids[i]] = ((src.id, src.column_id(by), ("group", "calls")),)
                 elif col is not None:
-                    columns[i] = ((src.id, src.column_id(col), "row"),)
+                    columns[column_ids[i]] = ((src.id, src.column_id(col), "row"),)
             else:
-                columns[i] = tuple(written_from)
+                columns[column_ids[i]] = tuple(written_from)
         return Lineage(MappingProxyType(columns), MappingProxyType(dict(row_of)),
                        MappingProxyType(groups), MappingProxyType(group_rows),
                        MappingProxyType(all_rows))

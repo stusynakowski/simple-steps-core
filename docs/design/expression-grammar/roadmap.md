@@ -84,7 +84,7 @@ A time limit, pace and a call's own progress refused until phase 5 (RN0). A
 property at 20,000: every run of a generated valid expression, real tools on
 generated tables, conforms to its plan, and its lineage names real cells (it
 found a group's rows landing out of order, R20, and a zero-row grouping).
-**Next:** steps and a kernel on the new core: a workflow of steps, staleness
+**A computed step's ids across reruns** (2026-11-29): each output row's row key (its input row, group key or item); a rerun given the previous output keeps their row ids and its columns' ids by name (identity.md §2); a property at 20,000 through random input edits. **Next:** steps and a kernel on the new core: a workflow of steps, staleness
 read off stored results (foundation 1), saving with the state table.
 
 **How the owner works** (memory, and these pages): small pieces; a test

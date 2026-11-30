@@ -341,3 +341,72 @@ def test_every_run_conforms_to_its_plan_and_its_lineage_names_real_cells(case):
             for src in o.came_from(cell):
                 assert src.table == "P" and p.row_number(src.row) is not None \
                     and p.name_of(src.column) is not None
+
+
+# ── a computed step's rows keep their ids across reruns (identity.md §2) ────
+from simple_steps_core.canonical.table import hold, resolve  # noqa: E402
+
+PEOPLE = Table.of(pd.DataFrame({"name": ["Ann", "Bob", "Cy"], "ward": ["a", "b", "a"],
+                                "n": [1, 2, 3]}), id="P")
+
+
+def test_a_pick_of_a_computed_steps_row_follows_it_across_a_rerun():
+    e = Tool.of(lohi)[mod.calls.each_row(), mod.output.keep_input()](x=Pick("p", columns="n"))
+    first = run(e, {"p": PEOPLE}, "s", table_id="S").output
+    held = hold(Pick("s", rows=1, columns="s"), first)                    # Bob's row
+    edited = PEOPLE.insert_rows(0, pd.DataFrame({"name": ["Zed"], "ward": ["c"], "n": [9]}))
+    second = run(e, {"p": edited}, "s", previous=first).output
+    r = resolve(held, second)
+    assert second.id == "S" and r.problems == ()
+    assert second.frame().at[r.pick.rows, "name"] == "Bob" and r.pick.rows == 2
+
+
+def test_a_groups_row_keeps_its_id_by_its_key():
+    e = Tool.of(mean)[mod.input.nest("xs", over="group"),
+                      mod.calls.each_group(by=Pick("p", columns="ward"))](xs=Pick("p", columns="n"))
+    first = run(e, {"p": PEOPLE}, "s").output
+    held = hold(Pick("s", rows=1), first)                                  # group "b"
+    second = run(e, {"p": PEOPLE.reorder([1, 0, 2])}, "s", previous=first).output
+    r = resolve(held, second)
+    assert second.frame().at[r.pick.rows, "ward"] == "b" and r.pick.rows == 0
+
+
+def test_an_item_keeps_its_id_by_its_key_and_a_column_by_its_name():
+    e = Tool.of(counts)[mod.calls.each_row(), mod.output.unnest(into="rows")](
+        name=Pick("p", rows=(0,), columns="name"))
+    first = run(e, {"p": PEOPLE}, "s").output
+    held = hold(Pick("s", rows=1, columns="s"), first)                     # Ann's "n"
+    second = run(e, {"p": PEOPLE.set_value(0, "name", "nAn")}, "s", previous=first).output
+    r = resolve(held, second)
+    assert second.frame().at[r.pick.rows, "key"] == "n"
+    assert second.column_id("s") == first.column_id("s")
+
+
+@settings(max_examples=EXAMPLES_N, deadline=None)
+@given(st.integers(1, 5), st.lists(st.sampled_from(["insert", "delete", "reorder", "set"]),
+                                   max_size=6), st.randoms(use_true_random=False))
+def test_through_input_edits_and_a_rerun_a_held_output_row_finds_its_place(n, ops, rnd):
+    p = Table.of(pd.DataFrame({"tag": [f"r{i}" for i in range(n)], "n": list(range(n))}), id="P")
+    e = Tool.of(lohi)[mod.calls.each_row(), mod.output.keep_input()](x=Pick("p", columns="n"))
+    first = run(e, {"p": p}, "s").output
+    number = rnd.randrange(n)
+    held, tag = hold(Pick("s", rows=number, columns="s"), first), f"r{number}"
+    fresh = n
+    for op in ops:
+        if op == "insert":
+            p = p.insert_rows(rnd.randrange(len(p) + 1), pd.DataFrame({"tag": [f"r{fresh}"], "n": [fresh]}))
+            fresh += 1
+        elif op == "delete" and len(p):
+            p = p.delete_rows([rnd.randrange(len(p))])
+        elif op == "reorder":
+            order = list(range(len(p)))
+            rnd.shuffle(order)
+            p = p.reorder(order)
+        elif op == "set" and len(p):
+            p = p.set_value(rnd.randrange(len(p)), "n", rnd.randrange(50))
+    second = run(e, {"p": p}, "s", previous=first).output
+    r = resolve(held, second)
+    if tag in p.frame()["tag"].tolist():
+        assert r.problems == () and second.frame().at[r.pick.rows, "tag"] == tag
+    else:
+        assert r.problems[0].condition == "ID1"
