@@ -186,3 +186,43 @@ kernel manager) stays in the app.
 §4.1 (what the app manages, apart from the two edits above), §5.1's
 definition of equal and what it excludes, T4 (concurrency), §5.3's rules for
 tests, §6.2's enforced boundaries, §7's inventory, and D8 (A1–A3 on 1.x).
+
+## To prepare: what the app can do now, and what core asks of it
+
+### The app can do now, on 1.x
+
+- **A0–A3 as 142 has them** (D8): the bump script, the boundary tests, one
+  call per edit, one socket with versions (the counter temporary), the
+  browser's mirror. Name things as core does from the start: the decorators
+  stay `@simple_step_tool` / `@simple_step_resource`; **staging** is
+  assigning a step; the preview while typing is **checking**
+  (`checking/`, not `staging/`); groups are **sections** in core.
+- **Write steps in the canonical form's shape**: a step always has brackets,
+  `tool[modifiers](args)`; the UI's "add as a step" writes them.
+- **Don't grow what goes at A4**: no new code in `operation_formula.py`, no
+  new shim in `core_bridge.py`, no new standard tools in `operations.py`.
+
+### Core asks of the app
+
+1. **The examples, ready to port** (D13). Core ports each example into
+   `tests/acceptance/<name>/` and compares with the old engine. For that,
+   each example's tools must import without the app beyond the decorator
+   (today `basic` does; please check `dummy_llm`, `resource_kinds`,
+   `plotly_charts`, `image_processing`, `bad_examples`), and each workflow's
+   expected outputs as `runme.py` checks them.
+2. **Every `extras["simple_steps.ui"]` key the UI reads**, with what it does
+   (label, category, widgets, ranges, panels): the input to core's design of
+   interactive components for tools, resources and data (next, after the
+   `basic` example).
+3. **The resources in use**: each resource type, each ready-made (`Loaded`)
+   resource with its settings, locked settings and `env()` secrets, and
+   `Folder`: the input to M4's design (resource specs), which comes first in
+   declaring.
+4. **The cell types the app registers**, and what the UI needs of each
+   (summary, preview, view): the input to M11.
+5. **Every UI action that changes or reads a workflow**, checked against
+   app-surface.md §6's messages: anything missing there is missing from
+   core's interface (M8).
+6. **A few recorded edit logs** from real sessions (once A1 makes edits
+   calls): the first cases for T3's replay, and for core's tests of
+   `handle`.

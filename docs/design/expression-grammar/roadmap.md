@@ -10,7 +10,9 @@
 **The one-line state:** the new core (phase 3) is **built**; phase 4, the
 shorthand map, is **done** (every shorthand mapped, the methods on picks
 built, the round-trip property green). Next: the app's surface on the new
-core (step 2 below). Today's engine is untouched and still what the app
+core (step 2 below): **its order of work is [app-surface.md §10](app-surface.md)**,
+the owner's decisions D0–D13 in its §9; what the app is told is
+[core-asks/142-review.md](../core-asks/142-review.md). Today's engine is untouched and still what the app
 runs on. Branch `core-handover`, every check green (1672 tests passed, 6
 known failures; core asks 36/39; the core-asks probe 85/85).
 
