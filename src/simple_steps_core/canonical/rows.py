@@ -321,13 +321,18 @@ class Taken:
     failed: tuple[tuple[int, str], ...]
 
 
-def evaluate(c: Condition, table: Any, rows: list[int], step: str) -> Taken:
-    """Which of *rows* (row ids of *table*, in order) *c* keeps."""
+def evaluate(c: Condition, table: Any, rows: list[int], step: str,
+             inputs: Any = None) -> Taken:
+    """Which of *rows* (row ids of *table*, in order) *c* keeps. A test on
+    another step's row numbers (``row["s"]``) follows each row's lineage back
+    to step s among *inputs*: one row there, its number; none or several,
+    undecided (dropped and said, as a gap)."""
     kept, undecided, failed = [], [], []
     numbers = {r: i for i, r in enumerate(table.row_ids)}
+    context = (dict(inputs or {}), {t.id: t for t in (inputs or {}).values() if t is not None})
     for r in rows:
         try:
-            verdict = _decide(c, table, r, numbers, step)
+            verdict = _decide(c, table, r, numbers, step, context)
         except _Cant as e:
             failed.append((r, str(e)))
             continue
@@ -342,19 +347,44 @@ class _Cant(Exception):
     pass
 
 
-def _decide(c: Condition, table: Any, r: int, numbers: dict, step: str) -> bool | None:
+def traced(table: Any, r: int, target: str, by_id: dict, depth: int = 0) -> set[int]:
+    """The rows of table *target* that row *r* of *table* came from, through
+    its lineage: its input row (``rows_of``), each side of a combine."""
+    if table.id == target:
+        return {r} if table.row_number(r) is not None else set()
+    lin = table.lineage
+    if lin is None or depth > 50:
+        return set()
+    found: set[int] = set()
+    if lin.rows_of is not None and r in lin.rows and lin.rows_of in by_id:
+        found |= traced(by_id[lin.rows_of], lin.rows[r], target, by_id, depth + 1)
+    for tid, m in lin.sides:
+        if r in m and tid in by_id:
+            found |= traced(by_id[tid], m[r], target, by_id, depth + 1)
+    return found
+
+
+def _decide(c: Condition, table: Any, r: int, numbers: dict, step: str, context: Any = ({}, {})
+            ) -> bool | None:
     """True, False, or None (can't be decided: a gap), in three-valued logic."""
     if isinstance(c, Test):
         if isinstance(c.on, Col):
             from .table import CellId
             value = table.value(CellId(table.id, r, table.column_id(c.on.name)))
-        else:
+        elif c.on.step == step:
             value = numbers[r]
+        else:
+            by_step, by_id = context
+            target = by_step.get(c.on.step)
+            found = traced(table, r, target.id, by_id) if target is not None else set()
+            if len(found) != 1:
+                return None                          # traces to no row there, or several
+            value = target.row_number(next(iter(found)))
         return _test(c, value)
     if isinstance(c, Not):
-        v = _decide(c.part, table, r, numbers, step)
+        v = _decide(c.part, table, r, numbers, step, context)
         return None if v is None else not v
-    verdicts = [_decide(p, table, r, numbers, step) for p in c.parts]
+    verdicts = [_decide(p, table, r, numbers, step, context) for p in c.parts]
     if isinstance(c, All):
         return False if False in verdicts else (None if None in verdicts else True)
     return True if True in verdicts else (None if None in verdicts else False)

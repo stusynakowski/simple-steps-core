@@ -352,7 +352,7 @@ def run_step(spec: Spec, inputs: Mapping[str, Table], schema: Schema, table_id: 
              previous: Table | None, warnings: list) -> Table:
     from .combines import _taken
     t = inputs[spec.pick.step]
-    rows = _taken(spec.pick, t, warnings)
+    rows = _taken(spec.pick, t, warnings, inputs)
     names = list(t.names if spec.pick.columns is None else _names(spec.pick, _schema_names(t)))
     run = {"rename": _rename, "convert": _convert, "nest": _nest, "unnest": _unnest,
            "pivot": _pivot, "unpivot": _unpivot, "fill": _fill}[spec.kind]

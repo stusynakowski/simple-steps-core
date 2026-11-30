@@ -122,7 +122,7 @@ def run(expression: Expression, inputs: Mapping[str, Table], step: str, *,
         pick = planner.take.pick
         try:
             out = run_take(planner.take, inputs[pick.step], table_id or (
-                previous.id if previous is not None else uuid.uuid4().hex), previous, warnings)
+                previous.id if previous is not None else uuid.uuid4().hex), previous, warnings, inputs)
         except TakeFails as e:
             return Run(None, pl, (e.problem,), tuple(warnings))
         differs = conforms(pl.schema, out.frame())
@@ -257,7 +257,7 @@ class _Runner:
             return _row_ids(pick, table)
         key = (pick.step, id(pick.rows))
         if key not in self._taken:
-            taken = evaluate(pick.rows, table, list(table.row_ids), pick.step)
+            taken = evaluate(pick.rows, table, list(table.row_ids), pick.step, self.inputs)
             if taken.failed:
                 r, why = taken.failed[0]
                 raise _StepFails(Problem("TK8", f"{pick.step!r} row {table.row_number(r)}: {why}"))

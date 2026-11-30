@@ -226,14 +226,14 @@ class TakeFails(Exception):
 
 
 def run_take(spec: TakeSpec, table: Table, table_id: str, previous: Table | None,
-             warnings: list) -> Table:
+             warnings: list, inputs: Mapping[str, Table] | None = None) -> Table:
     """The rows and columns taken, sorted, made distinct: each cell its input
     cell, its state with it."""
     from .run import _key, _row_ids
     pick = spec.pick
     maybe: set[int] = set()
     if isinstance(pick.rows, Condition):
-        taken = evaluate(pick.rows, table, list(table.row_ids), pick.step)
+        taken = evaluate(pick.rows, table, list(table.row_ids), pick.step, inputs)
         if taken.failed:
             r, why = taken.failed[0]
             raise TakeFails(Problem("TK8", f"{pick.step!r} row {table.row_number(r)}: {why}"))

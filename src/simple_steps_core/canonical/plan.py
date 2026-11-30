@@ -252,10 +252,11 @@ class _Planner:
                                                f"{pick.step!r} doesn't have",
                                          f"its columns: {', '.join(schema.names) or 'none'}"))
             return False
-        other = [s for s in steps_of(pick.rows) if s != pick.step]
+        other = [s for s in steps_of(pick.rows) if s != pick.step and s not in self.inputs]
         if other:
-            self.problems.append(Problem("RP0", f"a test on {other[0]!r}'s row numbers (lineage) "
-                                                f"comes later; row[{pick.step!r}] works now"))
+            self.problems.append(Problem("C2", f"the condition tests row[{other[0]!r}], and there is "
+                                               f"no step {other[0]!r} to trace its rows to",
+                                         f"the steps: {', '.join(sorted(self.inputs)) or 'none'}"))
             return False
         for t in tests_of(pick.rows):
             col = schema.column(t.on.name) if hasattr(t.on, "name") else None

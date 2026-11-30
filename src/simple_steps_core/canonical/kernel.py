@@ -275,6 +275,11 @@ class Kernel:
             return st
         e, _ = self._resolved(step)
         inputs = {s: self.table(s) for s in self._reads(step)}
+        # every earlier table, so a row condition can trace lineage through steps it
+        # doesn't read (not in the run key: what it reads is)
+        context = {s: self.table(s) for s in self._earlier(name)
+                   if s not in inputs and not self._steps[s].empty and self.table(s) is not None}
+        inputs = {**context, **inputs}
         previous = self.store.latest(name)
         result = run(e, inputs, name, resources=self.resources, on_event=on_event,
                      cancel=cancel, table_id=step.table_id,
@@ -309,8 +314,13 @@ class Kernel:
         return names[:names.index(name)]
 
     def _reads(self, step: _Step) -> list[str]:
-        """The steps an expression reads, in workflow order."""
+        """The steps an expression reads, in workflow order: its picks', and
+        those its row conditions trace rows to (``row["s"]``)."""
+        from .rows import Condition, steps_of
         found = {p.step for p in _picks(step.expression)}
+        for p in _picks(step.expression):
+            if isinstance(p.rows, Condition):
+                found |= set(steps_of(p.rows))
         return [s for s in self._earlier(step.name) if s in found]
 
     def _schemas(self, name: str) -> dict[str, Schema]:

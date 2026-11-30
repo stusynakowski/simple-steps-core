@@ -69,7 +69,7 @@ def test_a_condition_reads_columns_that_are_there_and_its_own_rows():
     assert pl.problems[0].condition == "C2" and "nope" in str(pl.problems[0])
     pl = plan(Tool.of(to_f)[mod.calls.each_row()](temp_c=Pick("p", row["q"] < 1, "t")),
               {"p": schema_of(P.frame())}, "s")
-    assert pl.problems[0].condition == "RP0"
+    assert pl.problems[0].condition == "C2" and "'q'" in str(pl.problems[0])   # no step q to trace to
 
 
 def test_a_conditions_text_reads_and_prints_back():
@@ -88,3 +88,35 @@ def test_a_condition_follows_a_renamed_column():
     assert k.text("s") == 'to_f[mod.calls.each_row()](temp_c=wf["p"][cols["years"] > 60]["t"])'
     assert k.run("s").state == "completed"
     assert k.table("s").frame().to_dict("list") == {"s": [33.8, 39.2]}
+
+
+# ── row tests on another step's row numbers, through lineage ───────────────
+def test_a_row_test_traces_each_row_back_to_the_step_it_came_from():
+    k = Kernel(tools=[to_f])
+    k["p"] = P.frame()[["name", "t"]]
+    k["f"] = 'to_f[mod.calls.each_row(), mod.output.keep_input()](temp_c=wf["p"]["t"])'
+    k["sorted"] = 'core.take[mod.calls.once()](table=wf["f"], sort=["t"], descending=True)'
+    k["first2"] = 'core.take[mod.calls.once()](table=wf["sorted"][row["p"] < 2])'   # through two steps
+    assert k.run("first2").state == "completed"
+    assert k.table("first2").frame()["name"].tolist() == ["Bob", "Ann"]               # p's rows 0, 1
+
+
+def test_a_row_test_through_a_join_follows_its_side():
+    k = Kernel()
+    k["a"] = pd.DataFrame({"id": [1, 2, 3], "x": ["p", "q", "r"]})
+    k["b"] = pd.DataFrame({"id": [3, 2], "y": [30, 20]})
+    k["j"] = 'core.join[mod.calls.once()](left=wf["a"], right=wf["b"], on="id")'
+    k["firstb"] = 'core.take[mod.calls.once()](table=wf["j"][row["b"] == 0])'
+    k.run("firstb")
+    assert k.table("firstb").frame()["y"].tolist() == [30]
+
+
+def test_a_row_that_traces_to_several_rows_cant_be_decided_and_is_said():
+    def total(xs: list[float]) -> float:
+        return float(sum(xs))
+    k = Kernel(tools=[total])
+    k["p"] = pd.DataFrame({"g": ["a", "a", "b"], "x": [1.0, 2.0, 3.0]})
+    k["s"] = 'total[mod.input.nest("xs", over="group"), mod.calls.each_group(by=wf["p"]["g"])](xs=wf["p"]["x"])'
+    k["t"] = 'core.take[mod.calls.once()](table=wf["s"][row["p"] == 0])'
+    st_ = k.run("t")
+    assert st_.state == "completed" and len(k.table("t")) == 0 and any("TK9" in w for w in st_.warnings)

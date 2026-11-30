@@ -332,7 +332,7 @@ def _one_to_one(m: dict[int, int], present: set[int]) -> dict[int, int]:
 def run_combine(spec: Spec, inputs: Mapping[str, Table], schema: Schema, table_id: str,
                 previous: Table | None, warnings: list) -> Table:
     tables = [inputs[p.step] for p in spec.picks]
-    rows = [_taken(p, t, warnings) for p, t in zip(spec.picks, tables)]
+    rows = [_taken(p, t, warnings, inputs) for p, t in zip(spec.picks, tables)]
     names = [list(t.names) if p.columns is None else list(_named(p)) for p, t in zip(spec.picks, tables)]
     out_rows: list[list[int | None]] = []         # per output row: its row on each side
     keys: list[tuple] = []
@@ -373,11 +373,11 @@ def run_combine(spec: Spec, inputs: Mapping[str, Table], schema: Schema, table_i
     return _build(table_id, previous, schema.names, sources, tables, out_rows, keys)
 
 
-def _taken(p: Pick, t: Table, warnings: list) -> list[int]:
+def _taken(p: Pick, t: Table, warnings: list, inputs: Mapping[str, Table] | None = None) -> list[int]:
     from .run import _row_ids
     if not isinstance(p.rows, Condition):
         return _row_ids(p, t)
-    taken = evaluate(p.rows, t, list(t.row_ids), p.step)
+    taken = evaluate(p.rows, t, list(t.row_ids), p.step, inputs)
     if taken.failed:
         r, why = taken.failed[0]
         raise CombineFails(Problem("TK8", f"{p.step!r} row {t.row_number(r)}: {why}"))

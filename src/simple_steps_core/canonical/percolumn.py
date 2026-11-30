@@ -114,7 +114,7 @@ def run_each_column(e: Expression, planner: Any, pl: Any, inputs: Mapping[str, T
     from .run import Event, _series, convert
     param, pick = planner.each_column
     t = inputs[pick.step]
-    rows = _taken(pick, t, warnings)                 # a row condition's rows (TK9 said)
+    rows = _taken(pick, t, warnings, inputs)         # a row condition's rows (TK9 said)
     names = list(t.names if pick.columns is None else
                  ((pick.columns,) if isinstance(pick.columns, str) else pick.columns))
     to = next((m.arg("to") for m in e.of_class("input") if m.word == "convert"), None)
