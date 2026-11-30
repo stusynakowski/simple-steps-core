@@ -34,9 +34,16 @@ values** (2026-11-29): `Tool` (its signature from its type hints; `core.<name>`
 for core's own), `mod.input` / `mod.calls` / `mod.run` / `mod.output` with
 names.md's words, kept in that class order whatever order is typed (O1),
 the order within a class kept; bindings by keyword only, each a `Pick`, a
-`Literal` or a `Resource`; `Expression`. **Next:** the printer and the
-parser (one canonical text, printed back exactly); then the conditions; then
-the resolver.
+`Literal` or a `Resource`; `Expression`. **The canonical text**
+(2026-11-29, `canonical/text.py`): `to_text` writes the one text, on one
+line; `from_text` reads text with Python's parser, never running it, and
+refuses any other form naming what and where. They undo each other exactly,
+a property test over generated expressions (100 examples; `STRESS=1` 500;
+run once at 20,000); canonical.md §5's canonical examples print back
+character for character. `1`, `1.0` and `True` are three expressions. Picks
+for now: a row number, a range or a list of them, then a name or a list of
+names. **Next:** the conditions (conditions.md), each with its problem text;
+then the resolver; conditions on a pick's rows come with the picks.
 
 **How the owner works** (memory, and these pages): small pieces; a test
 that fails before; every check (`scripts/sweep.py`); the stress run before a

@@ -4,9 +4,11 @@ at the switch (phase 6, as 2.0). The design is docs/design/expression-grammar/.
 """
 
 from .components import (CLASSES, CORE_TOOLS, REQUIRED, WORDS, Applied, Expression,
-                         Literal, Modifier, Parameter, Pick, Resource, Tool, core,
-                         mod, source)
+                         Group, Literal, Modifier, Parameter, Pick, Resource, Tool,
+                         Window, core, group, mod, source, window)
+from .text import TYPES, TextError, from_text, to_text
 
-__all__ = ["CLASSES", "CORE_TOOLS", "REQUIRED", "WORDS", "Applied", "Expression",
-           "Literal", "Modifier", "Parameter", "Pick", "Resource", "Tool", "core",
-           "mod", "source"]
+__all__ = ["CLASSES", "CORE_TOOLS", "REQUIRED", "TYPES", "WORDS", "Applied", "Expression",
+           "Group", "Literal", "Modifier", "Parameter", "Pick", "Resource", "TextError",
+           "Tool", "Window", "core", "from_text", "group", "mod", "source", "to_text",
+           "window"]

@@ -76,7 +76,20 @@ POSITIONAL: typing.Mapping[str, str] = MappingProxyType({
 })
 
 
-@dataclass(frozen=True)
+def strict(value: Any) -> Any:
+    """*value* as a key that tells apart what prints differently: ``1``,
+    ``1.0`` and ``True`` are equal in Python, but three texts, so three
+    expressions."""
+    if isinstance(value, float):
+        return ("float", repr(value))
+    if isinstance(value, (list, tuple)):
+        return (type(value).__name__, tuple(strict(v) for v in value))
+    if isinstance(value, dict):
+        return ("dict", tuple((strict(k), strict(v)) for k, v in value.items()))
+    return (type(value).__name__, value)
+
+
+@dataclass(frozen=True, eq=False)
 class Modifier:
     """One modifier: its class, its word, and its arguments as written
     (``mod.calls.each_group(by=wf["p"]["ward"])``)."""
@@ -99,6 +112,15 @@ class Modifier:
                 raise TypeError(
                     f"mod.{self.cls}.{self.word} takes "
                     f"{', '.join(allowed) if allowed else 'no arguments'}, not {name!r}")
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Modifier) and self._key() == other._key()
+
+    def __hash__(self) -> int:
+        return hash(self._key())
+
+    def _key(self) -> tuple:
+        return (self.cls, self.word, tuple((k, strict(v)) for k, v in self.args))
 
     def arg(self, name: str, default: Any = None) -> Any:
         """The argument *name*, or *default* when it isn't written."""
@@ -168,19 +190,53 @@ mod = _Mod()
 @dataclass(frozen=True)
 class Pick:
     """An address: a step, and optionally its row part and column part
-    (``wf["p"][rows][columns]``). The parts are kept as written; what they
-    may be is the pick's own piece of work, later."""
+    (``wf["p"][rows][columns]``). For now a row part is a row number, a
+    range (``0:3``) or a list of row numbers, and a column part a name or a
+    list of names; conditions on rows (``cols["n"] > 3``) come with the
+    pick's own piece of work."""
 
     step: str
     rows: Any = None
     columns: Any = None
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.step, str) or not self.step:
+            raise TypeError(f"a pick names its step as text, not {self.step!r}")
+        rows, columns = self.rows, self.columns
+        if isinstance(rows, list):
+            rows = tuple(rows)
+        if isinstance(columns, list):
+            columns = tuple(columns)
+        if not (rows is None or _row_number(rows)
+                or (isinstance(rows, slice) and rows.step is None
+                    and all(b is None or _row_number(b) for b in (rows.start, rows.stop)))
+                or (isinstance(rows, tuple) and all(_row_number(r) for r in rows))):
+            raise TypeError(f"a pick's rows are a row number, a range or a list of row "
+                            f"numbers (for now), not {self.rows!r}")
+        if not (columns is None or isinstance(columns, str)
+                or (isinstance(columns, tuple) and columns
+                    and all(isinstance(c, str) for c in columns))):
+            raise TypeError(f"a pick's columns are a name or a list of one or more names, "
+                            f"not {self.columns!r}")
+        object.__setattr__(self, "rows", rows)
+        object.__setattr__(self, "columns", columns)
 
-@dataclass(frozen=True)
+
+def _row_number(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+@dataclass(frozen=True, eq=False)
 class Literal:
     """A value written in the expression (``offset=1.0``)."""
 
     value: Any
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Literal) and strict(self.value) == strict(other.value)
+
+    def __hash__(self) -> int:
+        return hash(strict(self.value))
 
 
 @dataclass(frozen=True)
@@ -192,6 +248,38 @@ class Resource:
 
 
 Source = typing.Union[Pick, Literal, Resource]
+
+
+# ── the scopes of nest (canonical.md §3.1): "all", "group", and these ───────
+
+@dataclass(frozen=True)
+class Group:
+    """``group(by=wf["p"]["ward"])``: the rows of this row's group."""
+
+    by: Pick
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.by, Pick):
+            raise TypeError(f"group(by=…) takes a pick, wf[\"p\"][\"ward\"], not {self.by!r}")
+
+
+@dataclass(frozen=True)
+class Window:
+    """``window(n)``: this row and the *n* before it."""
+
+    n: int
+
+    def __post_init__(self) -> None:
+        if not _row_number(self.n) or self.n < 0:
+            raise TypeError(f"window(n) takes a whole number, 0 or more, not {self.n!r}")
+
+
+def group(by: Pick) -> Group:
+    return Group(by)
+
+
+def window(n: int) -> Window:
+    return Window(n)
 
 
 def source(value: Any) -> Source:
