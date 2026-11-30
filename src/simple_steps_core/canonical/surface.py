@@ -38,13 +38,16 @@ from .components import Expression, Literal, Modifier, Pick, Resource, Tool, mod
 from .conditions import Problem
 from .types import Schema
 
-#: The shorthands, each a verb: its settings.
-VERBS = {
-    "map": (),
-    "filter": (),
-    "expand": ("keep",),
-    "collapse": ("by",),
-}
+#: The shorthands, each a verb: its settings. HOW says how a tool is called
+#: (one per call); WRAPS add to it (any number); TABLE verbs take a pick.
+HOW = {"map": (), "filter": (), "expand": ("keep",), "collapse": ("by",), "assign": (),
+       "sweep": None, "pipe": (), "source": ()}
+WRAPS = {"retry": ("times",), "timeout": ("seconds",), "try_except": ("default",),
+         "breaker": ("after",), "expect": ("rows",), "cast": None, "name": ("to",)}
+TABLE = {"select": ("columns", "rows"), "drop": ("columns",), "slice": ("start", "stop", "at"),
+         "sort": ("by", "ascending"), "distinct": ("columns",), "rename": ("columns",),
+         "widen": ("column",), "pack": ("columns", "name")}
+VERBS = {**HOW, **WRAPS, **TABLE}             # None: any settings (sweep's values, cast's columns)
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,42 @@ class Verb:
 
     def arg(self, name: str, default: Any = None) -> Any:
         return next((v for k, v in self.args if k == name), default)
+
+
+    def __call__(self, *picks: Any, **settings: Any) -> "TableWritten":
+        """A table verb applied: ``mod.drop(columns=["k"])(wf["p"])``."""
+        if self.name not in TABLE:
+            raise TypeError(f"{self.name} goes in a tool's brackets: tool[mod.{self.name}(…)](…)")
+        return TableWritten(self.name, picks, (*self.args, *settings.items()))
+
+
+@dataclass(frozen=True)
+class TableWritten:
+    """A table verb or a combine as written: ``mod.drop(columns=["k"])(wf["p"])``,
+    ``join(wf["a"], wf["b"], on="id")``."""
+
+    name: str
+    picks: tuple[Any, ...]
+    settings: tuple[tuple[str, Any], ...] = ()
+
+    def setting(self, name: str, default: Any = None) -> Any:
+        return next((v for k, v in self.settings if k == name), default)
+
+
+def join(left: Pick, right: Pick, **settings: Any) -> TableWritten:
+    return TableWritten("join", (left, right), tuple(settings.items()))
+
+
+def stack(*tables: Pick, **settings: Any) -> TableWritten:
+    return TableWritten("stack", tables, tuple(settings.items()))
+
+
+def zip_(left: Pick, right: Pick, **settings: Any) -> TableWritten:
+    return TableWritten("zip_", (left, right), tuple(settings.items()))
+
+
+def cross(left: Pick, right: Pick) -> TableWritten:
+    return TableWritten("cross", (left, right))
 
 
 @dataclass(frozen=True)
@@ -81,10 +120,18 @@ class _Verbs:
         if name not in VERBS:
             raise AttributeError(f"no shorthand {name!r}: they are {', '.join(VERBS)}")
 
-        def make(**settings: Any) -> Verb:
-            bad = [k for k in settings if k not in VERBS[name]]
-            if bad:
-                raise TypeError(f"{name} takes {', '.join(VERBS[name]) or 'no settings'}, not {bad[0]!r}")
+        def make(*names: Any, **settings: Any) -> Verb:
+            allowed = VERBS[name]
+            if names and not (name == "sweep" or (name == "name" and len(names) == 1)):
+                raise TypeError(f"{name} takes its settings by name")
+            if name == "name" and names:
+                settings = {"to": names[0], **settings}
+            if allowed is not None:
+                bad = [k for k in settings if k not in allowed]
+                if bad:
+                    raise TypeError(f"{name} takes {', '.join(allowed) or 'no settings'}, not {bad[0]!r}")
+            if name == "sweep" and names:
+                settings = {"__of__": tuple(names), **settings}
             return Verb(name, tuple(settings.items()))
         return make
 
@@ -118,17 +165,23 @@ class Opened:
     problems: tuple[Problem, ...] = ()
 
 
-def open_(w: Written, schemas: Mapping[str, Schema], step: str) -> Opened:
+def open_(w: Any, schemas: Mapping[str, Schema], step: str) -> Opened:
     """*w* opened into its one canonical form."""
     said: list[str] = []
     problems: list[Problem] = []
+    if isinstance(w, TableWritten):
+        e = _table(w, schemas, said, problems)
+        return Opened(e, tuple(said), tuple(problems))
     verbs = [p for p in w.parts if isinstance(p, Verb)]
     modifiers = [p for p in w.parts if isinstance(p, Modifier)]
-    if len(verbs) > 1:
-        problems.append(Problem("SH1", f"one shorthand per call: {', '.join(v.name for v in verbs)}",
+    how = [v for v in verbs if v.name in HOW]
+    if len(how) > 1:
+        problems.append(Problem("SH1", f"one way of calling per step: {', '.join(v.name for v in how)}",
                                 "keep one"))
         return Opened(None, (), tuple(problems))
-    verb = verbs[0] if verbs else None
+    verb = how[0] if how else None
+    if verb is not None and verb.name == "sweep":
+        w = _sweep_values(verb, w)
     bindings = _bind(w, schemas, said, problems)
     if problems:
         return Opened(None, tuple(said), tuple(problems))
@@ -136,7 +189,34 @@ def open_(w: Written, schemas: Mapping[str, Schema], step: str) -> Opened:
     if opened is None:
         return Opened(None, tuple(said), tuple(problems))
     extra, binds = opened
-    return Opened(w.tool[tuple(extra + modifiers)](**binds), tuple(said), tuple(problems))
+    wraps = [m for v in verbs if v.name in WRAPS for m in _wrap(v, said)]
+    return Opened(w.tool[tuple(extra + wraps + modifiers)](**binds), tuple(said), tuple(problems))
+
+
+def _sweep_values(verb: Verb, w: Written) -> Written:
+    """``sweep(a=[1, 2])``: the values given in the brackets, as today, move
+    into the call (D23)."""
+    values = [(k, v) for k, v in verb.args if k != "__of__"]
+    return Written(w.tool, w.parts, w.positional, (*w.keywords, *values))
+
+
+def _wrap(v: Verb, said: list) -> list[Modifier]:
+    """The wrappers: each one execution primitive at its level (grammar.md
+    §6.4), or naming, or a check, or a conversion on the input."""
+    if v.name == "retry":
+        return [mod.run.on_failure(retry=v.arg("times"), per="call")]
+    if v.name == "timeout":
+        return [mod.run.time_limit(seconds=v.arg("seconds"), per="call")]
+    if v.name == "try_except":
+        return [mod.run.on_failure(default=v.arg("default"), per="call")]
+    if v.name == "breaker":
+        return [mod.run.on_failure(stop_after=v.arg("after", 5), per="step")]
+    if v.name == "expect":
+        return [mod.output.expect(rows=v.arg("rows"))]
+    if v.name == "name":
+        return [mod.output.rename(v.arg("to"))]
+    from .text import TYPES
+    return [mod.input.convert(k, to=TYPES.get(t, t) if isinstance(t, str) else t) for k, t in v.args]
 
 
 # ── binding (R1–R8) ─────────────────────────────────────────────────────────
@@ -225,6 +305,16 @@ def _verb(verb: Verb | None, tool: Tool, bindings: dict, schemas: Mapping[str, S
         if verb.arg("keep", True):
             mods.append(mod.output.keep_input())                     # V10: repeated beside
         return mods, bindings
+    if verb.name == "assign":
+        return [mod.calls.each_row(), mod.output.place("row"), mod.output.keep_input()], bindings
+    if verb.name == "sweep":
+        of = list(dict(verb.args).get("__of__") or [k for k, _ in verb.args if k != "__of__"])
+        nests = [mod.input.nest(n, over="all") for n, s in bindings.items() if isinstance(s, Pick)]
+        return nests + [mod.calls.each_combination(of)], bindings
+    if verb.name in ("pipe", "source"):
+        problems.append(Problem("RP0", f"{verb.name} lands a returned table as the step's: its "
+                                       f"canonical word is asked of the owner (2026-11-30)"))
+        return None
     if verb.name == "collapse":
         by = verb.arg("by")
         picks = [s for s in bindings.values() if isinstance(s, Pick)]
@@ -262,3 +352,82 @@ def _nest_lists(tool: Tool, bindings: dict, schemas: Mapping[str, Schema], over:
         said.append(f"{name} takes a list, and {_shown(src)} holds single values: nested over "
                     f"{over} (R10)")
     return out
+
+
+# ── the table verbs and the combines ────────────────────────────────────────
+
+def _table(w: TableWritten, schemas: Mapping[str, Schema], said: list, problems: list
+           ) -> Expression | None:
+    from .components import Literal as L
+    from .components import core
+    once = mod.calls.once()
+    picks = list(w.picks)
+    bad = [p for p in picks if not isinstance(p, Pick)]
+    if bad or not picks:
+        problems.append(Problem("SH2", f"{w.name} takes picks: {w.name}(wf[\"p\"], …)"))
+        return None
+    p = picks[0]
+    names = list(schemas[p.step].names) if p.step in schemas else []
+    n = w.name
+    if n == "select":
+        rows, cols = w.setting("rows"), w.setting("columns")
+        return core.take[once](table=Pick(p.step, rows if rows is not None else p.rows,
+                                          tuple(cols) if isinstance(cols, list) else cols or p.columns))
+    if n == "drop":
+        gone = list(w.setting("columns") or [])
+        missing = [c for c in gone if c not in names]
+        if missing:
+            problems.append(Problem("TK23", f"drop names {missing[0]!r}, which {p.step!r} doesn't have",
+                                    f"its columns: {', '.join(names)}"))
+            return None
+        have = names if p.columns is None else ([p.columns] if isinstance(p.columns, str) else list(p.columns))
+        keep = [c for c in have if c not in gone]
+        said.append(f"drop {gone}: the columns kept, {keep}")
+        return core.take[once](table=Pick(p.step, p.rows, tuple(keep)))
+    if n == "slice":
+        at = w.setting("at")
+        rows = tuple(at) if at is not None else slice(w.setting("start", 0) or None, w.setting("stop"))
+        return core.take[once](table=Pick(p.step, rows, p.columns))
+    if n == "sort":
+        by = w.setting("by")
+        by = [by] if isinstance(by, str) else list(by or [])
+        settings = {"sort": by}
+        if w.setting("ascending", True) is False:
+            settings["descending"] = True
+        return core.take[once](table=p, **settings)
+    if n == "distinct":
+        cols = w.setting("columns")
+        return core.take[once](table=p, distinct=list(cols) if cols else True)
+    if n == "rename":
+        return core.rename[once](table=p, to=dict(w.setting("columns") or {}))
+    if n == "widen":
+        column = w.setting("column")
+        if column is None:                            # D31: the one column holding dicts
+            schema = schemas.get(p.step)
+            dicts = [c.name for c in (schema.columns if schema else ())
+                     if c.type is not None and isinstance(typing.get_origin(c.type) or c.type, type)
+                     and issubclass(typing.get_origin(c.type) or c.type, dict)]
+            if len(dicts) != 1:
+                problems.append(Problem("SH3", f"widen with no column= opens the one column holding "
+                                               f"dicts, and {p.step!r} has {len(dicts)}: "
+                                               f"{', '.join(dicts) or 'none'}", 'widen(column="…")'))
+                return None
+            column = dicts[0]
+            said.append(f"widen {column!r}: the one column holding dicts (D31)")
+        return core.unnest[once](table=p, column=column, into="columns")
+    if n == "pack":
+        cols = w.setting("columns") or names
+        return core.nest[once](table=p, columns=list(cols), into=w.setting("name", "value"))
+    if n == "join":
+        return core.join[once](left=picks[0], right=picks[1],
+                               **{k: v for k, v in w.settings if k in ("on", "how", "expect")})
+    if n == "stack":
+        return core.append[once](tables=L(list(picks)), **({"columns": "shared"}
+                                                           if w.setting("join") == "inner" else {}))
+    if n == "zip_":
+        return core.align[once](left=picks[0], right=picks[1],
+                                **({"match_ids": True} if w.setting("match_ids") else {}))
+    if n == "cross":
+        return core.cross[once](left=picks[0], right=picks[1])
+    problems.append(Problem("RP0", f"the shorthand {n!r} comes later"))
+    return None
