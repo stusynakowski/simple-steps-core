@@ -179,6 +179,13 @@ class _Mod:
     run = _ClassWords("run")
     output = _ClassWords("output")
 
+    def __getattr__(self, name: str) -> Any:
+        # the shorthands, on the surface: mod.map(), mod.collapse(by=…) (surface.py)
+        if name.startswith("_"):
+            raise AttributeError(name)
+        from .surface import sh
+        return getattr(sh, name)
+
     def __setattr__(self, name: str, value: Any) -> None:
         raise AttributeError("mod's classes are fixed")
 
@@ -393,6 +400,10 @@ class Tool:
         return next((p for p in self.parameters if p.name == name), None)
 
     def __getitem__(self, modifiers: Modifier | tuple[Modifier, ...]) -> "Applied":
+        items = modifiers if isinstance(modifiers, tuple) else (modifiers,)
+        if any(getattr(m, "is_shorthand", False) for m in items):
+            from .surface import SurfaceApplied              # written on the surface: opened later
+            return SurfaceApplied(self, items)
         return Applied(self, _modifiers(modifiers))
 
     def __call__(self, *positional: Any, **bindings: Any) -> "Expression":
