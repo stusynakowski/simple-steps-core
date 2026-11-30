@@ -1,0 +1,11 @@
+"""The engine: data and running (owner, 2026-12-01, D3; app-surface.md §2):
+the kernel (a workflow and its results), tables with every cell's identity,
+state and lineage, running, the store, saving and loading. Brings pandas."""
+
+from ..canonical.kernel import Kernel, MemoryStore, Store
+from ..canonical.run import Cancel, Event, run
+from ..canonical.table import CellId, CellState, Table
+from ..canonical.types import schema_of
+
+__all__ = ["Cancel", "CellId", "CellState", "Event", "Kernel", "MemoryStore", "Store", "Table", "run",
+           "schema_of"]

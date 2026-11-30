@@ -20,13 +20,12 @@ from __future__ import annotations
 import dataclasses
 import datetime
 import math
+import sys
 import types
 import typing
 from dataclasses import dataclass
 from typing import Any
 
-import numpy as np
-import pandas as pd
 
 #: How sure the plan is of a column's type.
 DECLARED = "declared"      # a tool's type hints say so
@@ -116,6 +115,7 @@ def schema_of(frame: pd.DataFrame) -> Schema:
     """The schema of *frame*: each column's type observed, its gaps seen,
     its rows exact. Names must be unique text (tidying them is its own
     piece: tidy.md C1–C3)."""
+    import pandas as pd
     if not isinstance(frame, pd.DataFrame):
         raise TypeError(f"schema_of reads a DataFrame, not {type(frame).__name__}")
     names = list(frame.columns)
@@ -134,11 +134,13 @@ def schema_of(frame: pd.DataFrame) -> Schema:
 
 def values_of(series: pd.Series) -> list:
     """A column's values as Python values: numpy's scalars made Python's."""
+    import pandas as pd
     return [_python(v) for v in series.tolist()]
 
 
 def _python(v: Any) -> Any:
-    if isinstance(v, np.generic):
+    np = sys.modules.get("numpy")                    # a numpy scalar comes only once it's loaded
+    if np is not None and isinstance(v, np.generic):
         return v.item()
     return v
 
@@ -175,14 +177,18 @@ def for_tool(v: Any) -> Any:
 
 def is_gap(v: Any) -> bool:
     """``None``, ``NaN``, ``pd.NA``, ``NaT``, a nested gap: a gap."""
-    if v is None or v is pd.NA or v is pd.NaT or v is GAP:
+    if v is None or v is GAP:
+        return True
+    pd, np = sys.modules.get("pandas"), sys.modules.get("numpy")   # their gaps come only once loaded
+    if pd is not None and (v is pd.NA or v is pd.NaT):
         return True
     if isinstance(v, float) and math.isnan(v):
         return True
-    return isinstance(v, np.datetime64) and np.isnat(v)
+    return np is not None and isinstance(v, np.datetime64) and bool(np.isnat(v))
 
 
 def _observed(series: pd.Series, present: list) -> Any:
+    import pandas as pd
     dtype = series.dtype
     if pd.api.types.is_bool_dtype(dtype):
         return bool
@@ -202,6 +208,7 @@ def _observed(series: pd.Series, present: list) -> Any:
 def type_of(value: Any) -> Any:
     """One value's type, as a hint: a list's items' union inside, as
     ``list[int | str]``; a dict's keys and values likewise; a record its class."""
+    pd = sys.modules.get("pandas")                   # a Timestamp comes only once pandas is loaded
     if isinstance(value, list):
         inner = union({type_of(v) for v in value if v is not GAP})
         if inner is not None and any(v is GAP for v in value):
@@ -211,7 +218,7 @@ def type_of(value: Any) -> Any:
         keys = union({type_of(k) for k in value})
         vals = union({type_of(v) for v in value.values()})
         return dict[keys, vals] if keys is not None else dict
-    if isinstance(value, pd.Timestamp):
+    if pd is not None and isinstance(value, pd.Timestamp):
         return datetime.datetime
     return type(value)
 
@@ -300,6 +307,7 @@ def conforms(schema: Schema, frame: pd.DataFrame) -> tuple[str, ...]:
     """Every way *frame* differs from *schema*; empty when it conforms. The
     columns in order, each value of a column whose type is known fitting it,
     no gap where it said none, and the row count within its bounds."""
+    import pandas as pd
     out: list[str] = []
     names = tuple(frame.columns)
     if schema.columns_known and names != schema.names:

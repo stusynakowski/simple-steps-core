@@ -20,11 +20,9 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any
 
-import pandas as pd
 
 from .components import Expression, Literal, Pick, Resource, strict
 from .conditions import Problem
-from .table import CellId, CellState, Lineage, Table
 from .types import DECLARED, UNKNOWN, Column, Rows, Schema, fits, for_tool, is_gap, type_of, union
 
 
@@ -83,6 +81,8 @@ def plan_each_combination(planner: Any) -> Any:
 def run_each_combination(e: Expression, planner: Any, inputs: Mapping[str, Table],
                          resources: Mapping[str, Any], table_id: str, previous: Table | None,
                          on_event: Any, cancel: Any) -> tuple[Table, int, bool]:
+    from .table import CellId, CellState, Lineage, Table
+    import pandas as pd
     from .core_tools import assign_column_ids, assign_row_ids
     from .run import Event, _row_ids, _series
     of, name = planner.sweep

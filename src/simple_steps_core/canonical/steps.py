@@ -18,11 +18,9 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
 
-import pandas as pd
 
 from .components import Expression, Literal, Pick
 from .conditions import Problem
-from .table import CellId, CellState, Lineage, Table
 from .types import GAP, Column, Rows, Schema, is_gap, type_of, union
 
 SETTINGS = {
@@ -365,10 +363,12 @@ def _schema_names(t: Table) -> Schema:
 
 
 def _value(t: Table, r: int, name: str) -> Any:
+    from .table import CellId
     return t.value(CellId(t.id, r, t.column_id(name)))
 
 
 def _state(t: Table, r: int, name: str) -> CellState | None:
+    from .table import CellId
     return t.states.get(CellId(t.id, r, t.column_id(name)))
 
 
@@ -397,6 +397,7 @@ def _rename(spec, t, rows, names, schema, warnings) -> _Out:
 
 
 def _convert(spec, t, rows, names, schema, warnings) -> _Out:
+    from .table import CellId, CellState
     from .run import convert
     s = spec.settings
     out = _Out()
@@ -495,6 +496,7 @@ def _nest(spec, t, rows, names, schema, warnings) -> _Out:
 
 
 def _unnest(spec, t, rows, names, schema, warnings) -> _Out:
+    from .table import CellId, CellState
     from .run import _record_items
     s = spec.settings
     col = s["column"]
@@ -695,6 +697,7 @@ def _unpivot(spec, t, rows, names, schema, warnings) -> _Out:
 
 
 def _fill(spec, t, rows, names, schema, warnings) -> _Out:
+    from .table import CellId, CellState
     from .run import _key
     s = spec.settings
     out = _Out()
@@ -740,6 +743,8 @@ def _fill(spec, t, rows, names, schema, warnings) -> _Out:
 # ── the output table ────────────────────────────────────────────────────────
 
 def _make(out: _Out, t: Table, table_id: str, previous: Table | None) -> Table:
+    from .table import CellId, Lineage, Table
+    import pandas as pd
     from .core_tools import assign_column_ids, assign_row_ids
     from .run import _series
     ids, next_row = assign_row_ids(out.keys, previous)

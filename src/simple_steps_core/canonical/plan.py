@@ -27,8 +27,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
-import numpy as np
-import pandas as pd
 
 from .components import Expression, Group, Literal, Modifier, Pick, Resource, Window, mod
 from .conditions import Problem, check
@@ -256,9 +254,11 @@ class _Planner:
             kind = cell
         elif form == "list":
             kind = list[cell] if cell is not None else list
-        elif form == "array":
+        elif form == "array":                       # numpy and pandas only for these forms
+            import numpy as np
             kind = np.ndarray
         else:
+            import pandas as pd
             kind = pd.DataFrame
         return _Arg(param, src, nest, kind)
 

@@ -28,12 +28,10 @@ from dataclasses import dataclass, field
 from types import MappingProxyType, UnionType
 from typing import Any
 
-import pandas as pd
 
 from .components import Expression, Literal, Pick
 from .conditions import Problem
 from .rows import Condition, evaluate
-from .table import CellId, CellState, Lineage, Table
 from .types import DECLARED, Column, Rows, Schema, is_gap
 
 TAKE_SETTINGS = ("table", "sort", "descending", "distinct", "undecided", "sample", "seed", "lineage")
@@ -250,6 +248,8 @@ def run_take(spec: TakeSpec, table: Table, table_id: str, previous: Table | None
              warnings: list, inputs: Mapping[str, Table] | None = None) -> Table:
     """The rows and columns taken, sorted, made distinct: each cell its input
     cell, its state with it."""
+    from .table import CellId, CellState, Lineage, Table
+    import pandas as pd
     from .run import _key, _row_ids
     pick = spec.pick
     maybe: set[int] = set()
@@ -279,6 +279,7 @@ def run_take(spec: TakeSpec, table: Table, table_id: str, previous: Table | None
                  ((pick.columns,) if isinstance(pick.columns, str) else pick.columns))
 
     def value(r: int, c: str) -> Any:
+        from .table import CellId
         v = table.value(CellId(table.id, r, table.column_id(c)))
         read = spec.reads.get(c)
         if read is not None and isinstance(v, (list, tuple, set, dict)):   # the key as read

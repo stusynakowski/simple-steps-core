@@ -29,24 +29,72 @@ except PackageNotFoundError:          # running from a source tree, not installe
 #: module by module in phase 4.
 _LOAD_ORDER = ('problems', 'specs', 'system_tools', 'output', 'verbs', 'modifiers', 'checks', 'catalog', 'combines', 'errors', 'operation', 'references', 'run', 'step', 'values', 'workflow', 'kernel', 'formula')
 
-for _module in _LOAD_ORDER:
-    _importlib.import_module(f"{__name__}.{_module}")
-del _module
+#: The public names of the old engine (1.x), each from its module. They load
+#: lazily (PEP 562), the whole old engine at once in _LOAD_ORDER on first use,
+#: so ``simple_steps_core.lang`` imports without it (owner, 2026-12-01, D3).
+_NAMES = {
+    "catalog": ("Catalog", "Tool", "bound_tool", "resource", "tool"),
+    "combines": ("join", "stack", "zip_"),
+    "kernel": ("Kernel",),
+    "errors": ("PayloadError", "ResourceNotLoaded", "SelectionError", "StepFailed"),
+    "formula": ("FormulaError", "formula"),
+    "handles": ("MediaHandle",),
+    "modifiers": ("mod",),
+    "operation": ("Operation", "op"),
+    "output": ("Output",),
+    "problems": ("Problem",),
+    "references": ("cols", "res", "row", "rows", "wf"),
+    "specs": ("CatalogSpec", "KernelSpec", "Naming", "ResourceSpec", "StepSpec", "WorkflowSpec"),
+    "step": ("Step", "StepStatus"),
+    "values": ("Secret",),
+}
+_WHERE = {name: module for module, names in _NAMES.items() for name in names}
+_OLD = {f"{__name__}.{m}" for m in (*_LOAD_ORDER, *_NAMES)}
 
-from .catalog import Catalog, Tool, bound_tool, resource, tool  # noqa: E402
-from .combines import join, stack, zip_  # noqa: E402
-from .kernel import Kernel  # noqa: E402
-from .errors import PayloadError, ResourceNotLoaded, SelectionError, StepFailed  # noqa: E402
-from .formula import FormulaError, formula  # noqa: E402
-from .handles import MediaHandle  # noqa: E402
-from .modifiers import mod  # noqa: E402
-from .operation import Operation, op  # noqa: E402
-from .output import Output  # noqa: E402
-from .problems import Problem  # noqa: E402
-from .references import cols, res, row, rows, wf  # noqa: E402
-from .specs import CatalogSpec, KernelSpec, Naming, ResourceSpec, StepSpec, WorkflowSpec  # noqa: E402
-from .step import Step, StepStatus  # noqa: E402
-from .values import Secret  # noqa: E402
+
+def _load_old() -> None:
+    """The old engine's modules, in their order, once."""
+    import sys
+    if globals().get("formula") is not None and callable(globals()["formula"]):
+        return                                       # loaded, every name bound
+    _Finder.loading = True
+    try:
+        for module in _LOAD_ORDER:
+            _importlib.import_module(f"{__name__}.{module}")
+        # every public name bound now, as the eager package did: a submodule of the same
+        # name (formula) would otherwise stand where its function should
+        for name, module in _WHERE.items():
+            globals()[name] = getattr(_importlib.import_module(f"{__name__}.{module}"), name)
+    finally:
+        _Finder.loading = False
+
+
+class _Finder:
+    """An old engine module imported directly (``simple_steps_core.checks``)
+    loads the whole old engine first, in its order, as an eager package did."""
+
+    loading = False
+
+    @classmethod
+    def find_spec(cls, fullname, path=None, target=None):
+        if fullname in _OLD and not cls.loading:
+            _load_old()
+        return None
+
+
+import sys as _sys  # noqa: E402
+
+_sys.meta_path.insert(0, _Finder)
+
+
+def __getattr__(name: str):
+    if name in _WHERE:
+        _load_old()
+        value = getattr(_importlib.import_module(f"{__name__}.{_WHERE[name]}"), name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
     "Catalog", "Kernel", "Tool", "tool", "resource", "bound_tool", "Secret",

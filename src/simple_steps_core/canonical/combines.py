@@ -27,12 +27,10 @@ from dataclasses import dataclass
 from types import MappingProxyType, UnionType
 from typing import Any
 
-import pandas as pd
 
 from .components import Expression, Literal, Pick
 from .conditions import Problem
 from .rows import Condition, evaluate
-from .table import CellId, CellState, Lineage, Table
 from .types import Column, Rows, Schema, is_gap, union
 
 SETTINGS = {
@@ -298,6 +296,7 @@ def relate(a: Table, b: Table, match_ids: bool = False,
     recorded it: the same table; *b* made from *a* row by row (or *a* from
     *b*); both made from one origin; or, written, the same ids. None when
     nothing says how they relate."""
+    from .table import Table
     if a.id == b.id:
         return {r: r for r in a.row_ids}
 
@@ -436,12 +435,14 @@ def _taken(p: Pick, t: Table, warnings: list, inputs: Mapping[str, Table] | None
 
 
 def _join_rows(spec: Spec, tables: list[Table], rows: list[list[int]], warnings: list):
+    from .table import CellId, Table
     from .run import _key
     left, right = tables
 
     shown: dict[tuple, Any] = {}
 
     def key_of(t: Table, r: int) -> tuple | None:
+        from .table import CellId
         vals = [t.value(CellId(t.id, r, t.column_id(k))) for k in spec.on]
         if any(is_gap(v) for v in vals):
             return None                                   # JN10: a missing key matches nothing
@@ -507,6 +508,8 @@ def _join_rows(spec: Spec, tables: list[Table], rows: list[list[int]], warnings:
 def _build(table_id: str, previous: Table | None, names: tuple[str, ...],
            sources: dict[str, list[tuple[int, str]]], tables: list[Table],
            out_rows: list[list[int | None]], keys: list[tuple]) -> Table:
+    from .table import CellId, CellState, Lineage, Table
+    import pandas as pd
     from .core_tools import assign_column_ids, assign_row_ids
     from .run import _series
     ids, next_row = assign_row_ids(keys, previous)

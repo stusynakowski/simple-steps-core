@@ -31,17 +31,15 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any
 
-import numpy as np
-import pandas as pd
 
 from .components import Expression, Literal, Pick, Resource
 from .conditions import Problem
-from .table import CellId, CellState, Lineage, Table
 from .types import DECLARED, UNKNOWN, Column, Rows, Schema, fits, for_tool, is_gap
 
 
 def _shape(ret: Any) -> str | None:
     """"rows" for a declared list return, "summary" for a unit, None unknown."""
+    import numpy as np
     if ret is None or ret is typing.Any:
         return None
     origin = typing.get_origin(ret) or ret
@@ -60,6 +58,7 @@ def _item(ret: Any) -> Any:
 
 def plan_each_column(planner: Any) -> Any:
     """The plan of one call per column, from the planner's working."""
+    import numpy as np
     from .plan import Plan, _rows_of
     e: Expression = planner.e
     problems = planner.problems
@@ -109,6 +108,9 @@ def plan_each_column(planner: Any) -> Any:
 def run_each_column(e: Expression, planner: Any, pl: Any, inputs: Mapping[str, Table],
                     resources: Mapping[str, Any], table_id: str, previous: Table | None,
                     on_event: Any, cancel: Any, warnings: list) -> tuple[Table | None, int, bool]:
+    from .table import CellId, CellState, Lineage, Table
+    import numpy as np
+    import pandas as pd
     from .core_tools import assign_column_ids, assign_row_ids
     from .combines import _taken
     from .run import Event, _series, convert
