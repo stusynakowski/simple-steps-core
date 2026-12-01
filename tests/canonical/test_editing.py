@@ -54,8 +54,8 @@ def test_remove_refuses_while_read_and_forced_its_readers_say_so():
     assert w.steps == ("p", "d")
     w["e"] = double[mod.calls.each_row(), mod.output.place("row")](n=wf["d"]["d"])
     w.remove("d", force=True)
-    assert w.steps == ("p", "e") and k.state("e").state == "invalid"
-    assert "'d'" in str(k.state("e").problems[0])
+    assert w.steps == ("p", "e") and k._state("e").state == "invalid"
+    assert "'d'" in str(k._state("e").problems[0])
     assert [e.kind for e in w.log[-3:]] == ["remove", "set", "remove"]
 
 
@@ -64,8 +64,8 @@ def test_rename_rewrites_every_pick_that_reads_it():
     w["e"].run()
     w.rename("d", "dd")
     assert w.steps == ("p", "dd", "e")
-    assert 'wf["dd"]["dd"]' in w["e"].text
-    assert w["e"].run().state == "completed" and w["e"].data["e"].tolist() == [4, 8]
+    assert 'wf["dd"]["dd"]' in w["e"].recipe.text
+    assert w["e"].run().step == "completed" and w["e"].data["e"].tolist() == [4, 8]
     assert list(w["dd"].data.columns) == ["dd"]                 # its column is named after it
     with pytest.raises(ValueError, match="'e' already exists"):
         w.rename("p", "e")
@@ -107,13 +107,13 @@ def test_any_edits_give_the_workflow_written_fresh_in_its_order(edits):
             pass                                              # refused: the workflow as it was
     fresh = Kernel(tools=[double])
     for name in w.steps:
-        text = w.text(name)
+        text = w._text(name)
         fresh.workflow[name] = (w._steps[name].data.frame() if text is None or w._steps[name].data
                                 is not None else text)
     assert fresh.workflow.steps == w.steps
     for name in w.steps:
-        assert fresh.workflow.text(name) == w.text(name), name
-        a, b = k.run(name), fresh.run(name)
+        assert fresh.workflow._text(name) == w._text(name), name
+        a, b = k._run(name), fresh._run(name)
         assert a.state == b.state, (name, a, b)
         if a.state == "completed":
-            pd.testing.assert_frame_equal(k.table(name).frame(), fresh.table(name).frame())
+            pd.testing.assert_frame_equal(k._table(name).frame(), fresh._table(name).frame())

@@ -71,7 +71,7 @@ def kernel(**data: pd.DataFrame) -> Kernel:
 
 
 def first_problem(k: Kernel, name: str) -> str | None:
-    st = k.state(name)
+    st = k._state(name)
     return st.problems[0].condition if st.problems else None
 
 
@@ -86,14 +86,14 @@ def x1() -> tuple[bool, str]:
     if not isinstance(made, Expression) and not hasattr(made, "tool"):
         return False, f"the function ran and returned {made!r}"
     k.workflow["f"] = made
-    return True, k.text("f")
+    return True, k.workflow["f"].recipe.text
 
 
 def x2() -> tuple[bool, str]:
     """auto with a DataFrame parameter given by keyword is pipe."""
     k = kernel(p=pd.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]}))
     k.workflow["d"] = describe[mod.auto()](df=wf["p"])
-    text = k.text("d") or ""
+    text = k.workflow["d"].recipe.text or ""
     return 'form="table"' in text, first_problem(k, "d") or text
 
 
@@ -101,16 +101,16 @@ def x3() -> tuple[bool, str]:
     """auto with a list parameter on a column: one call with the whole column."""
     k = kernel()
     k.workflow["m"] = mean[mod.auto()](wf["p"]["temp"])
-    k.run("m")
-    values = k.table("m").frame()["m"].tolist()
-    return values == [20.0], f"{values}  ({k.text('m')})"
+    k.workflow["m"].run()
+    values = k.workflow["m"].data["m"].tolist()
+    return values == [20.0], f"{values}  ({k.workflow['m'].recipe.text})"
 
 
 def x4() -> tuple[bool, str]:
     """One fixed cell, one call: allowed."""
     k = kernel()
     k.workflow["o"] = show[mod.calls.once()](x=wf["p"][0]["temp"])
-    return first_problem(k, "o") is None, first_problem(k, "o") or k.state("o").state
+    return first_problem(k, "o") is None, first_problem(k, "o") or k.workflow["o"].state.step
 
 
 def x5() -> tuple[bool, str]:
@@ -119,8 +119,8 @@ def x5() -> tuple[bool, str]:
     k.workflow["r"] = scale[mod.rolling(n=2)](wf["p"]["temp"])
     if first_problem(k, "r"):
         return True, f"refused when written: {first_problem(k, 'r')}"
-    k.run("r")
-    return False, f"passes the plan, then {k.state('r').reason}"
+    k.workflow["r"].run()
+    return False, f"passes the plan, then {k.workflow['r'].state.why}"
 
 
 def x6() -> tuple[bool, str]:
@@ -143,8 +143,8 @@ def x7() -> tuple[bool, str]:
         return True, f"refused: {str(e)[:60]}"
     if first_problem(k, "t"):
         return True, f"refused when written: {first_problem(k, 't')}"
-    k.run("t")
-    return False, f"accepted, then {k.state('t').state}: {(k.state('t').reason or '')[:50]}"
+    k.workflow["t"].run()
+    return False, f"accepted, then {k.workflow['t'].state.step}: {(k.workflow['t'].state.why or '')[:50]}"
 
 
 def x9() -> tuple[bool, str]:
@@ -152,8 +152,8 @@ def x9() -> tuple[bool, str]:
     k = kernel(p=pd.DataFrame({"w": [1.0, 2.0, 3.0], "city": ["a", "b", "a"]}),
                q=pd.DataFrame({"city": ["a", "b"], "pop": [1, 2]}))
     k.workflow["j"] = join(wf["p"], wf["q"], on="city")
-    ran = k.run("j").state
-    after = k.state("j")
+    ran = k.workflow["j"].run().step
+    after = k._state("j")
     seen = f"run says {ran}; then {after.state} {[p.condition for p in after.problems]}"
     return after.state == "invalid" and bool(after.problems), seen
 
@@ -163,9 +163,9 @@ def x10() -> tuple[bool, str]:
     k = kernel()
     k.workflow["f"] = boom[mod.map()](wf["p"]["temp"])
     k.workflow["l"] = label[mod.map()](wf["f"]["f"])
-    k.run("l")
-    blocked = sum(s.state == "blocked" for s in k.table("l").states.values())
-    st = k.state("l")
+    k.workflow["l"].run()
+    blocked = sum(s.state == "blocked" for s in k._table("l").states.values())
+    st = k._state("l")
     return st.state != "completed", f"{blocked} cells blocked; the step says {st.state}"
 
 
@@ -173,12 +173,12 @@ def x11() -> tuple[bool, str]:
     """The same data given again reuses the results already kept."""
     k = kernel()
     k.workflow["f"] = to_f[mod.map()](wf["p"]["temp"])
-    k.run("f")
+    k.workflow["f"].run()
     k.workflow["p"] = pd.DataFrame({"temp": [10.0, 31.0]})
-    k.run("f")
+    k.workflow["f"].run()
     k.workflow["p"] = pd.DataFrame({"temp": [10.0, 30.0]})
     before = len(list(k.store.all()))
-    k.run("f")
+    k.workflow["f"].run()
     after = len(list(k.store.all()))
     return after == before, f"records {before} → {after} when p went back to its first values"
 
@@ -195,15 +195,15 @@ def x15() -> tuple[bool, str]:
     """Renaming a step keeps its results."""
     k = kernel()
     k.workflow["f"] = to_f[mod.map()](wf["p"]["temp"])
-    k.run("f")
+    k.workflow["f"].run()
     k.workflow.rename("f", "g")
-    return k.state("g").state == "completed", f"after rename: {k.state('g').state}"
+    return k.workflow["g"].state.step == "completed", f"after rename: {k.workflow['g'].state.step}"
 
 
 def x16() -> tuple[bool, str]:
     """Data given in Python is usable whatever its size."""
     k = kernel(big=pd.DataFrame({"t": range(2000)}))
-    st = k.state("big")
+    st = k._state("big")
     return st.state == "completed", f"2,000 cells: {st.state} {first_problem(k, 'big') or ''}"
 
 
@@ -212,8 +212,8 @@ def x17() -> tuple[bool, str]:
     k = kernel()
     k.workflow["f"] = boom[mod.map()](wf["p"]["temp"])
     k.workflow["l"] = label[mod.map()](wf["f"]["f"])
-    k.run("l")
-    reason = next(iter(k.table("l").states.values())).reason
+    k.workflow["l"].run()
+    reason = next(iter(k._table("l").states.values())).reason
     return reason.startswith("input 'f'"), f"a blocked cell says {reason!r}"
 
 
@@ -233,10 +233,10 @@ def x18() -> tuple[bool, str]:
     k2.workflow["p"] = pd.DataFrame({"temp": [10.0, 30.0]})
     k2.workflow["t"] = frame_of[mod.calls.each_row(), mod.output.place("row")](temp=wf["p"]["temp"])
     try:
-        k2.run("t")
+        k2.workflow["t"].run()
     except Exception as e:                       # noqa: BLE001
         return False, f"the run crashes: {type(e).__name__}: {str(e)[:50]}"
-    return k2.state("t").state == "completed", k2.state("t").state
+    return k2.workflow["t"].state.step == "completed", k2.workflow["t"].state.step
 
 
 def x19() -> tuple[bool, str]:
@@ -245,7 +245,7 @@ def x19() -> tuple[bool, str]:
     k.workflow["p"] = pd.DataFrame({"x": [1.0, 2.0, 3.0], "k": ["a", "b", "a"]})
     k.workflow["g"] = total[mod.input.nest("xs", over="group"), mod.calls.each_group(by=wf["p"]["k"]),
                             mod.output.place("group_rows")](xs=wf["p"]["x"])
-    rows_of = k.workflow.plan("g").schema.rows_of
+    rows_of = k.workflow._planned("g").schema.rows_of
     return rows_of == "p", f"rows_of={rows_of!r}"
 
 
@@ -255,9 +255,9 @@ def x20() -> tuple[bool, str]:
     k.workflow["p"] = pd.DataFrame({"temp": [float(i) for i in range(2000)]})   # RW1: only in memory
     k.workflow["f"] = to_f[mod.map()](wf["p"]["temp"])
     k.workflow["l"] = label[mod.map()](f=wf["f"]["f"])
-    said = k.state("l").state
+    said = k.workflow["l"].state.step
     try:
-        ran = k.run("l").state
+        ran = k.workflow["l"].run().step
     except Exception as e:                       # noqa: BLE001
         return False, f"says {said}; running it crashes: {type(e).__name__}: {str(e)[:40]}"
     return said != "staged" and ran != "completed", f"says {said}; running it: {ran}"
@@ -276,7 +276,7 @@ def x22() -> tuple[bool, str]:
     """A pick assigned as a step is a linked copy, never the object stored in a cell."""
     k = kernel()
     k.workflow["g"] = k.workflow["p"]["temp"]
-    text = k.text("g") or ""
+    text = k.workflow["g"].recipe.text or ""
     return text.startswith("core.take["), text or "no text: the object was stored in a cell"
 
 

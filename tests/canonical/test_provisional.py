@@ -38,18 +38,18 @@ def test_a_workflow_declared_whole_then_run():
     k = Kernel(tools=[numbers, double])
     k.workflow["p"] = "numbers[mod.source()]()"
     k.workflow["d"] = 'double[mod.map()](wf["p"])'
-    assert k.state("d").state == "staged"
-    k.run("d")
-    assert k.table("d").frame()["d"].tolist() == [0, 2, 4]
+    assert k._state("d").state == "staged"
+    k._run("d")
+    assert k._table("d").frame()["d"].tolist() == [0, 2, 4]
 
 
 def test_once_known_a_missing_column_or_a_clash_is_a_problem():
     k = Kernel(tools=[other, double])
     k.workflow["p"] = "other[mod.source()]()"
     k.workflow["d"] = 'double[mod.map()](wf["p"])'               # p will have no 'n', and a 'step' column
-    k.run("p")
-    assert {p.condition for p in k.state("d").problems} == {"R5", "R6"}
-    assert k.state("d").state == "invalid"
+    k._run("p")
+    assert {p.condition for p in k._state("d").problems} == {"R5", "R6"}
+    assert k._state("d").state == "invalid"
 
 
 def test_table_verbs_on_an_input_that_hasn_t_run_are_checked_when_it_runs():
@@ -57,11 +57,11 @@ def test_table_verbs_on_an_input_that_hasn_t_run_are_checked_when_it_runs():
     k.workflow["p"] = "numbers[mod.source()]()"
     k.workflow["r"] = 'mod.rename(columns={"n": "m"})(wf["p"])'
     k.workflow["bad"] = 'mod.rename(columns={"nope": "m"})(wf["p"])'
-    assert k.state("r").state == k.state("bad").state == "staged"
-    k.run("r")
-    assert list(k.table("r").frame().columns) == ["m"]
-    k.run("p")
-    assert [p.condition for p in k.state("bad").problems] == ["RP5"]
+    assert k._state("r").state == k._state("bad").state == "staged"
+    k._run("r")
+    assert list(k._table("r").frame().columns) == ["m"]
+    k._run("p")
+    assert [p.condition for p in k._state("bad").problems] == ["RP5"]
 
 
 def test_sort_and_distinct_are_staged():
@@ -69,7 +69,7 @@ def test_sort_and_distinct_are_staged():
     k.workflow["p"] = "numbers[mod.source()]()"
     k.workflow["s"] = 'mod.sort(by="n")(wf["p"])'
     k.workflow["d"] = 'mod.distinct(columns=["n"])(wf["p"])'
-    assert k.state("s").state == k.state("d").state == "staged"
+    assert k._state("s").state == k._state("d").state == "staged"
 
 
 # ── D17 (owner, 2026-12-01): drop, and widen with no column, on a step that
@@ -84,22 +84,22 @@ def test_drop_and_widen_wait_for_their_input_then_open():
     k.workflow["d"] = 'mod.drop(columns=["info"])(wf["p"])'
     k.workflow["w"] = 'mod.widen()(wf["p"])'
     for s in ("d", "w"):
-        st = k.state(s)
+        st = k._state(s)
         assert st.state == "staged" and "waits for 'p'" in st.reason, (s, st)
-    assert k.text("d") == 'mod.drop(columns=["info"])(wf["p"])'             # what was written
-    k.run("d")                                                              # runs p, then opens it
-    assert list(k.table("d").frame().columns) == ["n"]
-    assert k.text("d").startswith("core.take[")                             # now canonical
-    k.run("w")
-    assert list(k.table("w").frame().columns) == ["n", "a"]
+    assert k._text("d") == 'mod.drop(columns=["info"])(wf["p"])'             # what was written
+    k._run("d")                                                              # runs p, then opens it
+    assert list(k._table("d").frame().columns) == ["n"]
+    assert k._text("d").startswith("core.take[")                             # now canonical
+    k._run("w")
+    assert list(k._table("w").frame().columns) == ["n", "a"]
 
 
 def test_once_open_a_missing_column_is_a_problem():
     k = Kernel(tools=[records])
     k.workflow["p"] = "records[mod.source()]()"
     k.workflow["d"] = 'mod.drop(columns=["nope"])(wf["p"])'
-    k.run("p")
-    assert [p.condition for p in k.state("d").problems] == ["TK23"]
+    k._run("p")
+    assert [p.condition for p in k._state("d").problems] == ["TK23"]
 
 
 def test_saved_before_running_a_waiting_or_provisional_step_keeps_what_was_written(tmp_path):
@@ -109,10 +109,10 @@ def test_saved_before_running_a_waiting_or_provisional_step_keeps_what_was_writt
     k.workflow["x"] = 'double[mod.map()](wf["p"])'                                   # bound by name (D12)
     k.save(tmp_path)
     loaded = Kernel.load(tmp_path, tools=[records, double])
-    assert loaded.state("d").state == "staged" and loaded.text("d") == k.text("d")
-    loaded.run("d")
-    assert list(loaded.table("d").frame().columns) == ["n"]
-    loaded.run("p")
-    assert {p.condition for p in loaded.state("x").problems} == set()       # p has n: fine
+    assert loaded._state("d").state == "staged" and loaded._text("d") == k._text("d")
+    loaded._run("d")
+    assert list(loaded._table("d").frame().columns) == ["n"]
+    loaded._run("p")
+    assert {p.condition for p in loaded._state("x").problems} == set()       # p has n: fine
     loaded.workflow["p"] = "records[mod.source()]()"                                 # still checked once known
-    assert loaded.state("x").state in ("staged", "stale")
+    assert loaded._state("x").state in ("staged", "stale")

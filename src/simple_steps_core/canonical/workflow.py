@@ -341,7 +341,7 @@ class Workflow:
     def run_all(self) -> None:
         """Every step, in order, on the workflow's own kernel."""
         for name in self.steps:
-            self.kernel.run(name)
+            self.kernel._run(name)
 
     def __setitem__(self, name: str, value: Any) -> None:
         """A step given: data (a DataFrame, a Table, one value), None (the
@@ -380,7 +380,7 @@ class Workflow:
             address = Pick(value.step, value.rows, value.columns)
             value = core.take[mod.calls.once()].declare(table=address)
             linked = (f"{name} ← the cells of {_pick_text(address)}: a linked copy (core.take), "
-                      f"following them; to copy its recipe instead: w[{address.step!r}].expression",)
+                      f"following them; to copy its recipe instead: w[{address.step!r}].recipe.expression",)
         else:
             linked = ()
         if isinstance(value, Packed):
@@ -496,25 +496,25 @@ class Workflow:
             self._viewer = Kernel._viewing(self)
         return self._viewer
 
-    def plan(self, name: str) -> Any:
+    def _planned(self, name: str) -> Any:
         """Step *name*'s plan from the types alone: what assigning it gives,
         before anything runs."""
         if self._viewer is None:
             from .kernel import Kernel
             self._viewer = Kernel._viewing(self)
-        return self._viewer.plan(name)
+        return self._viewer._planned(name)
 
-    def problems(self, name: str) -> tuple:
+    def _problems(self, name: str) -> tuple:
         step = self._step(name)
         if step.data is not None and not step.empty and step.source is None:
             from .kernel import _in_memory
             return (_in_memory(name),)
-        return tuple(self.plan(name).problems) if step.expression is not None else ()
+        return tuple(self._planned(name).problems) if step.expression is not None else ()
 
-    def said(self, name: str) -> tuple[str, ...]:
+    def _said(self, name: str) -> tuple[str, ...]:
         return tuple(self._step(name).said)
 
-    def text(self, name: str) -> str | None:
+    def _text(self, name: str) -> str | None:
         """Step *name*'s canonical text, as staged (its picks as written)."""
         from .text import to_text
         step = self._step(name)
@@ -556,9 +556,9 @@ class Workflow:
         staged = name in self._steps
         self._log.append(LogEntry(
             self.version, kind, name, written,
-            self.text(name) if staged else None,
-            (self.said(name) if staged else ()) + tuple(said),
-            tuple((p.condition, p.message, p.fix) for p in self.problems(name)) if staged else (),
+            self._text(name) if staged else None,
+            (self._said(name) if staged else ()) + tuple(said),
+            tuple((p.condition, p.message, p.fix) for p in self._problems(name)) if staged else (),
             self._by, time.time()))
 
     def _hold(self, step: _Step) -> None:
@@ -627,16 +627,49 @@ def _inline_data(value: Any) -> Any:
 
 @dataclass(frozen=True)
 class Step(Pick):
-    """``w["f"]``: a step of its workflow (D31), and a pick of it (D32;
-    step.md). Inside an expression it is the reference, written
-    ``wf["f"]…``; asked anything, it is the step: ``.data`` the values of
-    its selection, ``.state`` what is known about it (before a run, its
-    plan; after, its cells), ``.text``, ``.expression``, ``.said`` its
-    recipe, ``.run()``. Narrowed, ``w["f"][0:2]["x"]``, it is still the
-    step, for those cells. It holds nothing: each is read when asked."""
+    """``w["f"]``: a step of its workflow (D31, D39; step.md), and a pick of
+    it (D32): inside an expression, the reference to its cells; asked
+    anything, the step. One member per concern, each read when asked:
+    ``.recipe`` what it is, ``.state`` what is known about it now, ``.data``
+    the values it made, ``.history`` what happened to it, and ``.run()``.
+    Narrowed, ``w["f"][0:2]["x"]``, it is still the step, for those cells."""
 
     def run(self) -> Any:
-        return self.of.kernel.run(self.step)
+        """Run what it reads that isn't current, then it (unless its current
+        output is kept already); its state after."""
+        self.of.kernel._run(self.step)
+        return self.state
+
+    def clear(self) -> Any:
+        """Drop every output kept for it, and any refusal kept from running
+        it; run nothing. It is staged again, its readers stale. The whole
+        step's, whatever the selection."""
+        self.of.kernel._clear(self.step)
+        return self.state
+
+    def refresh(self) -> Any:
+        """Clear it, then run it: the tool is called again even though nothing
+        in its recipe changed (a source whose world changed: a database, an
+        API, a file replaced in place; a tool that isn't deterministic)."""
+        self.of.kernel._clear(self.step)
+        return self.run()
+
+    @property
+    def recipe(self) -> "Recipe":
+        """What the step is: its expression, its text, as written, what was
+        said opening it, the steps it reads, its section."""
+        w, reader = self.of, self.of._reader()
+        written = next((e.written for e in reversed(w.log) if e.step == self.step and e.written),
+                       None)
+        step = w._step(self.step)
+        return Recipe(self.step, reader._expression(self.step), reader._text(self.step), written,
+                      w._said(self.step), tuple(reader._reads(step)), w.section_of(self.step))
+
+    @property
+    def state(self) -> Any:
+        """What is known about this selection now (view.State)."""
+        from .view import State
+        return State(self.of._reader(), self)
 
     @property
     def data(self) -> Any:
@@ -646,22 +679,24 @@ class Step(Pick):
         return data(self.of._reader(), self)
 
     @property
-    def state(self) -> Any:
-        """What is known about this selection now (view.State)."""
-        from .view import State
-        return State(self.of._reader(), self)
+    def history(self) -> tuple:
+        """What happened to this step, in order: each change to it (the
+        workflow's log) and each output kept for it (the kernel's store)."""
+        from .view import history
+        return history(self.of, self.step)
 
-    @property
-    def said(self) -> tuple[str, ...]:
-        return self.of.said(self.step)
 
-    @property
-    def text(self) -> str | None:
-        return self.of._reader().text(self.step)
+@dataclass(frozen=True)
+class Recipe:
+    """``w["f"].recipe``: what a step is."""
 
-    @property
-    def expression(self) -> Any:
-        return self.of._reader().expression(self.step)
+    step: str
+    expression: Any
+    text: str | None
+    written: str | None
+    said: tuple[str, ...]
+    reads: tuple[str, ...]
+    section: str | None
 
 
 def _foreign_pick(value: Any, workflow: Workflow, seen: int = 0) -> Pick | None:

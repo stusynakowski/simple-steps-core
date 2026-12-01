@@ -42,12 +42,12 @@ def test_copy_opens_into_take_with_lineage():
 def test_each_row_its_row_number_there_through_lineage():
     k = kernel()
     k.workflow["c"] = copy(Pick("e"), rows_in=["p", "f"])
-    k.run("c")
-    out = k.table("c").frame()
+    k._run("c")
+    out = k._table("c").frame()
     assert out["p_row"].tolist() == [1, 2, 2, 3]        # f kept rows 1, 2, 3 of p; row 2 split in two
     assert out["f_row"].tolist() == [0, 1, 1, 2]
     assert list(out.columns[-2:]) == ["p_row", "f_row"]
-    assert k.plan("c").schema.names == tuple(out.columns)
+    assert k._planned("c").schema.names == tuple(out.columns)
 
 
 def test_none_or_several_there_is_a_gap_said():
@@ -55,29 +55,29 @@ def test_none_or_several_there_is_a_gap_said():
     k.workflow["q"] = pd.DataFrame({"k": ["a", "b"], "beds": [3, 4]})
     k.workflow["j"] = join(Pick("p"), Pick("q"), on="k", expect="many_to_one")
     k.workflow["c"] = copy(Pick("j"), rows_in=["p", "f"])         # back through the join's side; f isn't back there
-    k.run("c")
-    out = k.table("c").frame()
+    k._run("c")
+    out = k._table("c").frame()
     assert out["p_row"].tolist() == [0, 1, 2]
     assert out["f_row"].isna().all()
-    assert any("f_row" in w and "gap" in w for w in k.state("c").warnings)
+    assert any("f_row" in w and "gap" in w for w in k._state("c").warnings)
 
 
 def test_a_change_upstream_makes_it_stale():
     k = kernel()
     k.workflow["c"] = copy(Pick("f"), rows_in="p")
-    k.run("c")
+    k._run("c")
     k.workflow["p"] = P.iloc[1:].reset_index(drop=True)
-    assert k.state("c").state == "stale"
+    assert k._state("c").state == "stale"
 
 
 def test_refusals():
     k = kernel()
     k.workflow["c"] = core.take[mod.calls.once()](table=Pick("f"), lineage=["nope"])
-    assert any(p.condition == "TK28" for p in k.plan("c").problems + tuple(
-        p for p in (k.run("c").problems or ())))
+    assert any(p.condition == "TK28" for p in k._planned("c").problems + tuple(
+        p for p in (k._run("c").problems or ())))
     k.workflow["d"] = core.take[mod.calls.once()](table=Pick("f"), lineage=["p"])
     k.workflow["d2"] = copy(Pick("d"), rows_in="p")               # d already has p_row
-    assert [p.condition for p in k.plan("d2").problems] == ["TK29"]
+    assert [p.condition for p in k._planned("d2").problems] == ["TK29"]
     with pytest.raises(TypeError, match="rows_in"):
         copy(Pick("f"), rows_in=[])
 
@@ -102,5 +102,5 @@ def test_p_row_is_pandas_index_after_a_filter(xs, cut):
     k.workflow["p"] = f
     k.workflow["f"] = Tool.of(over)[mod.calls.each_row(), mod.output.keep_if()](x=Pick("p", columns="x"))
     k.workflow["c"] = copy(Pick("f"), rows_in="p")
-    k.run("c")
-    assert k.table("c").frame()["p_row"].tolist() == f.index[f["x"] > cut].tolist()
+    k._run("c")
+    assert k._table("c").frame()["p_row"].tolist() == f.index[f["x"] > cut].tolist()

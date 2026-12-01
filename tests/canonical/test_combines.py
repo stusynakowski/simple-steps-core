@@ -196,8 +196,8 @@ def test_combines_in_a_kernel_follow_their_inputs():
     k.workflow["a"], k.workflow["b"] = A.frame(), B.frame()
     k.workflow["s"] = 'core.append[mod.calls.once()](tables=[wf["a"], wf["b"]])'
     k.workflow.edit("a", lambda t: t.rename_column("x", "label"))
-    assert k.text("s") == 'core.append[mod.calls.once()](tables=[wf["a"], wf["b"]])'
-    assert k.run("s").state == "completed" and "label" in k.table("s").names
+    assert k._text("s") == 'core.append[mod.calls.once()](tables=[wf["a"], wf["b"]])'
+    assert k._run("s").state == "completed" and "label" in k._table("s").names
 
 
 # ── the property: every combine is its plan ─────────────────────────────────
@@ -252,8 +252,8 @@ def test_zip_follows_lineage_through_another_zip():
     k.workflow["ns"] = 'mod.select(columns=["n"])(wf["readings"])'
     k.workflow["scores_only"] = 'mod.select(columns=["score"])(wf["scored"])'
     k.workflow["zipped"] = 'zip_(wf["ns"], wf["scores_only"])'
-    k.run("zipped")
-    assert k.table("zipped").frame().values.tolist() == [[1, 10], [2, 20]]
+    k._run("zipped")
+    assert k._table("zipped").frame().values.tolist() == [[1, 10], [2, 20]]
     k.workflow["apart"] = pd.DataFrame({"x": [5, 6]})                 # no common origin: still refused
     k.workflow["no"] = 'zip_(wf["ns"], wf["apart"])'
-    assert [p.condition for p in k.run("no").problems] == ["JN5"]
+    assert [p.condition for p in k._run("no").problems] == ["JN5"]

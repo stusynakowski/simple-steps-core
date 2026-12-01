@@ -28,13 +28,13 @@ def test_a_small_exact_table_is_its_own_text():
     k = Kernel()
     k.workflow["p"] = SMALL
     json_text = '{"n": [1, 2, 3], "x": [1.5, null, 2.0], "s": ["a", "b", null]}'
-    assert k.text("p") == to_text(core.load_table[mod.calls.once(), mod.output.unnest(into="table")](
+    assert k._text("p") == to_text(core.load_table[mod.calls.once(), mod.output.unnest(into="table")](
         data=json_text))
-    assert k.state("p").state == "completed"
+    assert k._state("p").state == "completed"
     again = Kernel()
-    again.workflow["p"] = k.text("p")                                    # the text gives the same data step
-    assert again.state("p").state == "completed"
-    pd.testing.assert_frame_equal(again.table("p").frame(), k.table("p").frame())
+    again.workflow["p"] = k._text("p")                                    # the text gives the same data step
+    assert again._state("p").state == "completed"
+    pd.testing.assert_frame_equal(again._table("p").frame(), k._table("p").frame())
 
 
 def test_load_table_reads_inline_json():
@@ -47,7 +47,7 @@ def test_python_spelling_is_the_same_step():
     k, j = Kernel(), Kernel()
     k.workflow["p"] = pd.DataFrame({"n": [1, 2]})
     j.workflow["p"] = core.load_table[mod.calls.once(), mod.output.unnest(into="table")](data='{"n": [1, 2]}')
-    assert k.text("p") == j.text("p")
+    assert k._text("p") == j._text("p")
 
 
 @pytest.mark.parametrize("frame", [DATES, pd.DataFrame({"n": range(1001)})], ids=["dates", "large"])
@@ -55,24 +55,24 @@ def test_only_in_memory_is_invalid_with_its_readers_until_saved(frame, tmp_path)
     k = Kernel(tools=[double])
     k.workflow["p"] = frame
     k.workflow["q"] = 'double[mod.map()](wf["p"]["n"])' if "n" in frame else 'mod.sort(by="when")(wf["p"])'
-    st = k.state("p")
+    st = k._state("p")
     assert st.state == "invalid" and st.problems[0].condition == "RW1"
     assert "save" in st.problems[0].fix
-    assert k.state("q").state == "invalid" and "'p'" in str(k.state("q").problems[0])
-    assert k.text("p") is None
+    assert k._state("q").state == "invalid" and "'p'" in str(k._state("q").problems[0])
+    assert k._text("p") is None
     k.save(tmp_path)                                            # written to a file: now read from it
-    assert k.state("p").state == "completed" and k.state("q").state == "staged"
-    assert k.text("p").startswith(LOAD + '(path="tables/') and k.text("p").endswith('table.parquet")')
+    assert k._state("p").state == "completed" and k._state("q").state == "staged"
+    assert k._text("p").startswith(LOAD + '(path="tables/') and k._text("p").endswith('table.parquet")')
     loaded = Kernel.load(tmp_path, tools=[double])
-    assert loaded.text("p") == k.text("p") and loaded.state("p").state == "completed"
-    pd.testing.assert_frame_equal(loaded.table("p").frame(), k.table("p").frame())
+    assert loaded._text("p") == k._text("p") and loaded._state("p").state == "completed"
+    pd.testing.assert_frame_equal(loaded._table("p").frame(), k._table("p").frame())
 
 
 def test_a_saved_table_file_is_read_exactly_by_load_table(tmp_path):
     k = Kernel()
     k.workflow["p"] = DATES
     k.save(tmp_path)
-    path = k.text("p").split('path="')[1].split('"')[0]
+    path = k._text("p").split('path="')[1].split('"')[0]
     pd.testing.assert_frame_equal(load_table(path=str(tmp_path / path)), DATES)
 
 
@@ -80,4 +80,4 @@ def test_an_edit_keeps_the_text_in_step():
     k = Kernel()
     k.workflow["p"] = pd.DataFrame({"n": [1, 2]})
     k.workflow.edit("p", lambda t: t.set_value(0, "n", 5))
-    assert '\\"n\\": [5, 2]' in k.text("p")
+    assert '\\"n\\": [5, 2]' in k._text("p")

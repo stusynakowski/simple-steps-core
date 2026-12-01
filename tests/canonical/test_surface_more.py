@@ -140,10 +140,10 @@ def test_load_table_lands_a_file_as_the_step(tmp_path):
     pd.DataFrame({"name": ["Ann", "Bob"], "0": [1, 2]}).to_csv(f, index=False)
     k = Kernel()
     k.workflow["p"] = load_table(str(f))
-    assert k.text("p") == (f'core.load_table[mod.calls.once(), mod.output.unnest(into="table")]'
+    assert k._text("p") == (f'core.load_table[mod.calls.once(), mod.output.unnest(into="table")]'
                            f'(path="{f}")')
-    st_ = k.run("p")
-    assert st_.state == "completed" and list(k.table("p").names) == ["name", "var1"]
+    st_ = k._run("p")
+    assert st_.state == "completed" and list(k._table("p").names) == ["name", "var1"]
     assert any("C1" in w for w in st_.warnings)                         # a numeric name, tidied, said
 
 
@@ -152,8 +152,8 @@ def test_several_tables_are_each_a_cell(tmp_path):
         pd.DataFrame({"x": [i]}).to_csv(tmp_path / f"part{i}.csv", index=False)
     k = Kernel()
     k.workflow["parts"] = load_table(str(tmp_path / "part*.csv"))
-    k.run("parts")
-    t = k.table("parts").frame()
+    k._run("parts")
+    t = k._table("parts").frame()
     assert len(t) == 2 and t["key"].tolist()[0].endswith("part0.csv")
     assert isinstance(t["parts"][0], pd.DataFrame)
 
@@ -167,10 +167,10 @@ def test_source_and_pipe_land_a_returned_table():
     k = Kernel(tools=[make, summary])
     k.workflow["m"] = Tool.of(make)[mod.source()]()
     k.workflow["d"] = Tool.of(summary)[mod.pipe()](Pick("m"))
-    assert k.run("d").state == "completed"
+    assert k._run("d").state == "completed"
     theirs = pd.DataFrame({"a": [1, 2]}).describe().reset_index()
-    assert k.table("d").frame()["a"].tolist() == theirs["a"].tolist()
-    assert 'mod.input.nest("table", over="all", form="table")' in k.text("d")
+    assert k._table("d").frame()["a"].tolist() == theirs["a"].tolist()
+    assert 'mod.input.nest("table", over="all", form="table")' in k._text("d")
 
 
 def test_a_returned_table_needs_one_call_and_must_be_a_table():
@@ -178,7 +178,7 @@ def test_a_returned_table_needs_one_call_and_must_be_a_table():
         return 3
     k = Kernel(tools=[not_table])
     k.workflow["x"] = Tool.of(not_table)[mod.source()]()
-    assert k.run("x").state == "failed"
+    assert k._run("x").state == "failed"
     o = run(Tool.of(double)[mod.calls.each_row(), mod.output.unnest(into="table")](t=Pick("p", columns="t")),
             {"p": Table.of(P, id="P")}, "s")
     assert o.problems[0].condition == "UT1"
@@ -190,12 +190,12 @@ def test_a_file_edited_on_disk_makes_its_step_stale(tmp_path):
     pd.DataFrame({"a": [1]}).to_csv(f, index=False)
     k = Kernel()
     k.workflow["p"] = load_table(str(f))
-    k.run("p")
+    k._run("p")
     pd.DataFrame({"a": [1, 2]}).to_csv(f, index=False)
     os.utime(f, ns=(os.stat(f).st_atime_ns, os.stat(f).st_mtime_ns + 1_000_000))
-    assert k.state("p").state == "stale"
-    k.run("p")
-    assert k.table("p").frame()["a"].tolist() == [1, 2]
+    assert k._state("p").state == "stale"
+    k._run("p")
+    assert k._table("p").frame()["a"].tolist() == [1, 2]
 
 
 def test_a_file_s_contents_not_its_clock_make_its_step_stale(tmp_path):
@@ -206,11 +206,11 @@ def test_a_file_s_contents_not_its_clock_make_its_step_stale(tmp_path):
     pd.DataFrame({"a": [1]}).to_csv(f, index=False)
     k = Kernel()
     k.workflow["p"] = load_table(str(f))
-    k.run("p")
+    k._run("p")
     spec = k._spec_id("p")
     os.utime(f, ns=(os.stat(f).st_atime_ns, os.stat(f).st_mtime_ns + 5_000_000_000))   # touched only
-    assert k.state("p").state == "completed"
+    assert k._state("p").state == "completed"
     pd.DataFrame({"a": [7]}).to_csv(f, index=False)
-    st = k.state("p")
+    st = k._state("p")
     assert st.state == "stale" and st.reason == f"the file {str(f)!r} changed"
     assert k._spec_id("p") == spec

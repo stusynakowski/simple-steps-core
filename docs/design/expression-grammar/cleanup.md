@@ -151,3 +151,4 @@ X20, X21, X22, X23, X24.
 | X22 | `w["g"] = w["f"]` stored the step object in a cell | a linked copy, `core.take`, said (blocks.md §1) |
 | X23 | `list(w["p"])` and `"x" in w["p"]` hung | refused, naming `w["p"].data` |
 | X24 | `w["p"]["x"] * 2`, `> 3` gave Python's errors about `Pick` | refused, naming a tool or `.data` |
+| X25 | **The same question in three places:** `k.text`/`w.text`/`w["f"].text`, `k.plan`/`w.plan`, `k.state` (a `StepState`) and `w["f"].state` (a `State`), `w.problems`, `w.said`, `k.table`/`w["f"].data`, `k.run`/`w["f"].run()`, `k.steps`/`w.steps` | one way in: the step's `.recipe`, `.state`, `.data`, `.history`, `.run()`; the rest core's internals ([step.md](step.md) §3) |

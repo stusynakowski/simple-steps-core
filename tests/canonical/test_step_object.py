@@ -152,17 +152,109 @@ def test_an_invalid_input_makes_its_reader_invalid_and_running_it_never_crashes(
     w["l"] = label[mod.map()](f=wf["f"]["f"])
     s = w["l"].state
     assert s.step == "invalid" and s.why == "input 'f' is invalid"
-    assert w["l"].run().state == "invalid"
+    assert w["l"].run().step == "invalid"
 
 
 # ── D. a pick assigned as a step: the linked copy (blocks.md §1) ────────────
 def test_a_pick_assigned_as_a_step_is_a_linked_copy():
     k, w = workflow()
     w["g"] = w["p"][0:2]["temp"]
-    assert w["g"].text.startswith("core.take[")
-    assert w["g"].said and "linked copy" in w["g"].said[0]
+    assert w["g"].recipe.text.startswith("core.take[")
+    assert w["g"].recipe.said and "linked copy" in w["g"].recipe.said[0]
     w["g"].run()
     assert w["g"].data["temp"].tolist() == [10.0, 30.0]
     w["p"] = pd.DataFrame({"temp": [12.0, 30.0, 20.0], "city": ["a", "b", "a"]})
     w["g"].run()
     assert w["g"].data["temp"].tolist() == [12.0, 30.0]
+
+
+# ── one way in (owner, 2026-12-01: "that is a problem, so we need to fix that") ──
+def test_a_step_is_asked_about_through_the_step_only():
+    k, w = workflow()
+    for getter in ("text", "plan", "state", "table", "expression", "run", "steps"):
+        assert not hasattr(k, getter), f"the kernel still answers {getter}"
+    for getter in ("text", "plan", "problems", "said"):
+        assert not hasattr(w, getter), f"the workflow still answers {getter}"
+    for gone in ("text", "expression", "said", "table", "plan", "problems"):
+        assert not hasattr(w["f"], gone), f"the step answers {gone} outside its concerns"
+
+
+def test_recipe_is_what_the_step_is():
+    k, w = workflow()
+    w.section("convert", first="p", last="f")
+    r = w["f"].recipe
+    assert r.text == 'to_f[mod.calls.each_row(), mod.output.place("row")](temp=wf["p"]["temp"])'
+    assert r.written == 'to_f[mod.map()](wf["p"]["temp"])'
+    assert r.said == ('temp ← wf["p"]["temp"], by position',)
+    assert r.reads == ("p",) and r.section == "convert" and r.step == "f"
+
+
+def test_history_is_what_happened_to_the_step():
+    k, w = workflow()
+    w["f"].run()
+    w["f"] = to_f[mod.map()](wf["p"][0:2]["temp"])
+    w["f"].run()
+    h = w["f"].history
+    assert [e.kind for e in h] == ["set", "set", "output", "output"]
+    assert [e.current for e in h if e.kind == "output"] == [False, True]
+
+
+# ── clear and refresh (owner, 2026-12-01: "a method to clear the data (refresh and rerun)") ──
+def counting():
+    calls = []
+
+    @simple_step_tool
+    def read_sensor(n: int) -> float:
+        calls.append(n)
+        return float(len(calls))                # a different answer each call: the world changed
+
+    k = Kernel(tools=[read_sensor, to_f])
+    w = k.workflow
+    w["s"] = read_sensor[mod.calls.once()](n=1)
+    w["f"] = to_f[mod.map()](temp=wf["s"]["s"])
+    return k, w, calls
+
+
+def test_run_returns_the_steps_state():
+    k, w = workflow()
+    s = w["f"].run()
+    assert s.step == "completed" and s.grid["f"].tolist() == ["known"] * 3
+
+
+def test_clear_drops_its_outputs_and_runs_nothing():
+    k, w, calls = counting()
+    w["f"].run()
+    w["s"].clear()
+    assert w["s"].state.step == "staged" and w["s"].data is None
+    assert [e.kind for e in w["s"].history] == ["set"]               # no outputs kept
+    assert w["f"].state.step == "stale" and w["f"].state.why == "input 's' isn't current"
+    assert calls == [1]
+
+
+def test_refresh_calls_the_tool_again_though_nothing_in_its_recipe_changed():
+    k, w, calls = counting()
+    w["f"].run()
+    assert w["s"].run().step == "completed" and calls == [1]       # current: not called again
+    assert w["s"].refresh().step == "completed" and calls == [1, 1]
+    assert w["s"].data["s"].tolist() == [2.0]
+    assert w["f"].state.step == "stale"                             # its input's data changed
+    assert w["f"].run().step == "completed"
+    assert w["f"].data["f"].tolist() == [35.6]
+
+
+def test_clear_lifts_a_kept_refusal():
+    from simple_steps_core.lang import join
+    k = Kernel()
+    w = k.workflow
+    w["p"] = pd.DataFrame({"w": [1.0, 2.0, 3.0], "city": ["a", "b", "a"]})
+    w["q"] = pd.DataFrame({"city": ["a", "b"], "pop": [1, 2]})
+    w["j"] = join(wf["p"], wf["q"], on="city")
+    assert w["j"].run().step == "invalid"
+    w["j"].clear()
+    assert w["j"].state.step == "staged"
+
+
+def test_a_data_step_has_nothing_to_clear_its_values_are_its_recipe():
+    k, w = workflow()
+    with pytest.raises(ValueError, match="assign new data"):
+        w["p"].clear()

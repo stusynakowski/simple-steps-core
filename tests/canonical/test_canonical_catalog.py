@@ -57,7 +57,7 @@ def test_a_kernel_from_a_catalog_and_shared_by_two():
     for k in (a, b):
         k.workflow["p"] = pd.DataFrame({"temp": [100.0]})
         k.workflow["f"] = to_f[mod.map()](wf["p"])
-        assert k.workflow["f"].run().state == "completed"
+        assert k.workflow["f"].run().step == "completed"
     assert a.catalog is b.catalog is cat
 
 

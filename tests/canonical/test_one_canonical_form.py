@@ -92,7 +92,7 @@ def canonical(written) -> str:
     k = kernel()
     k.workflow["s"] = written
     assert not k.workflow["s"].state.problems, k.workflow["s"].state.problems
-    return k.text("s")
+    return k._text("s")
 
 
 @pytest.mark.parametrize("case", CASES)
@@ -107,5 +107,5 @@ def test_every_way_of_writing_it_opens_to_one_canonical_form(case):
 def test_and_it_runs(case):
     k = kernel()
     k.workflow["s"] = case
-    k.run("s")
-    assert k.state("s").state == "completed", k.state("s")
+    k._run("s")
+    assert k._state("s").state == "completed", k._state("s")

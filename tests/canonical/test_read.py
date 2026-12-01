@@ -158,12 +158,12 @@ def test_a_kernel_given_text_reads_it_as_given_the_object():
         k.workflow["p"] = p
     by_text.workflow["f"] = 'to_f[mod.map()](wf["p"], offset=wf["p"]["temp"].sum())'
     by_python.workflow["f"] = eval('to_f[mod.map()](wf["p"], offset=wf["p"]["temp"].sum())', dict(NAMES))
-    assert by_text.steps == by_python.steps == ("p", "f__offset", "f")
-    assert by_text.text("f") == by_python.text("f")
+    assert by_text.workflow.steps == by_python.workflow.steps == ("p", "f__offset", "f")
+    assert by_text._text("f") == by_python._text("f")
     assert by_text.said("f") == by_python.said("f") if hasattr(by_text, "said") else True
-    by_text.run("f")
-    by_python.run("f")
-    assert by_text.table("f").frame().equals(by_python.table("f").frame())
+    by_text._run("f")
+    by_python._run("f")
+    assert by_text._table("f").frame().equals(by_python._table("f").frame())
 
 
 def test_a_packed_argument_is_never_a_step():
@@ -174,7 +174,7 @@ def test_a_packed_argument_is_never_a_step():
     for given in (C.wf["p"]["y"].tolist(), 'wf["p"]["y"].tolist()'):
         with pytest.raises(ValueError, match="goes in a tool's call"):
             k.workflow["x"] = given
-    assert k.steps == ("p",)
+    assert k.workflow.steps == ("p",)
 
 
 

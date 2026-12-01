@@ -54,8 +54,8 @@ DIFFERENT = {
 
 
 def run_all(k: Kernel) -> Kernel:
-    for name in k.steps:
-        k.run(name)
+    for name in k.workflow.steps:
+        k.workflow[name].run()
     return k
 
 
@@ -78,28 +78,28 @@ def three():
 
 def test_declared_whole_every_step_is_staged_then_completes(three):
     k = build_table_tools()
-    assert k.steps == tuple(STEPS)
-    assert {k.state(n).state for n in STEPS} == {"staged"}
+    assert k.workflow.steps == tuple(STEPS)
+    assert {k.workflow[n].state.step for n in STEPS} == {"staged"}
     python, _ = three
-    assert {n: python.state(n).state for n in STEPS} == {n: "completed" for n in STEPS}
+    assert {n: python.workflow[n].state.step for n in STEPS} == {n: "completed" for n in STEPS}
 
 
 def test_python_and_text_are_the_same_workflow(three):
     python, text = three
     for n in STEPS:
-        assert python.text(n) == text.text(n), n
-        assert shown(python.table(n).frame()) == shown(text.table(n).frame()), n
+        assert python.workflow[n].recipe.text == text.workflow[n].recipe.text, n
+        assert shown(python.workflow[n].data) == shown(text.workflow[n].data), n
 
 
 def test_saved_and_loaded_it_is_the_same(three, tmp_path):
     python, _ = three
     python.save(tmp_path)
     loaded = Kernel.load(tmp_path, tools=TOOLS)
-    assert loaded.steps == python.steps
+    assert loaded.workflow.steps == python.workflow.steps
     for n in STEPS:
-        assert loaded.text(n) == python.text(n), n
-        assert loaded.state(n).state == "completed", n
-        assert shown(loaded.table(n).frame()) == shown(python.table(n).frame()), n
+        assert loaded.workflow[n].recipe.text == python.workflow[n].recipe.text, n
+        assert loaded.workflow[n].state.step == "completed", n
+        assert shown(loaded.workflow[n].data) == shown(python.workflow[n].data), n
 
 
 def test_each_step_means_what_the_app_s_formula_meant(three):
@@ -110,7 +110,7 @@ def test_each_step_means_what_the_app_s_formula_meant(three):
     for n in STEPS:
         k.workflow[n] = eval(ORIGINAL[n], dict(names))
         k.run(n)
-        mine, theirs = shown(python.table(n).frame()), shown(k.step(n).output.data)
+        mine, theirs = shown(python.workflow[n].data), shown(k.step(n).output.data)
         if n in DIFFERENT:
             assert mine[0] == DIFFERENT[n] and [r[1:] for r in mine[1]] == [r[1:] for r in theirs[1]], n
         else:

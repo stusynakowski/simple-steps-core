@@ -30,11 +30,11 @@ def counted(temp_c: float) -> float:
 
 
 def same(k: Kernel, k2: Kernel) -> None:
-    assert k.steps == k2.steps
-    for n in k.steps:
-        assert (k.state(n).state, k.state(n).reason) == (k2.state(n).state, k2.state(n).reason), n
-        assert k.text(n) == k2.text(n), n
-        a, b = k.table(n), k2.table(n)
+    assert k.workflow.steps == k2.workflow.steps
+    for n in k.workflow.steps:
+        assert (k._state(n).state, k._state(n).reason) == (k2._state(n).state, k2._state(n).reason), n
+        assert k._text(n) == k2._text(n), n
+        a, b = k._table(n), k2._table(n)
         assert (a is None) == (b is None) and (a is None or data_version(a) == data_version(b)), n
 
 
@@ -46,16 +46,16 @@ def test_a_save_is_exact_values_ids_states_lineage(tmp_path):
                            "arr": pd.Series([np.arange(3, dtype="int16"), None], dtype=object),
                            "when": pd.to_datetime(["2026-01-01", None])})
     k.workflow["f"] = 'to_f[mod.calls.each_row(), mod.output.keep_input()](temp_c=wf["p"]["t"])'
-    assert k.state("p").state == "invalid"          # only in memory (D16): saved first, then read
+    assert k._state("p").state == "invalid"          # only in memory (D16): saved first, then read
     assert k.save(tmp_path) == []
-    k.run("f")
+    k._run("f")
     assert k.save(tmp_path) == []
     k2 = Kernel.load(tmp_path, tools=[to_f])
     same(k, k2)
-    o = k2.table("f")
-    assert o.came_from(o.cell(0, "f")) == k.table("f").came_from(k.table("f").cell(0, "f"))
+    o = k2._table("f")
+    assert o.came_from(o.cell(0, "f")) == k._table("f").came_from(k._table("f").cell(0, "f"))
     assert o.state(o.cell(1, "f")).reason == "ValueError: too hot"
-    arr = k2.table("p").frame()["arr"][0]
+    arr = k2._table("p").frame()["arr"][0]
     assert arr.dtype == np.int16 and arr.tolist() == [0, 1, 2]
 
 
@@ -63,11 +63,11 @@ def test_loading_runs_nothing(tmp_path):
     k = Kernel(tools=[counted])
     k.workflow["p"] = pd.DataFrame({"t": [1.0, 2.0]})
     k.workflow["f"] = 'counted[mod.calls.each_row()](temp_c=wf["p"]["t"])'
-    k.run("f")
+    k._run("f")
     k.save(tmp_path)
     n = len(CALLS)
     k2 = Kernel.load(tmp_path, tools=[counted])
-    assert k2.state("f").state == "completed" and len(CALLS) == n
+    assert k2._state("f").state == "completed" and len(CALLS) == n
 
 
 def test_what_cant_be_kept_is_reported_never_silent(tmp_path):
@@ -78,7 +78,7 @@ def test_what_cant_be_kept_is_reported_never_silent(tmp_path):
     report = k.save(tmp_path)
     assert report and "Thing" in json.dumps(report)
     k2 = Kernel.load(tmp_path)
-    t = k2.table("p")
+    t = k2._table("p")
     assert t.state(t.cell(0, "obj")).state == "invalid" and "couldn't be saved" in t.state(t.cell(0, "obj")).reason
     assert t.frame()["a"].tolist() == [1, 2]
 
@@ -87,14 +87,14 @@ def test_a_tool_that_changed_makes_its_steps_stale_on_load(tmp_path):
     k = Kernel(tools=[to_f])
     k.workflow["p"] = pd.DataFrame({"t": [1.0]})
     k.workflow["f"] = 'to_f[mod.calls.each_row()](temp_c=wf["p"]["t"])'
-    k.run("f")
+    k._run("f")
     k.save(tmp_path)
 
     from simple_steps_core.canonical import Tool
 
     def changed(temp_c: float) -> float:                      # a new version of to_f
         return temp_c
-    assert Kernel.load(tmp_path, tools=[Tool.of(changed, name="to_f")]).state("f").reason == \
+    assert Kernel.load(tmp_path, tools=[Tool.of(changed, name="to_f")])._state("f").reason == \
         "its tool changed"
 
 
@@ -117,7 +117,7 @@ def test_any_session_saved_then_loaded_is_the_same_session(tmp_path, actions):
         elif kind == "insert":
             k.workflow.edit("p", lambda t: t.insert_rows(min(a, len(t)), pd.DataFrame({"name": ["N"], "t": [b]})))
         else:
-            k.run(a)
+            k._run(a)
     with tempfile.TemporaryDirectory() as d:
         assert k.save(d) == []
         same(k, Kernel.load(d, tools=[to_f, mean]))

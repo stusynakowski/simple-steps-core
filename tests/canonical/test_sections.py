@@ -86,7 +86,7 @@ def test_run_section_runs_only_its_steps_and_uses_what_s_there():
     w.section("s", first="c", last="d")
     states = k.run_section("s")
     assert states["c"].state == "staged" and "'b'" in states["c"].reason      # its input never ran
-    k.run("b")
+    k._run("b")
     CALLS.clear()
     states = k.run_section("s")
     assert {n: st.state for n, st in states.items()} == {"c": "completed", "d": "completed"}
@@ -102,7 +102,7 @@ def test_a_section_s_state_is_one_big_step():
     w.section("s", first="a", last="b")
     st0 = k.section_state("s")
     assert st0 == {"state": "staged", "needs_run": ["a", "b"], "ends_with": "b"}
-    k.run("b")
+    k._run("b")
     assert k.section_state("s") == {"state": "completed", "needs_run": [], "ends_with": "b"}
 
 

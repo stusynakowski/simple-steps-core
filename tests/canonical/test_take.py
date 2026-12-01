@@ -112,8 +112,8 @@ def test_its_text_and_its_kernel():
     k.workflow["v"] = V.frame()[["name", "seen"]]
     k.workflow["latest"] = ('core.take[mod.calls.once()](table=wf["v"], sort=["seen"], '
                    'descending=["seen"], distinct=["name"])')
-    assert k.run("latest").state == "completed"
-    assert k.text("latest") == ('core.take[mod.calls.once()](table=wf["v"], sort=["seen"], '
+    assert k._run("latest").state == "completed"
+    assert k._text("latest") == ('core.take[mod.calls.once()](table=wf["v"], sort=["seen"], '
                                 'descending=["seen"], distinct=["name"])')
 
 

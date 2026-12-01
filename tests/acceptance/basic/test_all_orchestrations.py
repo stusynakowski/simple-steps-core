@@ -71,8 +71,8 @@ SPREAD_KEEPS_INPUT = {"spread": ["axis", "val"]}
 
 
 def run_all(k: Kernel) -> Kernel:
-    for name in k.steps:
-        k.run(name)
+    for name in k.workflow.steps:
+        k.workflow[name].run()
     return k
 
 
@@ -86,8 +86,8 @@ def python():
 
 
 def test_every_step_completes(python):
-    assert python.steps == tuple(STEPS)
-    assert {n: python.state(n).state for n in STEPS} == {n: "completed" for n in STEPS}
+    assert python.workflow.steps == tuple(STEPS)
+    assert {n: python.workflow[n].state.step for n in STEPS} == {n: "completed" for n in STEPS}
 
 
 def test_text_and_saved_and_loaded_are_the_same(python, tmp_path):
@@ -98,16 +98,16 @@ def test_text_and_saved_and_loaded_are_the_same(python, tmp_path):
     python.save(tmp_path)
     loaded = Kernel.load(tmp_path, tools=VERB_TOOLS)
     for n in STEPS:
-        assert text.text(n) == python.text(n) == loaded.text(n), n
-        assert shown(text.table(n).frame()) == shown(python.table(n).frame()) == shown(
-            loaded.table(n).frame()), n
+        assert text.workflow[n].recipe.text == python.workflow[n].recipe.text == loaded.workflow[n].recipe.text, n
+        assert shown(text.workflow[n].data) == shown(python.workflow[n].data) == shown(
+            loaded.workflow[n].data), n
 
 
 def test_the_fold_is_the_sum_methods_and_auto_refuses_it(python):
     readings = pd.DataFrame({"city": ["SF", "NYC", "SF", "LA"], "n": [1, 2, 3, 2]})
-    per_city = python.table("per_city").frame()
+    per_city = python.workflow["per_city"].data
     assert dict(zip(per_city["bucket"], per_city["per_city"])) == readings.groupby("city")["n"].sum().to_dict()
-    assert python.table("sum_n").frame()["sum_n"].tolist() == [readings["n"].sum()]
+    assert python.workflow["sum_n"].data["sum_n"].tolist() == [readings["n"].sum()]
     k = Kernel(tools=VERB_TOOLS + [T.add_n])
     k.workflow["readings"] = readings
     with pytest.raises(ValueError, match="RP0.*accumulator"):
@@ -121,7 +121,7 @@ def test_each_step_means_what_the_app_s_formula_meant(python):
              **{f.__name__: old.tool(f) for f in VERB_TOOLS}}
     for n in STEPS:
         if n in DATA:
-            k.workflow[n] = python.table(n).frame()
+            k.workflow[n] = python.workflow[n].data
         elif n in ORIGINAL:
             k.workflow[n] = eval(ORIGINAL[n], dict(names))
         else:
@@ -129,7 +129,7 @@ def test_each_step_means_what_the_app_s_formula_meant(python):
         k.run(n)
         theirs = k.step(n).output.data.reset_index(drop=True)
         theirs = theirs[[c for c in theirs.columns if not str(c).startswith("#")]]
-        mine = python.table(n).frame().reset_index(drop=True)
+        mine = python.workflow[n].data.reset_index(drop=True)
         if n in EXPAND_KEEPS_INPUT:
             assert mine[n].astype(str).tolist() == theirs[EXPAND_KEEPS_INPUT[n]].astype(str).tolist(), n
         elif n in SPREAD_KEEPS_INPUT:

@@ -307,7 +307,7 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
         return folder
 
     steps = []
-    for name in kernel.steps:
+    for name in kernel._step_names:
         s = kernel._steps[name]
         entry: dict[str, Any] = {"name": name, "table_id": s.table_id, "empty": s.empty}
         if s.data is not None and not s.empty:

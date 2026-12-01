@@ -42,17 +42,29 @@ w["f"].state                               # asked anything: the step
 w["f"].data
 ```
 
+**A step is two things:** its **expression** (what you wrote; the one thing
+saved) and its **state** (one object for everything known about it, all of
+it derived from the expression and the data). The step object has **one
+member per concern**, and is **the only way to ask about a step**:
+
 | Member | Gives | From |
 |---|---|---|
-| `.data` | the values of this selection, a DataFrame; the last output's while stale; `None` before any output | the kernel's store |
-| `.state` | what is known about this selection now (§4) | the workflow and the kernel |
-| `.text` | the canonical expression, as text | the workflow |
-| `.expression` | the same, as an object | the workflow |
-| `.said` | what the resolver chose, opening a shorthand, and why | the workflow |
-| `.run()` | runs what it reads first, then it, on the workflow's kernel | — |
+| `.recipe` | what it **is**: `.expression`, `.text` (canonical), `.written` (as you wrote it), `.said` (how a shorthand opened), `.reads` (the steps it reads), `.section` | the workflow |
+| `.state` | what is **known** about this selection now (§4) | the workflow and the kernel |
+| `.data` | the values it **made**, for this selection: a DataFrame; the last output's while stale; `None` before any output | the kernel's store |
+| `.history` | what **happened** to it: each change (from the log) and each output kept for it, with its run key and whether it's current | the log and the store |
+| `.run()` | runs what it reads that isn't current, then it, unless its current output is kept; gives its `.state` after | the workflow's kernel |
+| `.clear()` | drops every output kept for it, and any refusal kept from running it; runs nothing; it is `staged` again, its readers stale ("input 'f' isn't current"). A data step is refused: its values are its recipe | the kernel's store |
+| `.refresh()` | clear, then run: **the tool is called again though nothing in its recipe changed**, since a run key sees only the recipe and the data versions: for a source whose world changed (a database, an API, a file replaced in place) or a tool that isn't deterministic. If its values come out the same, its readers stay current | the workflow's kernel |
 
-**One way in.** The handle has no `.table`, `.plan` or `.problems`: the
-values are `.data`; the plan and the problems are part of `.state`.
+**One way in** (owner, 2026-12-01: "that is a problem, so we need to fix
+that"). Nothing else answers a question about one step: the kernel's
+`text`, `plan`, `state`, `table`, `expression`, `run` and `steps` became
+core's internals, as did the workflow's `text`, `plan`, `problems` and
+`said`. The workflow keeps what changes the recipe (assigning, `insert`,
+`move`, `remove`, `rename`, `define`, `section`), its `steps`, `sections`
+and `log`; the kernel keeps saving, loading and resources. A test holds it
+there (`test_a_step_is_asked_about_through_the_step_only`).
 
 **Narrowed, it is still the step**, for those cells:
 `w["p"][0:2]["temp"].data` gives two rows of one column;
@@ -133,8 +145,8 @@ hash). Same key, same output: it never runs twice.
 | `w["f"] = "to_f[mod.map()](wf['p']['temp'])"` | the same, from text (what the UI sends) |
 | `w["p"] = df` | a data step: written into its text when small (`core.load_table(data=…)`), else saved to a file |
 | `w["e"] = None` | the empty step |
-| `w["g"] = w["p"][0:2]["temp"]` | **a linked copy** (blocks.md §1): `core.take[mod.calls.once()](table=wf["p"][0:2]["temp"])`, said: "g ← the cells of wf["p"][0:2]["temp"]: a linked copy (core.take), following them; to copy its recipe instead: w['p'].expression". When `p` changes, `g` follows on its next run |
-| `w["g"] = w["f"].expression` | a copy of `f`'s recipe |
+| `w["g"] = w["p"][0:2]["temp"]` | **a linked copy** (blocks.md §1): `core.take[mod.calls.once()](table=wf["p"][0:2]["temp"])`, said: "g ← the cells of wf["p"][0:2]["temp"]: a linked copy (core.take), following them; to copy its recipe instead: w['p'].recipe.expression". When `p` changes, `g` follows on its next run |
+| `w["g"] = w["f"].recipe.expression` | a copy of `f`'s recipe |
 
 ## 7. Where everything lives, and what is never kept
 

@@ -74,6 +74,7 @@ class Store(Protocol):
     def put(self, record: Record) -> None: ...
     def latest(self, step: str) -> Record | None: ...
     def all(self) -> Iterable[Record]: ...              # every result kept, in the order put
+    def drop(self, step: str) -> None: ...              # every output kept for a step, gone
 
 
 class MemoryStore:
@@ -98,6 +99,11 @@ class MemoryStore:
 
     def all(self) -> list[Record]:
         return [r for records in self._by_step.values() for r in records]
+
+    def drop(self, step: str) -> None:
+        for r in self._by_step.pop(step, []):
+            if self._by_key.get(r.run_key) is r:
+                del self._by_key[r.run_key]
 
 
 # ── steps ───────────────────────────────────────────────────────────────────
@@ -184,7 +190,7 @@ class Kernel:
         self._hashes: dict[tuple, str] = {}        # a file's contents' hash, by (path, size, change time)
         # a refusal found by running, by the run key it was found for: the step stays
         # invalid until something it depends on changes that key (cleanup.md X9)
-        self._refused: dict[str, tuple[tuple[Problem, ...], tuple[str, ...]]] = {}
+        self._refused: dict[str, tuple[tuple[Problem, ...], tuple[str, ...], str]] = {}
 
     # ── resources: built from the workflow's specs, on first use ───────────
     def resource(self, name: str) -> Any:
@@ -293,13 +299,13 @@ class Kernel:
         self.workflow._next_table = value
 
     @property
-    def steps(self) -> tuple[str, ...]:
+    def _step_names(self) -> tuple[str, ...]:
         return self.workflow.steps
 
     def _table_id(self) -> str:
         return self.workflow._table_id()
 
-    def table(self, name: str) -> Table | None:
+    def _table(self, name: str) -> Table | None:
         """A step's table now: its data, or its current output (else its
         latest, stale; else None)."""
         step = self._step(name)
@@ -308,7 +314,7 @@ class Kernel:
         record = self._current(name) or self.store.latest(name)
         return record.output if record is not None else None
 
-    def expression(self, name: str) -> Expression | None:
+    def _expression(self, name: str) -> Expression | None:
         """A step's expression, its picks at their rows' numbers now."""
         step = self._step(name)
         if step.expression is None:
@@ -316,7 +322,7 @@ class Kernel:
         resolved, _ = self._resolved(step)
         return resolved or step.expression
 
-    def text(self, name: str) -> str | None:
+    def _text(self, name: str) -> str | None:
         """The step's canonical text; a step waiting for its input (D17), what
         was written."""
         step = self._step(name)
@@ -327,11 +333,11 @@ class Kernel:
             if step.source == "inline":
                 return to_text(_load(data=inline_json(step.data.frame())))
             return None if step.source is None else to_text(_load(path=step.source))
-        e = self.expression(name)
+        e = self._expression(name)
         return None if e is None else to_text(e)
 
     # ── states ──────────────────────────────────────────────────────────────
-    def plan(self, name: str) -> Plan:
+    def _planned(self, name: str) -> Plan:
         """The step's plan. Planning a step plans the earlier ones it may read,
         so plans are kept until the workflow or its results change (else it
         grows exponentially with steps declared and not yet run)."""
@@ -371,7 +377,7 @@ class Kernel:
             return Plan(None, problems)
         return plan(e, self._schemas(name), name)
 
-    def state(self, name: str) -> StepState:
+    def _state(self, name: str) -> StepState:
         step = self._step(name)
         if step.empty:
             return StepState(name, "staged", "an empty step: give it an expression")
@@ -381,10 +387,10 @@ class Kernel:
             return StepState(name, "completed")
         # an input that can't run: this step can't either, and says which (cleanup.md X20)
         for r in self._reads(step):
-            if self.state(r).state == "invalid":
+            if self._state(r).state == "invalid":
                 return StepState(name, "invalid", f"input {r!r} is invalid", problems=(Problem(
                     "RI1", f"reads {r!r}, which is invalid", f"see why: w[{r!r}].state"),))
-        pl = self.plan(name)
+        pl = self._planned(name)
         if step.waits_for is not None and not pl.problems:      # D17: staged until its input runs
             return StepState(name, "staged", pl.warnings[0] if pl.warnings else None)
         if not pl.valid:
@@ -402,7 +408,7 @@ class Kernel:
                 warnings=pl.warnings)
         key = self._run_key(name)
         if key is not None and key in self._refused:
-            problems, warnings = self._refused[key]
+            problems, warnings, _ = self._refused[key]
             return StepState(name, "invalid", problems=problems, warnings=warnings)
         current = self.store.get(key) if key is not None else None
         if current is not None:
@@ -431,6 +437,19 @@ class Kernel:
         return StepState(name, "stale", self._why_stale(name, latest), warnings=pl.warnings)
 
     # ── running ─────────────────────────────────────────────────────────────
+    def _clear(self, name: str) -> None:
+        """Every output kept for step *name*, and any refusal kept from running
+        it, dropped (step.md): nothing runs; the step is staged again and its
+        readers stale. A data step's values are its recipe: there is nothing
+        to clear."""
+        step = self._step(name)
+        if step.data is not None and not step.empty:
+            raise ValueError(f"{name!r} is a data step: its values are its recipe, there is nothing "
+                             f"to clear; assign new data instead, w[{name!r}] = …")
+        self.store.drop(name)
+        self._refused = {k: v for k, v in self._refused.items() if v[2] != name}
+        self._changed(name)
+
     def run_section(self, name: str) -> dict[str, StepState]:
         """Section *name*'s steps, in order, and only them (the app's C54):
         an input outside it is read as it is, a stale one said; one that
@@ -441,7 +460,7 @@ class Kernel:
                            f"{', '.join(self.workflow.sections) or 'none'}")
         self._as_read = True                             # every input read as it is, its version kept
         try:
-            return {m: self.run(m, only=frozenset(members)) for m in members}
+            return {m: self._run(m, only=frozenset(members)) for m in members}
         finally:
             self._as_read = False
 
@@ -449,35 +468,35 @@ class Kernel:
         """Section *name* read as one big step: its worst step's state, which
         of its steps need a run, and the step it ends with."""
         members = self.workflow.sections[name]
-        states = {m: self.state(m).state for m in members}
+        states = {m: self._state(m).state for m in members}
         worst = ("invalid", "failed", "stale", "staged", "completed")
         return {"state": next(s for s in worst if s in states.values()),
                 "needs_run": [m for m, s in states.items() if s != "completed"],
                 "ends_with": members[-1]}
 
-    def run(self, name: str, *, on_event: Callable[[Event], None] | None = None,
+    def _run(self, name: str, *, on_event: Callable[[Event], None] | None = None,
             cancel: Cancel | None = None, only: frozenset | None = None) -> StepState:
         """Make *name* current: first whatever it reads that isn't, then it,
         unless the store already holds its result (model.md §8.1)."""
         step = self._step(name)
         if step.data is not None:
-            return self.state(name)
+            return self._state(name)
         said: list[str] = []
         for upstream in self._reads(step):
             if only is not None and upstream not in only:      # outside the section: as it is (D7)
                 as_read, self._as_read = getattr(self, "_as_read", False), False
                 try:
-                    up_state = self.state(upstream).state         # judged strictly: is it stale?
+                    up_state = self._state(upstream).state         # judged strictly: is it stale?
                 finally:
                     self._as_read = as_read
-                if self.table(upstream) is None:
+                if self._table(upstream) is None:
                     return StepState(name, "staged", f"its input {upstream!r} never ran: run it, or "
                                                      f"the section that holds it")
                 if up_state == "stale":
                     said.append(f"{name!r} read {upstream!r}, which is stale")
                 continue
-            if self.state(upstream).state in ("stale", "staged"):
-                up = self.run(upstream, only=only)
+            if self._state(upstream).state in ("stale", "staged"):
+                up = self._run(upstream, only=only)
                 if up.state not in ("completed", "failed"):
                     return StepState(name, "stale", f"its input {upstream!r} is {up.state}")
         if said:
@@ -489,7 +508,7 @@ class Kernel:
                   cancel: Cancel | None = None) -> StepState:
         """Run *name* itself, its inputs as they are now."""
         step = self._step(name)
-        st = self.state(name)
+        st = self._state(name)
         if getattr(self, "_as_read", False) and st.state == "stale":
             key = self._run_key(name)                      # as read: done already under this key?
             if key is not None and self.store.get(key) is not None:
@@ -497,11 +516,11 @@ class Kernel:
         elif st.state != "stale" and st.state != "staged":
             return st
         e, _ = self._resolved(step)
-        inputs = {s: self.table(s) for s in self._reads(step)}
+        inputs = {s: self._table(s) for s in self._reads(step)}
         # every earlier table, so a row condition can trace lineage through steps it
         # doesn't read (not in the run key: what it reads is)
-        context = {s: self.table(s) for s in self._earlier(name)
-                   if s not in inputs and not self._steps[s].empty and self.table(s) is not None}
+        context = {s: self._table(s) for s in self._earlier(name)
+                   if s not in inputs and not self._steps[s].empty and self._table(s) is not None}
         inputs = {**context, **inputs}
         previous = self.store.latest(name)
         live = {}
@@ -518,7 +537,7 @@ class Kernel:
         if result.output is None:
             key = self._run_key(name)
             if key is not None:
-                self._refused[key] = (tuple(result.problems), tuple(result.warnings))
+                self._refused[key] = (tuple(result.problems), tuple(result.warnings), name)
             return StepState(name, "invalid", problems=result.problems, warnings=result.warnings)
         self.store.put(Record(self._run_key(name), name, self._spec_id(name),
                               tool_code(e.tool), self._input_versions(name), result.output,
@@ -526,7 +545,7 @@ class Kernel:
         self._changed(name)
         if result.cancelled:
             return StepState(name, "stale", "the last run was cancelled", warnings=result.warnings)
-        return self.state(name)
+        return self._state(name)
 
     # ── saving ──────────────────────────────────────────────────────────────
     def save(self, path: Any) -> list[dict]:
@@ -621,7 +640,7 @@ class Kernel:
             if current is not None:
                 tables[s] = current.output
             else:
-                pl = self.plan(s)
+                pl = self._planned(s)
                 if pl.schema is not None:
                     planned_[s] = pl.schema
         from_tables = schemas_of(tables)
@@ -641,7 +660,7 @@ class Kernel:
     def _table_of(self, name: str, reader: str) -> Table | None:
         if name not in self._steps or name not in self._earlier(reader) or self._steps[name].empty:
             return None
-        return self.table(name)
+        return self._table(name)
 
     def _resolved(self, step: _Step) -> tuple[Expression | None, tuple[Problem, ...]]:
         """The expression, each held pick found in its table as it is now."""
@@ -728,7 +747,7 @@ class Kernel:
         if self._spec_id(name) != latest.spec_id:
             reads = self._reads(step)
             changed = [s for s in reads if self._steps[s].expression is not None
-                       and self.state(s).state != "completed"]
+                       and self._state(s).state != "completed"]
             return "the step changed" if not changed else f"input {changed[0]!r} changed"
         now = dict(self._input_versions(name) or ())
         was = dict(latest.inputs)

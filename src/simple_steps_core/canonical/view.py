@@ -34,11 +34,11 @@ def selection(kernel: Any, pick: Any) -> tuple[Table | None, list[int], tuple[st
     any output), its row ids in order, its column names."""
     from .rows import Condition, evaluate
     from .run import _names, _row_ids
-    table = kernel.table(pick.step)
+    table = kernel._table(pick.step)
     if table is None:
         return None, [], ()
     if isinstance(pick.rows, Condition):
-        inputs = {s: t for s in kernel.steps if (t := kernel.table(s)) is not None}
+        inputs = {s: t for s in kernel._step_names if (t := kernel._table(s)) is not None}
         taken = evaluate(pick.rows, table, list(table.row_ids), pick.step, inputs)
         ids = list(taken.kept)
     else:
@@ -62,7 +62,7 @@ class State:
 
     def __init__(self, kernel: Any, pick: Any) -> None:
         self._kernel, self._pick = kernel, pick
-        st = kernel.state(pick.step)
+        st = kernel._state(pick.step)
         self.step: str = st.state
         self.why: str | None = st.reason
         self.problems: tuple = tuple(st.problems)
@@ -162,7 +162,7 @@ class State:
 
     # ── helpers ─────────────────────────────────────────────────────────────
     def _plan_schema(self) -> Any:
-        plan = self._kernel.plan(self._pick.step)
+        plan = self._kernel._planned(self._pick.step)
         return plan.schema
 
     def _wanted(self, names: tuple[str, ...]) -> tuple[str, ...]:
@@ -178,9 +178,38 @@ class State:
     def _shown(self, cell: CellId) -> str:
         """An input cell as ``step[row].column``, its row as numbered now."""
         k = self._kernel
-        for name in k.steps:
-            t = k.table(name)
+        for name in k._step_names:
+            t = k._table(name)
             if t is not None and t.id == cell.table:
                 number = t.row_number(cell.row)
                 return f"{name}[{number}].{t.name_of(cell.column)}"
         return f"{cell.table}[?]"
+
+
+@dataclass(frozen=True)
+class Event:
+    """One thing that happened to a step: an edit (``kind`` set, edit,
+    rename, …, from the log) or an output kept (``kind`` "output", from
+    the store: its run key, what it read, whether it is the current one)."""
+
+    kind: str
+    version: int | None
+    detail: str
+    run_key: str | None = None
+    current: bool = False
+
+
+def history(workflow: Any, name: str) -> tuple[Event, ...]:
+    """A step's edits, then the outputs its kernel keeps for it."""
+    out = [Event(e.kind, e.version, e.canonical or e.written or "") for e in workflow.log
+           if e.step == name]
+    own = workflow._own
+    if own is not None:
+        key = own._run_key(name) if own._steps[name].expression is not None else None
+        for r in own.store.all():
+            if r.step == name:
+                read = ", ".join(f"{s}@{v[:8]}" for s, v in r.inputs)
+                out.append(Event("output", None, f"{len(r.output)} rows; read {read or 'nothing'}"
+                                 + (" (cancelled)" if r.cancelled else ""), r.run_key[:12],
+                                 r.run_key == key))
+    return tuple(out)
