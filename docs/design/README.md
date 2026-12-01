@@ -14,7 +14,7 @@ done to a `Kernel` in a plain Python session**, with only core installed.
 
 | Page | For |
 |---|---|
-| [../guide.md](../guide.md) | **Start here, for 2.0.** The user guide to the new core as designed: workflows, steps, the sheet, how a function gets its cells, running, understanding a cell, undo |
+| [../guide.md](../guide.md) · [../reference.md](../reference.md) | **Start here, for 2.0.** The guide, and every object and method: The user guide to the new core as designed: workflows, steps, the sheet, how a function gets its cells, running, understanding a cell, undo |
 | [expression-grammar/step.md](expression-grammar/step.md) · [rules.md](expression-grammar/rules.md) §0 · [plan.md](expression-grammar/plan.md) | The new core's system design: the model, the conventions, the order of work |
 | [rules.md](rules.md) | The rules of the game for the old engine (1.x), which the app runs until 2.0 |
 | [tutorial/](../../tutorial/) | Learning core from the top: why each part exists, and 109 lessons run against the code ([capabilities.md](../../tutorial/capabilities.md): each one's expression and status); [handover.py](../../tutorial/handover.py) checks everything `core-handover/` asked for; `scripts/sweep.py` runs every check under coverage |

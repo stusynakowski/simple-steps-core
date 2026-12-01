@@ -7,8 +7,9 @@ step applies one function to the cells of the steps before it and makes a
 **sheet**. You can see what a step will make before it runs, look at every
 cell and how it was made, change anything and see what's affected, and undo.
 
-*This guide describes Simple Steps 2.0 as designed. What's built so far is
-tracked in [design/expression-grammar/plan.md](design/expression-grammar/plan.md).*
+*This guide describes Simple Steps 2.0 as designed. Every object and method
+is listed in [reference.md](reference.md). What's built so far is tracked in
+[design/expression-grammar/plan.md](design/expression-grammar/plan.md).*
 
 ## 1. The idea, in Excel's terms
 
