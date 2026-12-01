@@ -1,4 +1,4 @@
-# A canonical form: proposed
+# The canonical form
 
 > **Draft, 2026-11-23, for the owner**, who asked: "can you propose a good
 > canonical form?" The canonical layer of [conditions.md](conditions.md):
@@ -6,6 +6,10 @@
 > open an expression. The surface (presets, methods on picks, `auto`) maps
 > into it. Nothing here is built; every name is a placeholder until the
 > primitives are named ([primitives.md](primitives.md) §6).
+
+*Decided and built (owner, 2026-11-23 onward). Every expression is stored in
+this form, always fully explicit (D42). Proposed when first written; the
+words below are the ones in use.*
 
 ## 1. What it must be
 

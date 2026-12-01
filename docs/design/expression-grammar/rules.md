@@ -41,7 +41,7 @@ fully explicit: D42); when two readings fit, it's refused, naming both.
 | **a cell** `wf["p"][1]["temp"]` | the value, the same in every call (`=B2`) | refused (or its value, if the cell holds a collection) | refused (or its value, if the cell holds a dict) | refused | the value |
 | **a column** `wf["p"]["temp"]` | one call per row, its cell (`=f(B2)` filled down) | one call, the column as that collection (`=SUM(B:B)`) | refused (or each cell, if its cells hold dicts) | one call, a one-column DataFrame | refused: per row, or the whole column? |
 | **a row** `wf["p"][1]` | its cells to parameters by name (`=f(A2, B2)`) | refused | the row as a dict, column → value; gaps left out | a one-row DataFrame | refused: its cells, or a dict? |
-| **a table or block** `wf["p"]` | one call per row, columns to parameters by name (a Table's `[@temp]`) | refused: which column? | one call per row, each row as a dict | one call, the table | refused: per row, or the whole table? |
+| **a table, or several columns** `wf["p"]` | one call per row, columns to parameters by name (a Table's `[@temp]`) | refused: which column? | one call per row, each row as a dict | one call, the table | refused: per row, or the whole table? |
 
 **The cells' type, when known, is checked:** a collection parameter given a
 column whose cells are already collections gets one cell per call; float
@@ -70,7 +70,7 @@ A parameter typed as a collection of values receives many cells in one call:
 Iterable but **not** collections here: `str` and `bytes` (one value), `dict`
 and `Mapping` (a row), `pd.DataFrame` (a table).
 
-### C. Where the output lands (steps 5–6)
+### C. Where what a function returns lands (steps 5–6)
 
 | Returned | One call per row | One call | To spread it, write |
 |---|---|---|---|
@@ -134,7 +134,7 @@ grid is built from five units:
 |---|---|---|
 | **cell** | one value: any Python value, a number, a string, a list, a dict, a DataFrame | `wf["p"][0]["x"]` |
 | **column** | one variable, every row | `wf["p"]["x"]` |
-| **block** | several columns, every row | `wf["p"][["x", "k"]]` |
+| **several columns** | several columns, every row | `wf["p"][["x", "k"]]` |
 | **row** | one sample, every column | `wf["p"][0]` |
 | **table** | all of it | `wf["p"]` |
 
@@ -162,7 +162,7 @@ down a sheet:
 | which cells? | the **pick** | the arguments: `x=wf["p"]["x"]` |
 | how many calls? | a **calls** modifier | `mod.calls.…` |
 | what does each argument get? | **input** modifiers | `mod.input.…` |
-| where does the output go? | **output** modifiers | `mod.output.…` |
+| where does what it returns go? | **output** modifiers | `mod.output.…` |
 
 Its stored form says all four, always in this order:
 `tool[input…, calls, run…, output…](parameter=source, …)`. Anything shorter
@@ -179,7 +179,7 @@ is a shorthand that opens into this form, and opening it shows every choice
 | `each_row()` | one per row | the rows of the arguments that change per row |
 | `each_group(by=wf["p"]["k"])` | one per group: here 2 (`a`, `b`) | the key's groups |
 | `each_combination(of=[…])` | one per combination of the values given | the settings |
-| `each_column()` | one per column of the block: here 2 for `[["x", "y"]]` | the block's columns |
+| `each_column()` | one per column picked: here 2 for `[["x", "y"]]` | the columns picked |
 
 **5. Every argument that changes per row must have the same rows.** Core
 can only call row by row if each row of the calls has exactly one row in
@@ -229,11 +229,11 @@ value on the way in.
 | Written | Refused | Because | Fix |
 |---|---|---|---|
 | a column to one call, no nest: `once()` with `x=wf["p"]["x"]` | R15 | three cells and one call: which? | `nest("x", over="all")` |
-| a block or table to a one-value parameter, `each_row` | RP1 | several cells per row for one value | pick the column, or `nest(form="table")` |
+| several columns, or a table, to a one-value parameter, `each_row` | RP1 | several cells per row for one value | pick the column, or `nest(form="table")` |
 | `"group"` under `each_row` | named | which group? | `group(by=…)` |
 | one fixed cell to one call: `once()` with `x=wf["p"][0]["x"]` | R15 today | **(not yet: X4)**: one cell is one value; it will be allowed | |
 
-## 5. Where the output goes: converting units on the way out
+## 5. Where what it returns goes: converting units on the way out
 
 **10. One call gives one value; `place` says where it goes.**
 
@@ -243,7 +243,7 @@ value on the way in.
 | `"new_row"` | one new row per call | new rows (3 for 3 calls, one per group with `each_group`) |
 | `"group_rows"` | each group's value on every row of the group: `4.0, 2.0, 4.0` | 3 |
 
-`mod.output.keep_input()` keeps the input's columns beside the output:
+`mod.output.keep_input()` keeps the input's columns beside what it returns:
 `x, k, s`.
 
 **11. A value that holds many things stays one cell** unless you unnest
@@ -264,7 +264,7 @@ many cells.
 keeps the rows where the tool says `True` (2 rows here). With
 `place("row")` the bools are a column: `False, True, True`.
 
-## 6. Grid to grid: the shape of the output, known before running
+## 6. Grid to grid: the shape of a step's sheet, known before running
 
 **14. Core knows the shape of what a step makes before it runs.** Its plan says the
 columns, their types, how sure it is (declared by the tool, or observed in

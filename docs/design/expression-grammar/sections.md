@@ -9,11 +9,19 @@
 > methods of the workflow (`w.section(…)`), running them the kernel's
 > (`k.run_section`, `k.section_state`).
 
+*Proposed in [../../reference.md](../../reference.md): a `Section` object,
+`w.sections[name].run()`, `.status`, `.steps`, in place of `k.run_section` and
+`k.section_state`; to be confirmed by the owner.*
+
 ## 1. What a section is
 
 A **section** names consecutive steps that do one part of the work, to run
 and show them as one. It is not a reference and changes no output: it is
 saved with the workflow, and in no run key. Its steps are edited as steps.
+
+*Proposed in [../../reference.md](../../reference.md): a `Section` object,
+`w.sections[name].run()`, `.status`, `.steps`, in place of `k.run_section` and
+`k.section_state`; to be confirmed by the owner.*
 
 ## 2. The rules (1.x's, carried over)
 
@@ -31,6 +39,10 @@ saved with the workflow, and in no run key. Its steps are edited as steps.
     1.x did it silently);
   - renaming a step keeps it in.
 
+*Proposed in [../../reference.md](../../reference.md): a `Section` object,
+`w.sections[name].run()`, `.status`, `.steps`, in place of `k.run_section` and
+`k.section_state`; to be confirmed by the owner.*
+
 ## 3. The calls (owner, 2026-12-01: "as proposed")
 
 | Call | Does |
@@ -46,6 +58,10 @@ saved with the workflow, and in no run key. Its steps are edited as steps.
 Each is also an edit or a read in the app's messages (app-surface.md §6),
 and sections are in the snapshot.
 
+*Proposed in [../../reference.md](../../reference.md): a `Section` object,
+`w.sections[name].run()`, `.status`, `.steps`, in place of `k.run_section` and
+`k.section_state`; to be confirmed by the owner.*
+
 ## 4. Running a section (owner, 2026-12-01: "use what's there")
 
 `run_section` runs only its own steps, never a step before it (the app's
@@ -54,6 +70,10 @@ input's result as it is: if the input is stale or never ran, the step runs
 on what there is, and **a warning names the input** ("'f' read 'p', which is
 stale"), so it is never silent. A step reading an input that never ran and
 has no result is blocked, naming it.
+
+*Proposed in [../../reference.md](../../reference.md): a `Section` object,
+`w.sections[name].run()`, `.status`, `.steps`, in place of `k.run_section` and
+`k.section_state`; to be confirmed by the owner.*
 
 ## 5. Later
 

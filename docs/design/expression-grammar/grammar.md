@@ -1,5 +1,10 @@
 # The step grammar
 
+*Background (2026-11-23): how the grammar was worked out. What holds now: the
+conventions are [rules.md](rules.md) §0; the model is [step.md](step.md); where
+this page says "core writes the most likely", the rule is now refused, naming
+each reading (D41).*
+
 > **Draft, 2026-11-23, for the owner.** The start of the grammar that closes
 > the system ([roadmap.md](../../old/new-core/roadmap.md); its evidence in [blocks.md](../../old/new-core/blocks.md)). It begins **top
 > down**, with how a user should see an expression (§0); then **what must

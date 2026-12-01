@@ -20,6 +20,13 @@ it doesn't. Fixes land one piece at a time, each confirmed first
 3. **The state never lies.** What a step says it is matches what its cells
    are, and stays true until something changes.
 
+
+## Open now
+
+X1–X8 (the grid conventions: plan piece 3), X11, X15, X16 (data: piece 6),
+X26–X30 (unknowns and the canonical form: pieces 2, 7), and O7 (refused one
+way: piece 9). Everything else below is closed; `scripts/contradictions.py`
+prints each one's state.
 ## 1. What already holds: the mapping is deterministic
 
 27 shorthand cases, each written four ways: in Python, in Python again, as

@@ -40,7 +40,7 @@
 | **T3** | **fill its arguments in a form**, each with an input that fits its type: a number, a toggle, a dropdown of choices, a slider for a range, a date, a file | a `Literal` parameter is a dropdown, an `Annotated` range a slider, with no declaration (G2) | must |
 | **T4** | **point an argument at data** by selecting cells or a column, not typing its address | selecting a column in the grid fills `x=wf["p"]["x"]` | must |
 | **T5** | **switch between the form and the text**, editing either | editing the text updates the form and the reverse; both round-trip exactly | must |
-| **T6** | **see what the step would give before running it**: its columns, types, how many rows, and any problem, underlined where it is | typing a formula shows its plan (`k.check`) and problems with their spans | must |
+| **T6** | **see what the step would give before running it**: its columns, types, how many rows, and any problem, underlined where it is | typing a formula shows its plan (`w.check`) and problems with their spans | must |
 | **T7** | **try the tool on a few rows** without making a step, and change the arguments until it's right | trying shows the result for the selected rows; no step exists until I add it (`k.explore`) | must |
 | **T8** | **add it as a step**, then edit it later in the same form | "add as a step" writes the text; reopening the step shows the form filled from it | must |
 | **T9** | **see why a call failed**, per cell, and which cells were affected downstream | a failed cell shows its error; a blocked cell names the cell it waited on | must |
@@ -94,7 +94,7 @@
 |---|---|---|
 | T1–T3, R1–R3, G2 | the catalog's description: docs, parameter types, choices, ranges, secrets (M2, M4, M5, D5) | 4 |
 | R4, R6, R7 | resource specs, ready-made resources, resource tools (M3, M4) | 4 |
-| T5, T6, T8 | `read`, `surface_text`, `k.check` with spans (built; M9) | 6 |
+| T5, T6, T8 | `read`, `surface_text`, `w.check` with spans (built; M9) | 6 |
 | T7, D8 | `k.explore` | 6 |
 | G3, G4, R5, R7, D3, D6 | the app's interface: snapshot, view pages, events, versions, the run worker, cancel (M8) | 6–7 |
 | D4, D5, D7, T9 | lineage, picks held by identity, data steps (built) | — |

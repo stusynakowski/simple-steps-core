@@ -4,6 +4,11 @@
 > conversation ("yes. please."). Each piece still lands small, its behaviour
 > confirmed first (CLAUDE.md).
 
+
+*Written before the step model (D39–D45). Sections 1–8 still name `k.check`,
+`k.explore`, `run_section`, `run_all` and a second kernel per workflow; read
+them with [../../reference.md](../../reference.md) (`w.check`, running a
+selection, `Section`, `w.run()`, one kernel per workflow). Reworked in phase 6.*
 ## 1. What the owner wants
 
 - **One library, three ways in**: the UI, an interactive Python session

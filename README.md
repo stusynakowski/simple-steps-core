@@ -1,9 +1,10 @@
 # simple-steps-core
 
-> **Redesigned on branch `core-handover`; released as 1.0.x, and the Simple
-> Steps app runs on it.** The design is in [docs/design/](docs/design/README.md),
-> the plan ahead in [plan.md](docs/old/1.x/plan.md); the working guide is
-> [kernel-session.md](docs/old/1.x/kernel-session.md).
+> **Released as 1.0.x (described below); the Simple Steps app runs on it.**
+> **2.0, the new core, is being built** on branch `core-handover`: its user
+> guide is [docs/guide.md](docs/guide.md), every object and method
+> [docs/reference.md](docs/reference.md), its design [docs/design/](docs/design/README.md).
+> 1.x's own design is in [docs/old/1.x/](docs/old/1.x/).
 
 **The engine of Simple Steps: linear workflows of tidy tables, built from plain
 Python functions.** Each step is one line that applies a tool to earlier steps'
