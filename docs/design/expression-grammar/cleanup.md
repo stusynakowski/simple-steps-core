@@ -113,11 +113,11 @@ way in, and there is nothing to fix.
 | Q1 | When two readings fit, refuse naming both, or choose by a fixed rule and say so? (The grammar's README says "writes the most likely and says so"; D38's test says one form.) | **Decided (owner, 2026-12-01): refuse, naming both.** A plain call is accepted only when exactly one reading fits; a written verb is what you chose, and keeps its rules. |
 | Q2 | A list-returning tool on a column (X8): a list in each cell, or each item its own row? | **Open (owner: "not sure").** Until decided, `auto` keeps choosing `expand`, and a plain call with a list-returning tool is refused, naming both readings (Q1's rule). |
 | Q3 | A step with blocked cells (X10): `failed`, or a state of its own, `blocked`? | **Decided (owner, 2026-12-01): `failed`**, with the reason "2 of 2 cells blocked: input 'f' failed": one state to look for; the state table shows which cells failed and which are blocked. |
-| Q4 | The same data given again (X11): keep the row ids when the shape is unchanged, so results are reused? | Yes, when the columns and the row count match. |
-| Q5 | `k.table` vs `w[…].table` (X12)? | `w["p"].table` the DataFrame (what people want); the Table with its ids and states through the state table (§2); `k.table` kept for core's own use. |
+| Q4 | The same data given again (X11): keep the row ids when the shape is unchanged, so results are reused? | **Decided (owner, 2026-12-01): keep the row ids when the columns and the row count match**, so identical data gives the identical version and kept results are reused. |
+| Q5 | `k.table` vs `w[…].table` (X12)? | **Answered (owner, 2026-12-01): "i like .state and where w[\"p\"] alone returns this intertwined object".** The step handle itself is the data and its states together; `.state` is kept. The exact members (`.table`, `.states`, how `w["p"]` shows) to be confirmed when built (piece 8). |
 | Q6 | An empty step's state (X14): `empty`? | Yes. |
-| Q7 | Renaming (X15): keep the results, renaming the output column in them, or run again? | Keep them: a rename changes no value. |
-| Q8 | Big data given in Python (X16): write it to the session's folder at once, so it's usable? | Yes: written to the session's data folder when given; the step loads it by path. |
+| Q7 | Renaming (X15): keep the results, renaming the output column in them, or run again? | **Answered (owner, 2026-12-01): "rename a step shouldn't name the step, keep everything but the name … i like keeping the data".** A rename changes only the name; the kept results stay. Whether the output column keeps its old name, and how readers' references change, to be confirmed when built (piece 9). |
+| Q8 | Big data given in Python (X16): write it to the session's folder at once, so it's usable? | **Decided (owner, 2026-12-01): written to a file at once** (Parquet, in the kernel's data folder; a temporary one until the session is saved), the step loading it by path. |
 | Q9 | The state table's name (§2)? | **Decided (owner, 2026-12-01): `w["f"].states`.** |
 
 ## 6. Order of work
@@ -125,7 +125,7 @@ way in, and there is nothing to fix.
 Each piece: a failing test first, the fix, every check, this page and the
 probe brought up to date, then a commit and push.
 
-1. **The D38 test:** §1's 27 cases as a test, so determinism can't regress.
+1. **The D38 test:** §1's 27 cases as a test, so determinism can't regress. **Built** 2026-12-01: `tests/canonical/test_one_canonical_form.py`, 24 cases (the plain calls wait for X1) opened four ways and run.
 2. **X9, X17, X18, X19:** bugs with no choice to make.
 3. **X10 and the state table** (after Q3, Q9).
 4. **X1–X6:** the type-and-shape table, `auto` on it, the window check, printing (after Q1, Q2).
