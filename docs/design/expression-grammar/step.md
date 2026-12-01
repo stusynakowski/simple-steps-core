@@ -13,6 +13,99 @@ Each part says **built** (in the code today) or **target** (decided, in the
 plan); `scripts/model_check.py` runs every claim. This page is the **holdings
 model**: what the step holds. The methods on each part come next (§12, O8).
 
+## 0. The concepts (working note, 2026-12-01)
+
+*Owner, 2026-12-01: "make a note of these concepts in our object model. I
+am still trying to make sense of the relationships between each, and how to
+map out all of the things we want to do."* The aim: a **closed** system, a
+small set of concepts, each defined from the others, every operation giving
+back one of them. Still being worked out; the rest of this page will be
+rebuilt on it once settled.
+
+| # | Concept | Is |
+|---|---|---|
+| 1 | **value** | any Python object: a number, an image, a video, a table |
+| 2 | **cell** | the unit at one crossing of a grid: holds one value, or none; has an identity, a state (known, pending, failed, …), where it came from, where its value is |
+| 3 | **grid** | **the outline**: ordered rows × ordered columns, a cell position at each crossing; row labels and identities, whether each row exists; column names, identities, types; each fact known, or unknown and why |
+| 4 | **block** | **the contents**: a rectangle of cells with no index or header, just what they hold (a value, a reference to one, or a marker) |
+| 5 | **sheet** | **everything you see**: a grid with its block in it |
+| 6 | **reference** | an address of cells in a step's sheet: `wf["p"][rows][columns]` |
+| 7 | **tool** | a Python function: values in, a value out |
+| 8 | **expression** | a tool, how it's applied, its arguments (references or literals) |
+| 9 | **step** | a name and an expression; it makes a sheet |
+| 10 | **workflow** | steps in order, each reading only the steps before it (a DAG) |
+
+**sheet = grid + block:**
+
+```
+grid (the outline)            block (the contents)           sheet (everything you see)
+        temp   f                                                    temp     f
+        float  float                                                float    float
+0       ·      ·              10.0   50.0                     0     10.0     50.0
+1       ·      ·              30.0   ✗                        1     30.0     ✗ too hot
+2       ·      ·              20.0   68.0                     2     20.0     68.0
+```
+
+**How they relate:**
+
+```
+workflow ─ has ─ steps ─ each has ─ an expression ─ a tool, how, its arguments ─ references
+                   │                                                                │
+                   └─ makes ─ a sheet = a grid (outline) + a block (contents)       │ address cells of
+                                                  │                                  │ earlier sheets
+                                                  └─ made of ─ cells ◄───────────────┘
+                                                                 │
+                                                                 └─ each holds ─ a value
+                                                                                   │
+                                          a value may itself be a sheet (nested) ◄─┘
+```
+
+**The operations, and what each gives back:**
+
+| Operation | From | Gives |
+|---|---|---|
+| plan (staging) | an expression + its inputs' grids | a **grid** |
+| run | the grid + the inputs' cells | a **block**, filling the grid: a **sheet** |
+| select, or resolve a reference | a sheet | a **sheet**: a part, its grid and block narrowed |
+| take the outline, or the contents | a sheet | its **grid**, or its **block** |
+| take one cell | a sheet | a **cell** |
+| deliver to a tool (rules.md §0) | a block, and names from the grid when the form needs them (a dict's keys, a DataFrame's columns) | a **value** |
+| land a tool's return (rules.md §0) | a value | **cells** in the block |
+| open | a cell holding a grid-like value | a **sheet** |
+| trace | cells | a **sheet** of the cells they came from, or went into |
+| describe (the ledger) | a step | its **grid**, and what's known about its cells, calls and runs |
+
+The two crossings between the system and Python, deliver and land, go through
+the block: a tool sees contents, and the outline crosses only when the form
+asks for names (D16: "keys, row numbers, `#` never reach a tool unless
+asked").
+
+**Words this replaces:** "block" was "a rectangle of a grid" (blocks.md §1),
+now the contents only; "table" (a whole grid) isn't a concept; a part of a
+sheet is a sheet.
+
+### A first map of what we want to do
+
+Each thing a person does, placed on the concepts; to be completed.
+
+| We want to | On | Operation | Gives |
+|---|---|---|---|
+| write a step | a workflow | assign an expression | a step, its grid planned |
+| see what it will give, quickly | a step | plan | a grid, shown as a sheet of markers |
+| run it | a step | run | its sheet |
+| look at it | a step | — | its sheet |
+| look at part of it | a sheet | select | a sheet |
+| take the values out | a sheet | its block | a block → Python |
+| see why a cell is what it is | a sheet | one cell | a cell: its state, why, how it was made |
+| see where a cell came from, or went | a cell | trace | a sheet in another step |
+| open a cell holding an image, a table | a cell | open | a sheet, or the value shown |
+| try a new function on a few rows | a step | plan, then run on part | a sheet (part) |
+| change a step, and see what's affected | a step | assign again | its grid re-planned; readers stale |
+| change data | a step | assign or edit | its sheet; readers stale |
+| compare before and after | two sheets | compare | a sheet of the differences |
+| see what happened | a step | history | the log's entries |
+| find what failed, and why | a sheet | select by state | a sheet; its cells' why |
+
 ## 1. The goal: Excel, with a little extra structure
 
 | Excel | Simple Steps |
@@ -42,7 +135,10 @@ One word per idea, in code, API and docs; the retired words aren't used.
 | **shorthand** | another way of writing an expression; opens into the canonical form, and says how | |
 | **modifier** | `mod.<class>.<word>(…)` in the brackets; its classes are input, calls, run, output | *orchestration* |
 | **reference** | an address of cells, `wf["p"][rows][columns]`; code calls it a pick | *selection* |
-| **cell, row, column, block, table** | sizes of a grid of cells; a block is any rectangle | |
+| **cell** | the unit at one crossing of a grid, holding one value or none (§0) | |
+| **grid** | the outline: ordered rows × ordered columns (§0) | |
+| **block** | the contents: a rectangle of cells with no index or header (§0) | |
+| **row, column** | a grid's parts; a sheet's 1 × m and n × 1 parts | *table*, for a whole grid |
 | **data** | everything a step made, and everything about it: its ledger and its sheet (§5) | *output*, as a noun |
 | **ledger** | everything about a step's sheet: its state (each cell's state, loaded or where its value is) and the mappings (how each cell was made, where it came from, where its value is, which run, the plan, the status, the history); never values; it presents the sheet (owner, 2026-12-01: this meaning replaces the old engine's, where it was retired) | |
 | **sheet** | what you see of a step's data, as the ledger presents it: a DataFrame whose cells hold their value (loaded), a reference (not loaded), or a marker (no value), under a header of names and types (owner, 2026-11-23: "one expression mapping from sheet to sheet") | |
