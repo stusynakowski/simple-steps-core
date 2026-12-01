@@ -70,11 +70,31 @@ they need to be mapped to the core framework `tool[modifiers](args)`."*
 | D11 | **What assigning would give, without staging: `k.check(text)`**, its pure form `check_text(text, catalog description, schemas)`: the canonical expression the text opens into, what the resolver chose and why, its columns, types and rows, and its problems with spans; what the browser runs as the user types (this was `stage(text, …)`) |
 | D12 | A workflow is declared whole, then run: on an input that hasn't run, a parameter binds to the column of its name, said, and is checked again once the columns are known |
 | D13 | **The app's examples are core's acceptance tests** (`tests/acceptance/<example>/`): the tools, the saved workflow in the new syntax, the Python twin (one line per step, nothing redundant), run three ways that must agree and against the old engine |
+| D14–D16 | **A data step is loading it**: `core.load_table(data='…')` up to about 1,000 cells when JSON keeps it exactly, else a file (`path=`); **a valid workflow starts only from literals or resources**: a table only in memory is invalid until the session is saved, then read from its file |
+| D17 | `drop`, and `widen` with no column, on a step that hasn't run: accepted, opened once it runs |
+| D18–D22 | The run defaults confirmed (unnested columns use the items' own names first); a spread's failure says how it bound; how a tool sees a pick (the pick: which cells; calls: how many; input: what each sees); `sweep` as built; an edited file makes its step stale by content hash |
+| D23 | **`map` is for the grid, not the elements in a cell**: run on values, a DataFrame is a table, anything else one cell |
+| D24–D26, D29, D30 | Resources: one live object per kernel unless a ready-made one is marked shared; a ready-made resource is `Loaded(Type, …, locked=[…], shared=…)`; locked settings are the ones the deployment names, a secret always; a session that can't rebuild one still loads, only its readers refused; a secret is `env("KEY")` |
+| D27 | **An expression is a declaration until run**: `expr.run()` on values; a tool declared `@simple_step_tool(run_at_declaration=True)` (cheap, one the frontend can run itself) runs at once |
+| D28, D33, D37 | **The kernel is the parent and creates its workflow**: `k = Kernel(catalog)`, `w = k.workflow`. A **workflow** is the recipe (steps, resource specs, sections; pure language, saved); a **kernel** is one workflow's running state (results, live resources, runs, version, events), one workflow per kernel; the app's kernel manager holds many. The name stays `Kernel` (narrower than Jupyter's) |
+| D31, D32 | **A step handle**: `w["d"].run()`, `.state`, `.table`, `.text`, `.plan`; a workflow runs on its own kernel; `w["p"]` is also a pick of its own workflow (`wf["p"]` the default); **workflows are isolated** |
+| D34–D36 | **The staged state is the workflow's** (`w["d"].plan`, `.problems`, `.said` with no kernel); **the workflow logs every change**, saved with it (`w.version`, `w.log`, `w.log_since(v)`), **with who** (`with w.as_client("ann · tab 2"): …`) |
+| — | **The catalog** (the app's M5): `Catalog(tools=[…], resources=[types], loaded={…})`, read-only, shared; `catalog.describe()` as plain data with a version (the palette, forms, agent, `hello`) |
+| — | **Resource specs** (M4): `w.define("db", ClinicalDB, url=…, api_key=env("DB_KEY"))`; built on first use; its methods marked `@simple_step_tool` are tools, `res["db"].query[…](…)` (M3) |
 
 Also agreed in conversation: the API's **protocol** is in core, a
 dispatcher `handle(kernel, message) → reply, events` mapping each message to
 the kernel call; the **transport** (socket, auth, sessions, files, the
 kernel manager) stays in the app.
+
+**Update, 2026-12-01 (end of core's phase 4).** Since this review was
+first sent, core has built its declaring layer; the rows above from D14 on
+are new. For the app, the main consequences: in §2 and §4.1 the kernel
+manager holds `Kernel(catalog)` objects, each with its workflow; the
+`App(...)` declaring half becomes a `Catalog`; edits can carry who made them
+(`as_client`), and the workflow's log is the basis for versions and events
+(M8); `catalog.describe()` replaces `environment.py` and the palette's own
+reading of tools.
 
 ## Changes, section by section
 
