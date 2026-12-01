@@ -1,5 +1,11 @@
 # The model, as a map
 
+> **This page describes the old engine (1.x)**, still what the app runs on
+> until 2.0. The new core's design is in [expression-grammar/](expression-grammar/README.md):
+> [app-surface.md](expression-grammar/app-surface.md) (the layers, the
+> decisions D0–D37, the order of work) and its pages. Words here (verbs,
+> pickers, wrappers, spec id, row map) are 1.x's.
+
 > The model in four layers, each built on the one below, and the behaviour we
 > want from each, beside what core does today. Written 2026-11-03; every
 > *today* was run at `2bd150e`. The rules in full are in [model.md](model.md);

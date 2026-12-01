@@ -36,11 +36,19 @@ edit with the same core and its answer stands.
 ## 3. The server: many kernels
 
 ```
-App (one per server: tools, resource types, the catalog: shared, read-only)
- └─ users
-     └─ workflows: each a Kernel (its steps, store, resources, a lock, a run worker)
-         └─ clients attached: browser tabs, other users, Python sessions
+App (the server; the app's code)
+ ├─ Catalog: tools, resource types, ready-made resources (shared, read-only)   core
+ ├─ Kernel manager: which kernels are live, per user and session              the app
+ │   └─ Kernel(catalog): one workflow's running state                         core
+ │        results (the store) · live resources · runs · version · events
+ │        └─ its Workflow: the recipe                                         core
+ │             steps (canonical) · resource specs · sections · staged state · log
+ └─ Transport, auth, files, the UI                                            the app
+         clients attached to a kernel: browser tabs, other users, Python sessions
 ```
+
+*Updated 2026-12-01 (D28, D33, D37): the kernel is the parent, made from a
+catalog, and creates its workflow; one workflow per kernel.*
 
 - Kernels are isolated; a run in one never blocks another.
 - Each kernel has a **version**; every edit carries the version it was made

@@ -1,5 +1,11 @@
 # The model
 
+> **This page describes the old engine (1.x)**, still what the app runs on
+> until 2.0. The new core's design is in [expression-grammar/](expression-grammar/README.md):
+> [app-surface.md](expression-grammar/app-surface.md) (the layers, the
+> decisions D0–D37, the order of work) and its pages. Words here (verbs,
+> pickers, wrappers, spec id, row map) are 1.x's.
+
 > **The one description of what core is.** Consolidated 2026-11-03 at
 > `d69b5f1` from object-model, grid-model, outputs-and-reshaping, reshaping,
 > row-ids, step-expressions, extensions, interactive-sessions and
