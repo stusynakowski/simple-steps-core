@@ -207,6 +207,8 @@ expression is explicit.
 
 ### H2. One reading may be left out; several must be written
 
+*Since 2026-12-01 (D41, [rules.md](rules.md) §0): when two readings fit, the expression is refused, naming each and the lightest fix; core no longer writes the most likely.*
+
 If a component is missing from what is written, but **there is really only
 one way to read the expression**, core fills it in (and writes it down,
 §1). If there are **several valid readings**, the user writes it, or core

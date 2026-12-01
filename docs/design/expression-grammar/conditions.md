@@ -26,7 +26,7 @@ into the canonical primitives."*
 
 **The conditions below are the canonical layer's, and only its.** The
 surface needs none of its own: its one job is to choose a canonical form
-(the most likely, written and shown: H2) and let these conditions check it.
+(the one reading, written and shown: H2; two readings refused, D41) and let these conditions check it.
 
 ## Each component's own primitives
 

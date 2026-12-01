@@ -7,6 +7,10 @@
 
 ## Start here (a new session, 2026-12-01)
 
+**Start with three pages:** the model and its words, **[step.md](step.md)**; how a
+tool meets a grid, **[rules.md](rules.md)** §0; the one order of work,
+**[plan.md](plan.md)**.
+
 **Now (owner, 2026-12-01): the cleanup, before phase 6.** The
 contradictions in expressions and state, found by running, each with a
 probe (`scripts/contradictions.py`, OPEN/DONE), its fix and the owner's

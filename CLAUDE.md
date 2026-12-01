@@ -2,9 +2,12 @@
 
 The engine of the Simple Steps app (separate repo, `Simple_Steps`). The redesign
 on branch `core-handover` is released (1.0.x) and the app runs on it: read
-[docs/design/](docs/design/) before changing code. The model and its words are in
-[docs/design/model.md](docs/design/model.md); the order of work is in
-[docs/design/plan.md](docs/design/plan.md); decisions are in
+[docs/design/](docs/design/) before changing code. The new core (2.0): its model and words are
+[docs/design/expression-grammar/step.md](docs/design/expression-grammar/step.md), its conventions
+[rules.md](docs/design/expression-grammar/rules.md) §0, its order of work
+[plan.md](docs/design/expression-grammar/plan.md). The old engine (1.x, what the app runs
+until 2.0): its model and words are in [docs/design/model.md](docs/design/model.md), its order
+of work [docs/design/plan.md](docs/design/plan.md). Decisions are in
 [docs/design/decisions.md](docs/design/decisions.md). What the app needs from
 core is [docs/design/core-asks/](docs/design/core-asks/). Superseded pages are in
 [docs/old/](docs/old/): background, not the rules. That includes phase 4's plan
@@ -23,7 +26,7 @@ input for this work. Read it; don't edit it.
 - Extras live under a namespace and are never hashed.
 - Restructuring keeps the tests green. Each behaviour change is confirmed with
   the owner, in small pieces, before it lands.
-- Use the words in model.md §2, and none of the retired ones.
+- Use the words in model.md §2 (1.x) and, for the new core, step.md §2; none of the retired ones.
 
 ## Commands
 

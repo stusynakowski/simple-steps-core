@@ -4,9 +4,9 @@ the new core).
     patients.simple-steps/
       workflow.json             the steps in order: each one's kind, table id,
                                 expression (its canonical text) and the picks
-                                in it held by identity; the store's results
+                                in it held by identity; the store's outputs
       report.json               what couldn't be kept exactly, and why
-      tables/<table>-<n>/       one folder per table (a data step's, a result's)
+      tables/<table>-<n>/       one folder per table (a data step's, an output's)
         table.parquet           its data, typed; a column Parquet can't keep
                                 exactly as tagged JSON (each value names its type)
         meta.json               its ids, its key, its state table, its lineage
@@ -16,7 +16,7 @@ the new core).
 compared, column by column; a column typed Parquet can't keep exactly is
 kept as tagged JSON; a value neither can keep (an object of a class core
 doesn't know) is reported, and its table isn't saved: a data step's cells
-load ``invalid`` with the reason, a result isn't kept (its step loads stale
+load ``invalid`` with the reason, an output isn't kept (its step loads stale
 and re-runs: what isn't saved can be re-made). **Loading runs nothing**: it
 reads files, never imports or unpickles; tools come from the catalog given.
 """
@@ -332,7 +332,7 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
     for r in kernel.store.all():
         name = r.step
         if True:
-            folder = keep(r.output, name, "a result")
+            folder = keep(r.output, name, "an output")
             if folder is None:
                 continue                         # not kept: the step re-runs (promise 4)
             records.append({"run_key": r.run_key, "step": r.step, "spec_id": r.spec_id, "tool": r.tool,

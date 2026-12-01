@@ -1,10 +1,10 @@
-"""A kernel on the new core: steps in a workflow, results in a store, and
+"""A kernel on the new core: steps in a workflow, outputs in a store, and
 every state read off the two (model.md §8.1, the session model SM;
 roadmap phase 3, foundation 1).
 
 **Two things are kept, and nothing else:** the workflow (each step's data,
 or its expression and the picks in it, held by identity) and a **store** of
-results, each filed under its **run key**: a hash of the step's **spec id**
+outputs, each filed under its **run key**: a hash of the step's **spec id**
 and the **data versions** of the inputs it read. The store is a part that
 can be swapped (hook 6): anything with ``get``, ``put`` and ``latest``.
 
@@ -13,12 +13,12 @@ can be swapped (hook 6): anything with ``get``, ``put`` and ``latest``.
 | A step is | When |
 |---|---|
 | ``invalid`` | its expression has problems now (its plan, or a pick whose row is gone) |
-| ``completed`` | the store holds a result for its run key now |
-| ``failed`` | as ``completed``, and that result has failed cells |
-| ``stale`` | no result for its run key now, but an earlier one; with the reason, the difference between the two keys |
-| ``staged`` | no result at all |
+| ``completed`` | the store holds an output for its run key now |
+| ``failed`` | as ``completed``, and that output has failed cells |
+| ``stale`` | no output for its run key now, but an earlier one; with the reason, the difference between the two keys |
+| ``staged`` | no output at all |
 
-A data step is ``completed``: its data is its result. An **empty step** (no
+A data step is ``completed``: its data is its output. An **empty step** (no
 expression yet) is a 1×1 table holding ``"empty"``, its column named after
 the step, ``staged``, and nothing can read it.
 
@@ -26,7 +26,7 @@ The **spec id** hashes the expression's canonical text with each pick's rows
 held by **row id**, never row number, so an input sorted leaves the step's
 spec as it was; with the tool's code and the spec ids of what it reads. A
 **data version** hashes a table's values, names, row and column ids and
-states: lineage names ids, so they are part of what a result was made from.
+states: lineage names ids, so they are part of what an output was made from.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ from .types import Schema, schema_of
 
 @dataclass(frozen=True)
 class Record:
-    """One result in the store: the step's output for one run key, and what
+    """One output in the store: the step's output for one run key, and what
     the key was made of (so a stale step can say why)."""
 
     run_key: str
@@ -68,12 +68,12 @@ class Record:
 
 
 class Store(Protocol):
-    """Where results are kept: anything with these three."""
+    """Where outputs are kept: anything with these three."""
 
     def get(self, run_key: str) -> Record | None: ...
     def put(self, record: Record) -> None: ...
     def latest(self, step: str) -> Record | None: ...
-    def all(self) -> Iterable[Record]: ...              # every result kept, in the order put
+    def all(self) -> Iterable[Record]: ...              # every output kept, in the order put
     def drop(self, step: str) -> None: ...              # every output kept for a step, gone
 
 
@@ -154,7 +154,7 @@ from .workflow import INLINE_CELLS, Workflow, _Step, _inline_data, _load, inline
 
 class Kernel:
     """One live workflow: its catalog of tools, its resources, its steps in
-    order, and the store of their results."""
+    order, and the store of their outputs."""
 
     def __init__(self, workflow: Workflow | None = None, *, tools: Iterable[Any] = (),
                  resources: Iterable[type] = (), loaded: Any = None,
@@ -277,7 +277,7 @@ class Kernel:
 
     @classmethod
     def _viewing(cls, workflow: Workflow) -> "Kernel":
-        """A kernel that only reads a workflow (no results, not told of
+        """A kernel that only reads a workflow (no outputs, not told of
         changes): its plans, for opening a step no kernel runs yet."""
         return cls(workflow, attach=False)
 
@@ -339,14 +339,14 @@ class Kernel:
     # ── states ──────────────────────────────────────────────────────────────
     def _planned(self, name: str) -> Plan:
         """The step's plan. Planning a step plans the earlier ones it may read,
-        so plans are kept until the workflow or its results change (else it
+        so plans are kept until the workflow or its outputs change (else it
         grows exponentially with steps declared and not yet run)."""
         if name not in self._plans:
             self._plans[name] = self._plan(name)
         return self._plans[name]
 
     def _changed(self, step: str | None = None) -> None:
-        """The workflow or its results changed at *step*: its plan and every
+        """The workflow or its outputs changed at *step*: its plan and every
         later step's are worked out again (a plan reads only earlier steps);
         with no step, every plan."""
         if step is None or step not in self._steps:
@@ -477,7 +477,7 @@ class Kernel:
     def _run(self, name: str, *, on_event: Callable[[Event], None] | None = None,
             cancel: Cancel | None = None, only: frozenset | None = None) -> StepState:
         """Make *name* current: first whatever it reads that isn't, then it,
-        unless the store already holds its result (model.md §8.1)."""
+        unless the store already holds its output (model.md §8.1)."""
         step = self._step(name)
         if step.data is not None:
             return self._state(name)
@@ -702,7 +702,7 @@ class Kernel:
                                                for w, h in step.held.items()
                                                if h.row_ids is not None})
         upstream = [self._spec_id(s) for s in self._reads(step)]
-        # the name too: a step's output column is named after it (two steps never share a result)
+        # the name too: a step's output column is named after it (two steps never share an output)
         return _sha("expression", name, to_text(spec_e), held, tool_code(step.expression.tool),
                     self._resource_keys(step), upstream)
 

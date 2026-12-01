@@ -249,3 +249,13 @@ tests, §6.2's enforced boundaries, §7's inventory, and D8 (A1–A3 on 1.x).
 6. **A few recorded edit logs** from real sessions (once A1 makes edits
    calls): the first cases for T3's replay, and for core's tests of
    `handle`.
+
+## Update, 2026-12-01 (later): the step object
+
+The handle's members named above (`w["d"].plan`, `.problems`, `.said`,
+`.table`) were replaced. A step is asked through one object: `.name`,
+`.status`, `.notes`, `.expression`, `.output` (`.data`, `.state`), `.history`,
+`.run()`, `.clear()`, `.refresh()` (D40). How a tool meets the cells it's
+given is decided in core's rules.md §0 (D41); every expression is stored fully
+explicit (D42). The model: core's `docs/design/expression-grammar/step.md`;
+the order of work: `plan.md` beside it.

@@ -1,5 +1,5 @@
 """The engine: data and running (owner, 2026-12-01, D3; app-surface.md §2):
-the kernel (a workflow and its results), tables with every cell's identity,
+the kernel (a workflow and its outputs), tables with every cell's identity,
 state and lineage, running, the store, saving and loading. Brings pandas."""
 
 from ..canonical.kernel import Kernel, MemoryStore, Store

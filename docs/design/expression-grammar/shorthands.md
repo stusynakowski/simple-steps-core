@@ -77,7 +77,7 @@ them, or define functions and modifiers built off of them"):
 | **`table`** | one call · nest the whole block as a table | **keep the idea, rename** | whole-table tools (transpose, describe); "table" names what a step holds |
 | **`sweep`** | each combination of settings | **keep** | parameter studies, grid searches: niche, valuable |
 | **`source`** | one call, no input | **keep** | loading data: essential |
-| **`auto`** | writes the most likely of the others | **keep, as the resolver** | it is H2; never stored as a verb (written as what it chose) |
+| **`auto`** | writes the one reading the tool's types give (two readings: refused, D41) | **keep, as the resolver** | it is H2; never stored as a verb (written as what it chose) |
 | **`sort`** | take rows: reorder | **keep** | common; no pick does it |
 | **`distinct`** | take rows: one per key | **keep** | common; no pick does it |
 | **`drop`** | take columns: all but these | **keep** | easier than listing what to keep |

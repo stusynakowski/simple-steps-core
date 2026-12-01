@@ -7,7 +7,8 @@ be much easier."*
 **The goal:** a user writes a really simple expression. Core converges, from
 what is written, the data and the tool's types, on **exactly** what will run,
 writes down every part it filled in, and shows it. Where there is more than
-one reading, core writes the most likely and says so. The system is
+one reading, it is refused, naming each and the lightest fix (owner,
+2026-12-01: D41, [rules.md](rules.md) §0); a verb you write is your choice. The system is
 **closed**: every expression is either a sentence of the grammar, or refused
 when declared, naming the rule it breaks.
 

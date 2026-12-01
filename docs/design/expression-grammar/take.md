@@ -22,7 +22,7 @@ only by combine (joins.md), where the reason is written.
 | **TK3** | **A range past the end** (`2:10` of 4): refused, naming the count and the shorthand for "up to n" | ✓ | **clips silently** | decided: core's |
 | **TK4** | **A row named twice**: refused | ✓ | repeats it | decided |
 | **TK5** | **An empty pick**: refused ("selects nothing") | ✓ | an empty table | decided |
-| **TK6** | A position pick **follows its rows** when rows are added or removed above (its numbers rewritten: blocks.md §1) | ✓ | — | decided |
+| **TK6** | A pick of **one row number or a list** follows its rows when rows are added, removed or sorted above (held by id, its numbers rewritten: blocks.md §1); **a range, a negative number or a condition** means whatever is at those positions, or passes the test, now (decisions.md W2). Whether every pick should mean whatever is there now: [step.md](step.md) §12, O1 | ✓ | — | decided (W2); O1 open |
 
 ## B. Rows by a condition
 

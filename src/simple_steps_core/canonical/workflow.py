@@ -2,8 +2,8 @@
 order, each a canonical expression or data (D0), what was written for each,
 and (later) sections and resource specs. Assigning a step stages it
 (D10): ``w["f"] = …``. A kernel runs a workflow (``Kernel(w)``) and keeps
-the results; several kernels may run one workflow, each told of every
-change. Nothing here runs a tool or reads a result."""
+the outputs; several kernels may run one workflow, each told of every
+change. Nothing here runs a tool or reads an output."""
 
 from __future__ import annotations
 

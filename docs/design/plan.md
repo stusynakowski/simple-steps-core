@@ -1,5 +1,8 @@
 # The dev plan
 
+*This page is the old engine's (1.x) plan. The new core's order of work is
+[expression-grammar/plan.md](expression-grammar/plan.md).*
+
 > **Draft, 2026-11-15; updated 2026-11-15 for the app's plan 136, and
 > 2026-11-16 for the owner's notes: the grid and its picks need no new
 > objects, and core needs saving methods.** Phase 4 is done: core 1.0.0–1.0.2

@@ -5,8 +5,116 @@
 > know what core will do. Written 2026-12-01 for the new core
 > (`simple_steps_core.lang` / `.engine`); every example was run. A rule
 > marked **(not yet: Xn)** is decided but core doesn't follow it yet; the
-> fix is tracked in [cleanup.md](cleanup.md). The old engine's rules (1.x)
+> fix is tracked in [cleanup.md](cleanup.md) and [plan.md](plan.md). The model and its
+> words are [step.md](step.md). The old engine's rules (1.x)
 > are in [../rules.md](../rules.md).
+
+## 0. The conventions: how a tool meets a grid (D41)
+
+*Owner, 2026-12-01: "these are the rules I want set in stone, with very clear
+conventions… the idea is to ensure it feels like Excel when you pass a
+grid."* This section decides; the rules after it are detail. The model's
+words are [step.md](step.md) §2.
+
+**The principle.** Write tools for plain values. Core feeds them as Excel
+fills a formula down: row by row, matching columns to parameter names, unless
+you name the cells yourself. A tool that takes a whole row gets a **dict**, a
+whole column a **list** (or the collection it names), a whole table a
+**DataFrame**. What comes back lands in **one cell** unless you say to spread
+it. Every choice is written into the stored form (the canonical form, always
+fully explicit: D42); when two readings fit, it's refused, naming both.
+
+**The flow,** for a tool and what you gave it:
+
+1. **Did you write how it's called** (`map`, `collapse`, `transform`, `rolling`, `pipe`, `filter`, `expand`, …)? Then your choice wins, with its own rules.
+2. **Otherwise, for each argument:** a literal is a setting, as is. A reference: look up its shape and its parameter's type in table A.
+3. **Exactly one reading** for every argument? If not: refused, naming each reading and the lightest fix (§0.E).
+4. **Arguments that change per row share the same rows** (the same step, made row by row from it, or a filter of it; a fixed cell is fine)? If not: refused: join first, or a lookup.
+5. **How many calls:** any argument per row → one call per row (fill down), each output beside its row; else one call (`=SUM(range)`), its output one cell.
+6. **A list or dict returned stays one cell**, unless you wrote to spread it (table C).
+7. **Stored canonical, every choice said.**
+
+### A. What the tool receives (step 2)
+
+| You picked ↓ / it takes → | one value (`float`, `str`, …) | a collection (table B) | a dict | a DataFrame | no type, `Any` |
+|---|---|---|---|---|---|
+| **a cell** `wf["p"][1]["temp"]` | the value, the same in every call (`=B2`) | refused (or its value, if the cell holds a collection) | refused (or its value, if the cell holds a dict) | refused | the value |
+| **a column** `wf["p"]["temp"]` | one call per row, its cell (`=f(B2)` filled down) | one call, the column as that collection (`=SUM(B:B)`) | refused (or each cell, if its cells hold dicts) | one call, a one-column DataFrame | refused: per row, or the whole column? |
+| **a row** `wf["p"][1]` | its cells to parameters by name (`=f(A2, B2)`) | refused | the row as a dict, column → value; gaps left out | a one-row DataFrame | refused: its cells, or a dict? |
+| **a table or block** `wf["p"]` | one call per row, columns to parameters by name (a Table's `[@temp]`) | refused: which column? | one call per row, each row as a dict | one call, the table | refused: per row, or the whole table? |
+
+**The cells' type, when known, is checked:** a collection parameter given a
+column whose cells are already collections gets one cell per call; float
+cells into a `str` parameter, or strings into `Iterable[float]`, are refused,
+naming `mod.input.convert` or another column. When the input hasn't run, the
+check waits and says so.
+
+**Positions** fill parameters in order, as in Python; a table given by
+position fills the remaining parameters by column name; too many positions
+are refused (R8). The stored form always writes keywords.
+
+### B. Collections: a parameter that aggregates
+
+A parameter typed as a collection of values receives many cells in one call:
+
+| Typed | Receives |
+|---|---|
+| `list[T]` | a list |
+| `tuple[T, ...]` | a tuple |
+| `set[T]`, `frozenset[T]` | a set |
+| `Sequence[T]`, `Collection[T]`, `Iterable[T]` | a list |
+| `np.ndarray` | an array |
+| `pd.Series` | a Series |
+| `Iterator[T]`, a generator | one pass over the cells: for big data (phase 7) |
+
+Iterable but **not** collections here: `str` and `bytes` (one value), `dict`
+and `Mapping` (a row), `pd.DataFrame` (a table).
+
+### C. Where the output lands (steps 5–6)
+
+| Returned | One call per row | One call | To spread it, write |
+|---|---|---|---|
+| a value | beside its row, a column named after the step | one cell | — |
+| a bool | a column of True/False | one cell | `mod.filter()`: keep the rows where True |
+| a list | one cell per row, holding the list | one cell | `mod.expand()`: one row per item |
+| a dict | one cell per row, holding the dict | one cell | `unnest(into="columns")`: one column per key |
+| a DataFrame | one cell per row, holding it | **the step's table** (as Excel spills an array) | — |
+
+### D. Reducing many cells into a cell
+
+A reducer is a plain function from a collection to one value; the scope
+decides which cells each call gets:
+
+| Scope | Written | Lands | Excel / SQL |
+|---|---|---|---|
+| the whole column | `total(xs=wf["p"]["temp"])` | one cell | `=SUM(B:B)` · `SUM(temp)` |
+| per group | `total[mod.collapse(by="city")](…)` | one row per group | a pivot · `GROUP BY` |
+| beside each row | `total[mod.transform(by="city")](…)` | each row its group's value | `=SUMIF(…)` · `OVER (PARTITION BY …)` |
+| a window | `mod.rolling(n=3)`, `mod.expanding()` | each row its window's value | `=SUM(B1:B3)` filled down |
+| across a row | `rowsum[mod.map()](row=wf["p"][["a", "b"]])`, `row: dict` | each row one cell | `=SUM(A2:D2)` |
+| inside another step | `by=wf["p"]["temp"].sum()` | its own step, read as one cell | `=B2/SUM(B:B)` |
+| a fold, step by step | `add(acc, x)` | one cell, built chunk by chunk | `functools.reduce` (with streaming, phase 7) |
+
+### E. Saying it lightly, when it's ambiguous
+
+Lightest first; a refusal lists them in this order:
+
+| # | Change | Example |
+|---|---|---|
+| 1 | pick less: a column, not the table | `total(xs=wf["p"]["temp"])` |
+| 2 | name the parameter | `f2(a=wf["p"]["x"], b=wf["p"]["y"])` |
+| 3 | say on the reference how it arrives | `.tolist()` (built), `.tolist(by=…)`, `.tolist(window=…)`; `.to_dict()`, `.to_frame()`, `.each()` (O4, target) |
+| 4 | type the tool's parameter | `def look(xs: list[float])` |
+| 5 | write how it's called | `look[mod.collapse()](…)` |
+| 6 | write the canonical form | `look[mod.input.nest("xs", over="all"), mod.calls.once()](…)` |
+
+**Built and target:** the written verb (1), binding by name and position,
+the refusals for unrelated rows and defaults, collapse, transform, windows
+and the computed methods are built. The plain call (X1), a DataFrame by
+keyword (X2), collections as one call (X3), a fixed cell called once (X4),
+the window check (X5), the row as a dict, a list returned per row staying one
+cell (X8), refusing no type, and the element-type check are target:
+[plan.md](plan.md) piece 3.
 
 Every example reads this table, `p`:
 
@@ -35,8 +143,12 @@ columns). A list in a cell is **one cell**. It becomes rows only when you
 say so (rule 12).
 
 **2. Rows keep who they are.** Core gives every row and column an id you
-never type. A pick holds the rows it was written on, so a sort upstream
-leaves `wf["p"][0:2]` on the same two rows. Every output cell remembers the
+never type. Today a reference to one row or a list of rows (`wf["p"][1]`,
+`wf["p"][[0, 2]]`) holds those rows by id and follows them when rows move,
+its text rewritten; a range, a negative number or a condition (`wf["p"][0:2]`,
+`[-1]`, `cols["x"] > 3`) means whatever is at those positions, or passes the
+test, in the current data (decisions.md W2). Whether every reference should
+mean whatever is there now is open: [step.md](step.md) §12, O1. Every output cell remembers the
 input cells it came from (its lineage), which is how core knows two tables'
 rows belong together.
 
@@ -180,26 +292,11 @@ and each pick's shape, never from the data's values. Every choice is said,
 and the stored form shows it. When two readings fit, it's refused, naming
 both (Q1).
 
-**16. The parameter's type and the pick's shape give the one reading:**
+**16. The parameter's type and the reference's shape give the one reading:**
+§0's table A, and its collections, table B.
 
-| Pick | Parameter typed | The only reading | Stored as |
-|---|---|---|---|
-| a cell | one value (`float`, `str`, …) | one call with it | `once()` (**not yet: X4**) |
-| a column | one value | each row gets its cell | `each_row()`, `place("row")` |
-| a column | `list[…]` | one call with the whole column (H6) | `nest(over="all")`, `once()` (**not yet: X3**; today one call per row) |
-| a table | `DataFrame` | one call with the table | `nest(over="all", form="table")`, `once()` (**not yet: X2** when given by keyword) |
-| a table or block | several one-value parameters | each row; each parameter its column of the same name | `each_row()`, bound by name |
-| anything | no type, or `Any` | **refused**, naming the readings | |
-
-**17. The return type gives the landing:**
-
-| Returns | Lands |
-|---|---|
-| one value | its row (`place("row")`), or one row for one call |
-| `bool` | a column of bools; `filter` keeps rows only when written |
-| `DataFrame`, from one call | the step's table (`unnest(into="table")`) |
-| `list[…]` per row | **open (Q2)**: a list in each cell, or each item its own row. Until decided, `auto` gives rows and a plain call is refused, naming both |
-| `dict` per row | a dict in each cell; `unnest(into="columns")` when written |
+**17. The return type gives the landing:** §0's table C. A list returned
+per row stays one cell (D41; **not yet: X8**, `auto` expands it into rows today).
 
 **18. A plain call with only values runs the function. A plain call
 reading the workflow is a step.** `to_f(3)` gives `37.4`.
@@ -237,9 +334,9 @@ type.
 
 **20. Every cell has a state:** known; absent (a gap: no value, never
 shown as one); failed (its call raised: the error is its reason); blocked
-(an input cell failed); pending; maybe; invalid. A step's state is read
+(an input cell failed); pending; maybe; invalid. A step's status is read
 off its cells and its inputs, never kept on the side: staged (not run),
 completed, failed (some cells failed or are blocked, said as "2 of 3 cells
 failed: …"), stale (something it read changed, and why), invalid (refused,
-and why). Each cell's state, and the step's, is in `w["s"].state`
-([step.md](step.md) §4).
+and why). The step's is its **status**; each cell's is in its output's
+**state** ([step.md](step.md) §4–§6; today both are in `w["s"].state`).

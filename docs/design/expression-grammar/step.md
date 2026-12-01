@@ -1,186 +1,276 @@
-# The step: its object model, and how it works
+# The model: the workflow and the step
 
-*Owner, 2026-12-01: "what is our object model of the step? please document
-it, and how it works"; "no more contradictions, no more conflicting code".*
-Every example on this page is a test in
-[`tests/canonical/test_step_object.py`](../../../tests/canonical/test_step_object.py).
+*The authoritative page for the new core's names, the workflow, the step
+object, and what status, state and data are (owner, 2026-12-01: "make sure
+we sort out the naming conventions of the workflow, the step object, its
+structure, how state and data are defined… the goal is to feel like Excel,
+with a little extra structure").* How a tool meets the cells it's given is
+[rules.md](rules.md); the order of work is [plan.md](plan.md). **Where this
+page and another disagree, this page wins and the other is a bug.**
 
-## 1. In one line
+Each part says **built** (in the code today) or **target** (decided, in the
+plan). The only undecided points are §12.
 
-**A step is a unique name in a workflow, a place in its order, and one
-expression. `w["f"]` is that step: inside an expression it is the reference
-to its cells; asked anything, it is the step, showing its data and its
-state. It holds nothing itself: each answer is read, when asked, from where
-it lives.**
+## 1. The goal: Excel, with a little extra structure
 
-## 2. The pieces
+| Like Excel | The extra structure |
+|---|---|
+| a workbook of sheets | a **workflow** of **steps**, in order, each reading only the steps before it |
+| a formula filled down a sheet | a step's **expression**: one tool applied to the cells it's given |
+| `=f(B2)` filled down; `=SUM(B:B)`; a Table's `[@temp]` | the conventions in [rules.md](rules.md) §0: per row or one call; columns matched to parameters by name |
+| a cell shows `#VALUE!` | each cell has a **cell state** and a reason; the step has a **status** |
+| recalculating | run on request; a kept output reused; what's out of date says why |
+| — | every expression stored in one **canonical form**, so what runs is never ambiguous |
+| — | every cell knows where it came from (**lineage**) |
 
-| Word | Is | Lives in |
+## 2. The words
+
+One word per idea, in code, API and docs; the retired words aren't used.
+(The old engine's words are in [../model.md](../model.md) §2.)
+
+| Word | Means | Not |
 |---|---|---|
-| **workflow** | the steps in order, the resources defined, the log of every change | the kernel creates it: `w = k.workflow` |
-| **step** | a unique name, a place in the order, one expression | the workflow |
-| **expression** | what the step does, stored in its canonical form `tool[modifiers](parameter=source)`; a shorthand is another way of writing it | the workflow |
-| **pick** | an address: a step, at most one row part, at most one column part. Holds no values | inside expressions; `w["f"]` and its narrowings are picks |
-| **output** | what one run of a step made: its data and its state table | the kernel's store, one per run key |
-| **data** | the output's values, rows by columns | the output |
-| **state table** | beside the data: each cell's state, its reason, and the input cells it came from (lineage) | the output |
-| **state** | what is known about a step now: before a run its plan, after it its cells | worked out when asked, never kept |
-| **kernel** | runs the workflow's steps and keeps their outputs and live resources | one per workflow (D33), its parent (D37) |
+| **workflow** | the steps in order, by name; the resources defined; its log | *pipeline* |
+| **kernel** | runs one workflow, keeps its outputs and live resources; the workflow's parent (D37) | *engine*, *session* |
+| **catalog** | the tools, resource types and ready-made resources a workflow may use; shared, read-only | *registry* |
+| **tool** | one Python function, described from its signature | |
+| **step** | a step name, a place in the order, and one expression | *node*, *task* |
+| **step name** | the step's key: how expressions name it, `wf["f"]`, and its output column's name | |
+| **expression** | what a step does: `tool[modifiers](parameter=source)` | *formula* |
+| **canonical form** | the one fully explicit way every expression is stored (§8) | |
+| **shorthand** | another way of writing an expression; opens into the canonical form, and says how | |
+| **modifier** | `mod.<class>.<word>(…)` in the brackets: input, calls, run, output | *orchestration* |
+| **reference** | an address of cells, `wf["p"][rows][columns]`; code calls it a pick | *selection* |
+| **cell, row, column, block, table** | sizes of a grid of cells; a block is any rectangle | |
+| **output** | what a step makes: its data and its state; exists from staging (§6) | *result*, *ledger* |
+| **data** | an output's values | |
+| **state** | an output's ledger: for each cell, its cell state, why, where it came from, where its value is | |
+| **status** | a step's overview: staged, completed, failed, stale, invalid, and why | step *state* |
+| **cell state** | known, absent, pending, failed, blocked, maybe, invalid | |
+| **lineage** | where each cell came from | |
+| **log** | every change to the workflow and every run: as written, who, when | |
+| **history** | one step's part of the log, kept up to a memory limit | |
+| **run key** | a hash of what a step is and what it read: the same key, the same output | |
+| **row id, column id, table id** | core's identities, never shown | |
+| **row number** | a row's position, `0…n-1`, as you see it | |
 
-A step is not its output: a step is one definition; it may have several
-outputs (the current one, older stale ones). A pick is not a step: it
-points at cells of one.
-
-## 3. The step object, `w["f"]`
-
-**One object, two roles, decided by where it appears:**
+## 3. The workflow
 
 ```python
-w["f"] = to_f[mod.map()](w["p"]["temp"])   # inside an expression: the reference,
-                                           # stored as wf["p"]["temp"]
-w["f"].state                               # asked anything: the step
-w["f"].data
+k = Kernel(catalog)                     # the kernel, the parent (D37)
+w = k.workflow                          # its workflow, one per kernel (D33)
+
+w["p"] = load_table("readings.csv")     # assigning a step stages it (D10)
+w["f"] = to_f[mod.map()](w["p"]["temp"])
+w["f"]                                  # the step object (§4)
 ```
 
-**A step is two things:** its **expression** (what you wrote; the one thing
-saved) and its **state** (one object for everything known about it, all of
-it derived from the expression and the data). The step object has **one
-member per concern**, and is **the only way to ask about a step**:
-
-| Member | Gives | From |
-|---|---|---|
-| `.recipe` | what it **is**: `.expression`, `.text` (canonical), `.written` (as you wrote it), `.said` (how a shorthand opened), `.reads` (the steps it reads), `.section` | the workflow |
-| `.state` | what is **known** about this selection now (§4) | the workflow and the kernel |
-| `.data` | the values it **made**, for this selection: a DataFrame; the last output's while stale; `None` before any output | the kernel's store |
-| `.history` | what **happened** to it: each change (from the log) and each output kept for it, with its run key and whether it's current | the log and the store |
-| `.run()` | runs what it reads that isn't current, then it, unless its current output is kept; gives its `.state` after | the workflow's kernel |
-| `.clear()` | drops every output kept for it, and any refusal kept from running it; runs nothing; it is `staged` again, its readers stale ("input 'f' isn't current"). A data step is refused: its values are its recipe | the kernel's store |
-| `.refresh()` | clear, then run: **the tool is called again though nothing in its recipe changed**, since a run key sees only the recipe and the data versions: for a source whose world changed (a database, an API, a file replaced in place) or a tool that isn't deterministic. If its values come out the same, its readers stay current | the workflow's kernel |
-
-**One way in** (owner, 2026-12-01: "that is a problem, so we need to fix
-that"). Nothing else answers a question about one step: the kernel's
-`text`, `plan`, `state`, `table`, `expression`, `run` and `steps` became
-core's internals, as did the workflow's `text`, `plan`, `problems` and
-`said`. The workflow keeps what changes the recipe (assigning, `insert`,
-`move`, `remove`, `rename`, `define`, `section`), its `steps`, `sections`
-and `log`; the kernel keeps saving, loading and resources. A test holds it
-there (`test_a_step_is_asked_about_through_the_step_only`).
-
-**Narrowed, it is still the step**, for those cells:
-`w["p"][0:2]["temp"].data` gives two rows of one column;
-`w["b"][0:1].state.counts` counts that row's cells.
-
-**Equal by address.** `w["p"] == wf["p"]`, and `w["p"][0:2]["temp"] ==
-wf["p"][0:2]["temp"]`, with the same hash: they point at the same cells.
-`wf[…]` is how a reference is written in saved text, "the workflow this
-step is in"; in a session, `w[…]` is the same reference, bound to `w`, so it
-can also answer (D32).
-
-**It holds no values, so it is never used as one.** Each is refused, naming
-the fix; none hangs or fails obscurely:
-
-| Written | Says |
+| The workflow has | |
 |---|---|
-| `list(w["p"])`, `for … in w["p"]`, `len(w["p"])`, `"x" in w["p"]` | `wf["p"] is an address, not its values: read them from its step, w['p'].data` |
-| `w["p"]["temp"] * 2`, `> 3`, `-…` | `… is an address: compute with a tool, … or on its values, w['p'].data; a row condition is written cols["x"] > 3` |
+| steps in order, by name: `w["f"]`, `w.steps` | built |
+| changing them: assign, `insert`, `move`, `remove`, `rename`, `section`, `define` (a resource) | built |
+| `w.log`: each change, as written, canonical, what was said, who (`w.as_client(…)`), when | built for changes; runs: target |
+| sections, run as one: `w.section(…)`, `k.run_section(…)` | built |
+| `w.check(expr)`: what assigning would give, without assigning (§8) | target |
+| nothing else about one step: that's the step object's (one way in) | built |
 
-## 4. `.state`: one view, sharpening over time
+A step reads only steps before it. In saved text, `wf["p"]` means "step `p`
+of the workflow this step is in"; in a session `w["p"]` is the same
+reference, bound to `w` (D32). Workflows are isolated from each other.
 
-Before a step runs, what is known comes from the tools' types (its plan:
-D34, CL8); after, from its cells. It is **one object whose knowledge
-sharpens**, not a plan and then a state:
+## 4. The step object
 
-| | staged | completed / failed | stale | invalid |
-|---|---|---|---|---|
-| `.step` | `staged` | `completed` / `failed` | `stale` | `invalid` |
-| `.why` | — | `1 of 3 cells failed: ValueError: too hot` | `input 'p''s data changed` | `input 'f' is invalid` |
-| `.problems` | — | the run's | — | why it can't run, each with its fix |
-| `.columns` | each with its type, `declared` by the tool | each `observed` in the output | as planned now | — |
-| `.rows` | the plan's bounds: exactly 3, 0 to 3, at least 3 | exactly the selection's count | the plan's | — |
-| `.grid` | `pending` in every cell, when the rows are known in advance; else `None` | each cell's state | the last output's cells | `None` |
-| `.counts` | `{"f": {"pending": 3}}` | `{"b": {"known": 2, "failed": 1}}` | the last output's | `{}` |
+**A step is the one thing you define, its expression, and what follows from it.**
 
-And for any cell: `w["b"].state[1, "b"]` gives its state, why, and where it
-came from (`("p[1].temp",)`); `w["b"].state.where("failed")` lists every
-cell in a state, with why and where from. Shown at the prompt, the state
-prints its step state, why, and the first rows of its grid.
+```
+w["f"]
+  step name     "f": the key
+  .status       how it is: the overview
+  .notes        your markdown
+  .expression   just the expression, in canonical form
+  .output       what it made: exists from staging, overwritten by each run
+     .data         the values
+     .state        the ledger: each cell's state, why, lineage, where its value is
+  .history      what happened to it, up to a memory limit
+  .run()   .clear()   .refresh()
+```
 
-**Cell states:** `known`, `absent` (a gap, never shown as a value),
-`pending`, `failed` (its call raised: the error is its reason), `blocked`
-(an input cell failed: "input 'b' failed (f)"), `maybe`, `invalid`.
+| Member | Is | Built today as | Target |
+|---|---|---|---|
+| step name | the key | `w["f"].step` | `w["f"].name` |
+| `.status` | staged · completed · failed · stale · invalid; why; problems; warnings; the shape: columns (type; declared, observed or unknown, and why), rows (exact or bounds); counts per cell state | inside `w["f"].state`: `.step`, `.why`, `.problems`, `.warnings`, `.columns`, `.rows`, `.counts` | its own member |
+| `.notes` | a markdown string; saved; never hashed; logged | — | target |
+| `.expression` | the canonical expression; prints as its text; knows what it reads | `w["f"].recipe.expression`, `.recipe.text`, `.recipe.reads` | `w["f"].expression` |
+| `.output.data` | the selection's values (a DataFrame), fetched through the state, only what's asked | `w["f"].data` | `w["f"].output.data` |
+| `.output.state` | the ledger (§6) | the grid, `[row, col]`, `.where(state)` inside `w["f"].state` | `w["f"].output.state` |
+| `.history` | changes (as written, said, who, when), runs, clears, the outputs kept | `w["f"].history`: changes and kept outputs | + runs and clears; a memory limit |
+| `.run()` | runs what it reads that isn't current, then it, unless its output is kept; gives its status | built (gives `.state` today) | gives `.status` |
+| `.clear()` | drops its outputs and any refusal kept from running it; runs nothing; back to the planned output | built | — |
+| `.refresh()` | clear, then run: the tool is called again though nothing in its recipe changed (a database, an API, a file replaced in place) | built | — |
+| as written, said | how a shorthand became the expression | `w["f"].recipe.written`, `.recipe.said` | on the change, in `.history` |
+| section, reads | the section it's in; the steps it reads | `w["f"].recipe.section`, `.recipe.reads` | `w.section_of("f")`; `w["f"].expression.reads` |
 
-## 5. How a step's state is decided
+**One object, two roles, by where it's written** ([rules.md](rules.md) §0):
+inside an expression it is the reference to its output's cells; asked
+anything, it is the step. **Narrowed**, `w["f"][0:2]["x"]`, it is still the
+step, for those cells. It is **equal to `wf["f"]…`** by address. Built.
 
-Read in this order, every time it is asked:
+**Never used as values:** iterating, `len`, `in`, arithmetic and comparison
+on a reference are refused, naming the fix. Built.
 
-1. **Empty** (`w["e"] = None`): `staged`, holding one cell `"empty"` (model.md §8).
-2. **A data step:** `completed`; `invalid` (RW1) while its table is only in
-   memory.
-3. **An input is invalid:** `invalid`, "input 'f' is invalid" (RI1). It
-   can't run, and running it runs nothing.
-4. **Its own expression can't work** (its plan has problems, a resource
-   can't be built, it reads a table only in memory): `invalid`, each
-   problem named with its fix.
-5. **A refusal found by running** (a join's repeated key, JN9): `invalid`,
-   kept under the run key it was found for, until the step or an input
-   changes.
-6. **The store holds its current run key:** read off its cells, `failed`
-   when any failed or is blocked ("1 of 3 cells blocked: input 'b' failed
-   (f)"), else `completed`.
-7. **An older output exists:** `stale`, and why: the step changed, its tool
-   changed, an input's data changed, a file changed, the last run was
-   cancelled.
+**One way in:** nothing else answers a question about one step; the
+kernel's and the workflow's per-step getters are core's internals. Built,
+and a test keeps it.
+
+**It holds nothing:** each member is read when asked, from the workflow
+(the recipe) or its kernel (the outputs). Before any kernel exists, through
+the workflow's viewer, so asking never makes a kernel or runs anything
+(D34). Built.
+
+## 5. How a step's status is decided
+
+In this order, every time it's asked (built):
+
+1. **Empty** (`w["e"] = None`): `staged`, holding one cell `"empty"`.
+2. **A data step:** `completed`; `invalid` (RW1) while its table is only in memory.
+3. **An input is invalid:** `invalid`, "input 'f' is invalid" (RI1); running it runs nothing.
+4. **Its own expression can't work** (its plan has problems, a resource can't be built): `invalid`, each problem with its fix.
+5. **A refusal found by running** (a join's repeated key, JN9): `invalid`, kept under that run key until the step or an input changes, or it's cleared.
+6. **The store holds its current run key:** `failed` when any cell failed or is blocked ("1 of 3 cells blocked: input 'b' failed (f)"), else `completed`.
+7. **An older output exists:** `stale`, and why: the step changed, its tool changed, an input's data changed, a file changed, the last run was cancelled.
 8. **Otherwise:** `staged`.
 
-The **run key** is a hash of what the step is (its name, canonical text with
-picks held by row id, its tool's code, the resources it reads, its inputs'
+The **run key** is a hash of what the step is (its name, its canonical text
+with held rows by id, its tool's code, the resources it reads, its inputs'
 spec ids) and what it read (each input's data version, each file's content
-hash). Same key, same output: it never runs twice.
+hash). The same key, the same output: it never runs twice.
 
-## 6. Giving a step its definition
+## 6. The output: data and state
+
+**The output exists from staging; each run overwrites it.**
+
+| The step is | `.output` |
+|---|---|
+| staged | the **planned grid**: the plan's columns and types; rows as far as known (`?` rows, `← p[1]`, when they aren't); every cell `pending` |
+| completed / failed | the run's cells: values; each cell known, failed or blocked |
+| stale | the last output, marked stale, and why |
+| invalid | none: the status says why and how to fix it |
+
+`clear()` puts back the planned grid. The store keeps older outputs by run
+key until cleared, up to its memory limit, so undoing an edit reuses one.
+
+**`.output.data`** is the values as a DataFrame, for the selection: a fetch,
+not a copy; it loads, through the state, only what's asked
+(`w["f"][0:100].output.data` at scale).
+
+**`.output.state`** is the ledger: a mirror of the grid in meaning,
+compressed in storage. For any cell it answers its state, why, the cells it
+came from, and where its value is. It stores only:
+
+| Part | Holds |
+|---|---|
+| chunks | blocks of rows: where they are (memory, disk, both), size, the run that made them |
+| cells | the exceptions (failed, blocked, pending, maybe) and big values (a reference by id, with type, shape, a preview) |
+| lineage | rules, not rows: "row i ← p's row i"; a filter's kept rows; an expand's counts; groups |
+
+**Held or referenced.** A small value (a number, short text, a date, `None`,
+a gap) is held in its chunk; a chunk is in memory while it's used, on disk
+when it isn't. A big or complex value (a DataFrame, an array, an image, long
+text) is stored on its own; the cell holds a reference and a preview. A value
+that can't be saved is memory only, and says so: "not kept: refresh to get it
+again". Never released: the recipe, and a source with no file (written to
+disk when given).
+
+**Today:** outputs are whole tables in memory; the state's exceptions,
+lineage and the planned grid are built; chunks, references, the memory
+limit and paging are target ([plan.md](plan.md), phases 6–7).
+
+## 7. Giving a step its definition
 
 | Written | Makes |
 |---|---|
 | `w["f"] = to_f[mod.map()](w["p"]["temp"])` | a step with that expression, staged; the shorthand opened, its choices said |
 | `w["f"] = "to_f[mod.map()](wf['p']['temp'])"` | the same, from text (what the UI sends) |
-| `w["p"] = df` | a data step: written into its text when small (`core.load_table(data=…)`), else saved to a file |
+| `w["f"] = to_f(temp=w["p"]["temp"])` | the same: a plain call reading the workflow is a step (D38; target, X1) |
+| `w["p"] = df` | a data step: in its text when small (`core.load_table(data=…)`), else written to a file (X16, target) |
 | `w["e"] = None` | the empty step |
-| `w["g"] = w["p"][0:2]["temp"]` | **a linked copy** (blocks.md §1): `core.take[mod.calls.once()](table=wf["p"][0:2]["temp"])`, said: "g ← the cells of wf["p"][0:2]["temp"]: a linked copy (core.take), following them; to copy its recipe instead: w['p'].recipe.expression". When `p` changes, `g` follows on its next run |
-| `w["g"] = w["f"].recipe.expression` | a copy of `f`'s recipe |
+| `w["g"] = w["p"][0:2]["temp"]` | a linked copy (blocks.md §1): `core.take[mod.calls.once()](table=wf["p"][0:2]["temp"])`, said |
+| `w["g"] = w["f"].expression` | a copy of `f`'s expression (today `w["f"].recipe.expression`) |
 
-## 7. Where everything lives, and what is never kept
+## 8. Seeing the canonical form
+
+Every expression is stored in its canonical form, **fully explicit**: which
+cells every binding reads, how many calls, what each argument gets, where the
+output goes (D42). What you wrote and what was said go to the log.
+
+| To see | Write | |
+|---|---|---|
+| a step's canonical form | `w["f"].expression`; printing the step shows it | built as `w["f"].recipe.text` |
+| what you wrote, and how it was opened | the change in `w["f"].history`: `written`, `said` | built (also `.recipe.written`, `.recipe.said`) |
+| an expression's canonical form **before** assigning it | `w.check(expr)`: the canonical form, what would be said, the problems, the planned output; nothing staged | target |
+| both in the UI | the expression as typed, and its canonical form beside it | phase 6 |
+
+## 9. References and the grid
+
+A reference is an address; what it holds is **always a grid of cells**: the
+cells at that address in the current data. Before its step runs, a planned
+grid of pending cells; if it can't run, nothing. How those cells reach a tool
+(a value, a list, a dict, a DataFrame) is [rules.md](rules.md) §0. Cell, row,
+column, block and table are only sizes.
+
+## 10. Where everything lives
 
 ```
 w["f"]  (holds nothing: reads when asked)
   │
-  ├─ the recipe ───── the workflow: name, order, expression, what was said, the log
-  │                    staged state from the types alone (D34)
-  │
-  └─ the outputs ──── the kernel's store, by run key: data, the state table, lineage
-                       a refusal found by running, by run key
+  ├─ the recipe ── the workflow: step name, order, expression, notes, the log      saved as text
+  ├─ the outputs ─ the kernel's store, by run key: data, state; kept refusals        a cache: re-made by running
+  └─ worked out ── status; the plan; the planned grid; a selection's data and state  never stored
 ```
 
-**What the handle reads through:** the workflow's own kernel once it has
-one (`.run()` makes it, D31); before that, the workflow's viewer, which
-reads the staged state from the types alone. So asking `.state`, `.data`
-or `.text` never makes a kernel or runs anything (D34): a workflow built
-and never run has `.state` (staged, its plan) and `.data` `None`.
+The recipe is the truth and is always kept; outputs can be re-made, so
+they're a cache; status and views are worked out, never stored, so nothing
+can disagree with the recipe or the outputs.
 
-**Never kept:** the step state (decided each time, §5), the grid and counts
-(built for the selection asked about), the handle itself. So nothing can
-disagree with the recipe or the outputs.
+## 11. Printing a step (target)
 
-**At scale:** the grid is built for the selection you ask about, so narrow
-first, `w["f"][0:100].state`. Storing the state table compressed (only
-where problems start, ranges, each reason once) is planned
-([cleanup.md](cleanup.md)).
+```
+Step f   2 of 3 in w   completed
+────────────────────────────────────────────────────────────────────
+expression   to_f[mod.calls.each_row(), mod.output.place("row")](temp=wf["p"]["temp"])
+notes        Converts to °F for the US report.
 
-## 8. What it rests on
+output       3 rows × 1 column · 3 known
+     f
+     float (declared and observed)
+  0  50.0
+  1  86.0
+  2  68.0
+```
 
-D10 (staging is assigning), D31 (the handle), D32 (the handle is a pick of
-its workflow; `wf` is the workflow it lands in; isolated), D33/D37 (one
-workflow per kernel, the kernel its parent), D34 (the staged state is the
-workflow's), blocks.md §1 (a pick is an address; a pick assigned as a step
-is a linked copy), model.md §8 (step states; the empty step is staged),
-cleanup.md Q3 (blocked makes a step failed) and Q9 (`.state`), and the
-cleanup items it closed: X9, X10, X12, X17–X24.
+Staged, the table is the planned grid (`· pending`; `?` rows with `← p[1]`;
+an unknown column `?`, with why). Failed cells show `✗` and their reason;
+`None` shows `None`, a gap `·`; big values are shortened. At most 10 rows,
+then `… n more`. Printing never runs anything or makes a kernel.
+
+## 12. Open decisions (owner)
+
+| # | Question | Recommended |
+|---|---|---|
+| O1 | A reference by row number or list: whatever is at those positions now (one rule for every reference), or follow its rows (today, W2, TK6)? | "whatever the current data is" (owner, 2026-12-01), for every reference |
+| O2 | `.output.data` the only path to the values, or also `w["f"].data`? | only `.output.data`: one way in |
+| O3 | `drop` stored as a drop ("all but `k`" when columns are added), or as today's kept columns? | as a drop |
+| O4 | the new selection methods' names: `.to_dict()`, `.to_frame()`, `.each()` | as named |
+| O5 | a refusal lists the lightest fix first: a selection method, then a type, then a verb | yes |
+| O6 | the history's memory limit: a count of entries, or bytes? | a kernel setting |
+
+## 13. What it rests on
+
+D10 (staging is assigning), D31–D32 (the handle; `wf` is the workflow it
+lands in; isolated), D33/D37 (one workflow per kernel, its parent), D34 (the
+staged state needs no kernel), D38 (any spelling that maps to one canonical
+form), D39 (the step object), D40–D42 (the owner's step model, the grid
+conventions, the canonical form always explicit: app-surface.md §9),
+blocks.md §1 (a reference is an address; a reference assigned as a step is a
+linked copy), model.md §8 (step states; the empty step is staged), and the
+cleanup items closed: X9, X10, X12, X17–X25.
