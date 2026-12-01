@@ -182,6 +182,9 @@ class Kernel:
         self.store: Store = store if store is not None else MemoryStore()
         self._plans: dict[str, Plan] = {}          # each step's plan, kept until the workflow changes
         self._hashes: dict[tuple, str] = {}        # a file's contents' hash, by (path, size, change time)
+        # a refusal found by running, by the run key it was found for: the step stays
+        # invalid until something it depends on changes that key (cleanup.md X9)
+        self._refused: dict[str, tuple[tuple[Problem, ...], tuple[str, ...]]] = {}
 
     # ── resources: built from the workflow's specs, on first use ───────────
     def resource(self, name: str) -> Any:
@@ -393,6 +396,9 @@ class Kernel:
                                                            "to a file the step then reads"),),
                 warnings=pl.warnings)
         key = self._run_key(name)
+        if key is not None and key in self._refused:
+            problems, warnings = self._refused[key]
+            return StepState(name, "invalid", problems=problems, warnings=warnings)
         current = self.store.get(key) if key is not None else None
         if current is not None:
             failed = [s for s in current.output.states.values() if s.state == "failed"]
@@ -495,6 +501,9 @@ class Kernel:
                      cancel=cancel, table_id=step.table_id,
                      previous=previous.output if previous is not None else None)
         if result.output is None:
+            key = self._run_key(name)
+            if key is not None:
+                self._refused[key] = (tuple(result.problems), tuple(result.warnings))
             return StepState(name, "invalid", problems=result.problems, warnings=result.warnings)
         self.store.put(Record(self._run_key(name), name, self._spec_id(name),
                               tool_code(e.tool), self._input_versions(name), result.output,

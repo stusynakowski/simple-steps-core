@@ -136,8 +136,8 @@ value on the way in.
 
 **11. A value that holds many things stays one cell** unless you unnest
 it. A list, a dict or a DataFrame returned per row lands as **one cell**:
-`[2.0, 2.0]`, `{"lo": 1.0, "hi": 3.0}`. (A DataFrame per row: **not yet:
-X18**, it crashes today.)
+`[2.0, 2.0]`, `{"lo": 1.0, "hi": 3.0}`, a 2×1 DataFrame. Unnesting a DataFrame
+into rows passes it through as one item, with a warning (R22).
 
 **12. `unnest` is the unit conversion on the way out:** one value →
 many cells.
@@ -165,7 +165,7 @@ the data) and the row bounds:
 | `unnest(into="rows")` | 3 or more | no |
 | `keep_if()` | 0 to 3 | no, but each comes from one row of `p` (a filter's rows can read `p`) |
 | `each_group`, `place("new_row")` | 1 to 3 | no: one per group |
-| `each_group`, `place("group_rows")` | exactly 3 | yes, by rule 10, though the plan doesn't say so yet (**not yet: X19**) |
+| `each_group`, `place("group_rows")` | exactly 3 | yes: a later step can read it row by row with `p` |
 | `once()` | exactly 1 | no |
 | `once()`, `unnest(into="table")` | unknown until it runs | no |
 

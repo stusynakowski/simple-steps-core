@@ -197,9 +197,14 @@ class _Planner:
         """The step whose rows this step's are, one to one: one call per row
         of a whole step, landing on its row, none kept out, none unnested
         into more (Schema.rows_of)."""
-        if source is None or self.calls != "each_row" or source[0].rows is not None:
+        if source is None or source[0].rows is not None:
             return None
         out = {m.word: m for m in self.e.of_class("output")}
+        if (self.calls == "each_group" and "keep_if" not in out and "unnest" not in out
+                and out.get("place", mod.output.place("new_row")).arg("where") == "group_rows"):
+            return source[1].rows_of or source[0].step     # each group's value on its rows (X19)
+        if self.calls != "each_row":
+            return None
         if "keep_if" in out or out.get("place", mod.output.place("row")).arg("where") != "row":
             return None
         if "unnest" in out and out["unnest"].arg("into") in ("rows", "table"):

@@ -472,7 +472,9 @@ class _Runner:
                     cell = table.cell(table.row_number(members[0]), names[0])
                 state = table.state(cell)
                 if state.state in ("failed", "blocked", "pending", "invalid"):
-                    return {}, CellState("blocked", f"{a.param}'s input is {state.state}",
+                    # worded as a step's reasons are, the input first (cleanup.md X17)
+                    how = "failed" if state.state == "failed" else f"is {state.state}"
+                    return {}, CellState("blocked", f"input {pick.step!r} {how} ({a.param})",
                                          came_from=(cell,))
                 value = table.value(cell)
                 if is_gap(value) and state.state == "absent":
@@ -1108,7 +1110,9 @@ def _key(v: Any) -> Any:
 
 
 def _is_kept(v: Any) -> bool:
-    return isinstance(v, tuple) and len(v) == 2 and v[0] == "__kept__"
+    # a value travels as (value, state): its value may be a DataFrame or an array,
+    # which compares element by element, so check it's the marker string first (X18)
+    return isinstance(v, tuple) and len(v) == 2 and isinstance(v[0], str) and v[0] == "__kept__"
 
 
 def _record_items(v: Any) -> dict | None:

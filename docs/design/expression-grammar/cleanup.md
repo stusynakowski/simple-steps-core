@@ -126,7 +126,7 @@ Each piece: a failing test first, the fix, every check, this page and the
 probe brought up to date, then a commit and push.
 
 1. **The D38 test:** §1's 27 cases as a test, so determinism can't regress. **Built** 2026-12-01: `tests/canonical/test_one_canonical_form.py`, 24 cases (the plain calls wait for X1) opened four ways and run.
-2. **X9, X17, X18, X19:** bugs with no choice to make.
+2. **X9, X17, X18, X19:** bugs with no choice to make. **Built** 2026-12-01 (`tests/canonical/test_state_holds.py`): a refusal found by running is kept by its run key on the kernel, so the step stays invalid, its problem said, until its step or inputs change; a blocked cell says "input 'f' failed (f)"; a DataFrame or array returned per row is one cell (the run compared it to a marker string); a group's value placed on its rows has the input's rows, so a later step reads both row by row.
 3. **X10 and the state table** (after Q3, Q9).
 4. **X1–X6:** the type-and-shape table, `auto` on it, the window check, printing (after Q1, Q2).
 5. **X7.**
