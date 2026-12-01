@@ -25,6 +25,7 @@ within the system is better than not knowing: never silence.
 | Page | |
 |---|---|
 | [step.md](step.md) | **the model, the authority**: the concepts, the architecture, the words, the step, its data |
+| [components.md](components.md) | the object model as isolated components: each one's job, what it owns, what it never knows, and how they meet |
 | [rules.md](rules.md) | **the conventions** (§0) and the rules of the grid |
 | [decisions.md](decisions.md) | D0–D45, the owner's decisions |
 | [plan.md](plan.md) | the order of work |

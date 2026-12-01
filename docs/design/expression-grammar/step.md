@@ -228,6 +228,9 @@ uses it; ledgers per step, runs and undo in the chain, the workflow's own
 ledger, and expressions bound to identity are target ([plan.md](plan.md)
 piece 1).
 
+The same architecture, as isolated components (each one's job, what it owns,
+what it never knows): [components.md](components.md).
+
 **The operations, and what each gives back:**
 
 | Operation | From | Gives |
