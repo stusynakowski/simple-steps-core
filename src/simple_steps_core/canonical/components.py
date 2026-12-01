@@ -196,13 +196,18 @@ mod = _Mod()
 
 # ── sources: what a parameter is bound to ───────────────────────────────────
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class Pick:
     """An address: a step, and optionally its row part and column part
     (``wf["p"][rows][columns]``). For now a row part is a row number, a
     range (``0:3``) or a list of row numbers, and a column part a name or a
     list of names; conditions on rows (``cols["n"] > 3``) come with the
-    pick's own piece of work."""
+    pick's own piece of work.
+
+    An address holds no values (blocks.md §1): two picks are equal when they
+    point at the same cells, whatever their class (a step handle, ``w["p"]``,
+    is a pick); it is never iterated, measured or computed with, each refused
+    naming how to read its values or compute on them (cleanup.md X21–X24)."""
 
     step: str
     rows: Any = None
@@ -241,11 +246,43 @@ class Pick:
         from .rows import Condition
         is_columns = isinstance(part, str) or (isinstance(part, list) and part
                                                and all(isinstance(v, str) for v in part))
+        # narrowed, it keeps its class and its workflow: a step's selection is still the step's
         if is_columns and self.columns is None:
-            return Pick(self.step, self.rows, part, self.of)
+            return type(self)(self.step, self.rows, part, self.of)
         if not is_columns and self.rows is None and self.columns is None:
-            return Pick(self.step, part, None, self.of)
+            return type(self)(self.step, part, None, self.of)
         raise TypeError('a pick is wf["step"][rows][columns]: rows first, each part once')
+
+    # ── an address: equal by the cells it points at; never its values ──────
+    def _address(self) -> tuple:
+        return (self.step, self.rows, self.columns)
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Pick):
+            return NotImplemented
+        return self._address() == other._address()
+
+    def __hash__(self) -> int:
+        return hash(self._address())
+
+    def __bool__(self) -> bool:
+        return True
+
+    def _not_values(self, *_: Any) -> Any:
+        raise TypeError(f"{self!r} is an address, not its values: read them from its step, "
+                        f"w[{self.step!r}].data (a DataFrame), in a workflow")
+
+    __iter__ = __len__ = __contains__ = _not_values
+
+    def _not_computed(self, *_: Any) -> Any:
+        raise TypeError(f"{self!r} is an address: compute with a tool, "
+                        f"tool[mod.map()](wf[{self.step!r}][…]), or on its values, "
+                        f"w[{self.step!r}].data; a row condition is written cols[\"x\"] > 3")
+
+    __lt__ = __le__ = __gt__ = __ge__ = _not_computed
+    __add__ = __radd__ = __sub__ = __rsub__ = __mul__ = __rmul__ = _not_computed
+    __truediv__ = __rtruediv__ = __floordiv__ = __rfloordiv__ = _not_computed
+    __mod__ = __rmod__ = __pow__ = __rpow__ = __neg__ = __pos__ = __abs__ = _not_computed
 
     # ── methods on picks: the surface (roadmap phase 4; grammar.md §5) ──────
     def tolist(self, by: Any = None, window: int | None = None) -> Any:

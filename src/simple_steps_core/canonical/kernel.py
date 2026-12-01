@@ -379,6 +379,11 @@ class Kernel:
             if step.source is None:                      # D16: only literals or resources start a workflow
                 return StepState(name, "invalid", problems=(_in_memory(name),))
             return StepState(name, "completed")
+        # an input that can't run: this step can't either, and says which (cleanup.md X20)
+        for r in self._reads(step):
+            if self.state(r).state == "invalid":
+                return StepState(name, "invalid", f"input {r!r} is invalid", problems=(Problem(
+                    "RI1", f"reads {r!r}, which is invalid", f"see why: w[{r!r}].state"),))
         pl = self.plan(name)
         if step.waits_for is not None and not pl.problems:      # D17: staged until its input runs
             return StepState(name, "staged", pl.warnings[0] if pl.warnings else None)
@@ -401,14 +406,24 @@ class Kernel:
             return StepState(name, "invalid", problems=problems, warnings=warnings)
         current = self.store.get(key) if key is not None else None
         if current is not None:
-            failed = [s for s in current.output.states.values() if s.state == "failed"]
+            # read off its cells (cleanup.md X10, Q3): a cell that failed, or is blocked
+            # because an input cell failed, makes the step failed; the commonest reason said
+            from collections import Counter
+            states = list(current.output.states.values())
+            failed = [s for s in states if s.state == "failed"]
+            blocked = [s for s in states if s.state == "blocked"]
+            cells = len(current.output) * len(current.output.names)
+            of = f"of {cells} cell{'s' if cells != 1 else ''}"
             reason = None
             if failed:                                  # the cells' errors, summarised (the app's M12)
-                from collections import Counter
                 why, _ = Counter(s.reason for s in failed).most_common(1)[0]
-                cells = len(current.output) * len(current.output.names)
-                reason = f"{len(failed)} of {cells} cell{'s' if cells != 1 else ''} failed: {why}"
-            return StepState(name, "failed" if failed else "completed", reason,
+                reason = f"{len(failed)} {of} failed: {why}"
+                if blocked:
+                    reason += f"; {len(blocked)} blocked"
+            elif blocked:
+                why, _ = Counter(s.reason for s in blocked).most_common(1)[0]
+                reason = f"{len(blocked)} {of} blocked: {why}"
+            return StepState(name, "failed" if reason else "completed", reason,
                              warnings=current.warnings, problems=current.problems)
         latest = self.store.latest(name)
         if latest is None:

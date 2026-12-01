@@ -120,8 +120,8 @@ def test_x19_a_groups_value_on_its_rows_has_the_inputs_rows():
     k.workflow["p"] = pd.DataFrame({"x": [1.0, 2.0, 3.0], "k": ["a", "b", "a"]})
     k.workflow["g"] = total[mod.input.nest("xs", over="group"), mod.calls.each_group(by=wf["p"]["k"]),
                             mod.output.place("group_rows")](xs=wf["p"]["x"])
-    assert k.workflow["g"].plan.schema.rows_of == "p"
+    assert k.workflow.plan("g").schema.rows_of == "p"
     k.workflow["s"] = share[mod.map()](x=wf["p"]["x"], of=wf["g"]["g"])      # row by row, p beside g
-    assert not k.workflow["s"].problems
+    assert not k.workflow["s"].state.problems
     assert k.run("s").state == "completed"
     assert k.table("s").frame()["s"].tolist() == [0.25, 1.0, 0.75]

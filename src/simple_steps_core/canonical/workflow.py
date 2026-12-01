@@ -375,6 +375,14 @@ class Workflow:
             if getattr(getattr(value, "tool", None), "run_at_declaration", False) \
                     and not reads_workflow(value):
                 value = value.run()                        # D27: what Python does with the line
+        if isinstance(value, Pick):                       # a pick as a step: a linked copy (blocks.md §1)
+            from .text import _pick_text
+            address = Pick(value.step, value.rows, value.columns)
+            value = core.take[mod.calls.once()].declare(table=address)
+            linked = (f"{name} ← the cells of {_pick_text(address)}: a linked copy (core.take), "
+                      f"following them; to copy its recipe instead: w[{address.step!r}].expression",)
+        else:
+            linked = ()
         if isinstance(value, Packed):
             raise ValueError(f"{value.written} packs an argument's cells: it goes in a tool's call, "
                              f"f[mod.map()](xs={value.written}), not as a step")
@@ -401,7 +409,7 @@ class Workflow:
             value = opened.expression
             said = opened.said
         else:
-            said, provisional = (), None
+            said, provisional = linked, None
         step = self._steps.get(name) or _Step(name, self._table_id())
         step.said = tuple(said)
         step.provisional, step.waits_for = provisional, None
@@ -477,6 +485,17 @@ class Workflow:
             self._viewer._changed(name)
 
     # ── the staged state: from the types, no kernel needed (D34) ────────────
+    def _reader(self) -> Any:
+        """What a step's handle reads through: the workflow's own kernel once
+        it has one (its outputs); else the viewer, which reads the staged
+        state from the types alone and makes no kernel (D34)."""
+        if self._own is not None:
+            return self._own
+        if self._viewer is None:
+            from .kernel import Kernel
+            self._viewer = Kernel._viewing(self)
+        return self._viewer
+
     def plan(self, name: str) -> Any:
         """Step *name*'s plan from the types alone: what assigning it gives,
         before anything runs."""
@@ -608,42 +627,41 @@ def _inline_data(value: Any) -> Any:
 
 @dataclass(frozen=True)
 class Step(Pick):
-    """``w["d"]``: a step of a workflow, by name (D31): ``.run()`` on the
-    workflow's own kernel, ``.state``, ``.table``, ``.text``, ``.expression``;
-    and a pick of it, ``w["d"]["x"]``, read within this workflow only (D32)."""
+    """``w["f"]``: a step of its workflow (D31), and a pick of it (D32;
+    step.md). Inside an expression it is the reference, written
+    ``wf["f"]…``; asked anything, it is the step: ``.data`` the values of
+    its selection, ``.state`` what is known about it (before a run, its
+    plan; after, its cells), ``.text``, ``.expression``, ``.said`` its
+    recipe, ``.run()``. Narrowed, ``w["f"][0:2]["x"]``, it is still the
+    step, for those cells. It holds nothing: each is read when asked."""
 
     def run(self) -> Any:
         return self.of.kernel.run(self.step)
 
     @property
-    def state(self) -> str:
-        return self.of.kernel.state(self.step).state
-
-    # its staged state, the workflow's: no kernel needed (D34)
-    @property
-    def plan(self) -> Any:
-        return self.of.plan(self.step)
+    def data(self) -> Any:
+        """The values of this selection now (a DataFrame), the last output's
+        while stale; None before any output."""
+        from .view import data
+        return data(self.of._reader(), self)
 
     @property
-    def problems(self) -> tuple:
-        return self.of.problems(self.step)
+    def state(self) -> Any:
+        """What is known about this selection now (view.State)."""
+        from .view import State
+        return State(self.of._reader(), self)
 
     @property
     def said(self) -> tuple[str, ...]:
         return self.of.said(self.step)
 
     @property
-    def table(self) -> Any:
-        t = self.of.kernel.table(self.step)
-        return None if t is None else t.frame()
-
-    @property
     def text(self) -> str | None:
-        return self.of.kernel.text(self.step)
+        return self.of._reader().text(self.step)
 
     @property
     def expression(self) -> Any:
-        return self.of.kernel.expression(self.step)
+        return self.of._reader().expression(self.step)
 
 
 def _foreign_pick(value: Any, workflow: Workflow, seen: int = 0) -> Pick | None:

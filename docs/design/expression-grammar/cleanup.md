@@ -97,7 +97,7 @@ fits.
 | X10 | **The step says `completed` while every cell is blocked.** `l` reads a step whose cells all failed: its cells are `blocked`, its values `None`, and the step says completed. | The step's state is read off its cells (the state table, §2): Q3. |
 | X11 | **The same data given again counts as new.** Each new DataFrame gets new row ids, so setting `p` back to its first values runs `f` again (records 2 → 3). | Q4. |
 | X12 | **One name, two kinds of thing:** `k.table("p")` is a `Table`; `w["p"].table` is a `DataFrame`. | Q5. |
-| X14 | **An empty step says `staged`,** which elsewhere means "not run yet". | Its own state, `empty`: Q6. |
+| X14 | ~~An empty step says `staged`~~ **Withdrawn:** model.md §8 decides the empty step is `staged`, holding `"empty"`. | — |
 | X15 | **Renaming a step drops its results** (its output column is named after it, so its spec changes); its readers go stale. | Q7. |
 | X16 | **Data given in Python is invalid when big:** 2,000 cells, RW1 "holds a table only in memory" until saved; 1,000 cells is fine. The same action has two outcomes by size. | Q8. |
 | X17 | **Reasons word the same thing two ways:** a blocked cell says "f's input is failed"; a step says "input 'f' isn't current". | One wording, naming the input first: "input 'f' failed". |
@@ -119,7 +119,7 @@ way in, and there is nothing to fix.
 | Q6 | An empty step's state (X14): `empty`? | Yes. |
 | Q7 | Renaming (X15): keep the results, renaming the output column in them, or run again? | **Answered (owner, 2026-12-01): "rename a step shouldn't name the step, keep everything but the name … i like keeping the data".** A rename changes only the name; the kept results stay. Whether the output column keeps its old name, and how readers' references change, to be confirmed when built (piece 9). |
 | Q8 | Big data given in Python (X16): write it to the session's folder at once, so it's usable? | **Decided (owner, 2026-12-01): written to a file at once** (Parquet, in the kernel's data folder; a temporary one until the session is saved), the step loading it by path. |
-| Q9 | The state table's name (§2)? | **Decided (owner, 2026-12-01): `w["f"].states`.** |
+| Q9 | The state table's name (§2)? | **Decided (owner, 2026-12-01): `w["f"].state`**, one object for the step and its cells, the plan folded in ([step.md](step.md) §4). |
 
 ## 6. Order of work
 
@@ -132,3 +132,22 @@ probe brought up to date, then a commit and push.
 4. **X1–X6:** the type-and-shape table, `auto` on it, the window check, printing (after Q1, Q2).
 5. **X7.**
 6. **X11, X12, X14, X15, X16,** each after its question.
+
+## 7. The step object (owner, 2026-12-01: "no more contradictions, no more conflicting code")
+
+**Built** 2026-12-01, documented in [step.md](step.md), tested in
+`tests/canonical/test_step_object.py`: `w["f"]` is the step and, inside an
+expression, the reference to its cells; `.data` and `.state` (one view, the
+plan folded in) replace `.table`, `.plan` and `.problems` on the handle;
+picks equal by address whatever their class, narrowing keeps the step;
+iterating, `len`, `in` and operators refused naming the fix; a step reading
+an invalid input is invalid (RI1) and never crashes; blocked cells make a
+step failed; a pick assigned as a step is a linked copy. Closes X10, X12,
+X20, X21, X22, X23, X24.
+
+| # | Contradiction | Closed by |
+|---|---|---|
+| X21 | `w["p"] == wf["p"]` was `False`; `w["p"]["x"]` lost the handle | address equality on every pick; narrowing keeps its class and workflow |
+| X22 | `w["g"] = w["f"]` stored the step object in a cell | a linked copy, `core.take`, said (blocks.md §1) |
+| X23 | `list(w["p"])` and `"x" in w["p"]` hung | refused, naming `w["p"].data` |
+| X24 | `w["p"]["x"] * 2`, `> 3` gave Python's errors about `Pick` | refused, naming a tool or `.data` |

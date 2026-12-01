@@ -184,17 +184,11 @@ def x11() -> tuple[bool, str]:
 
 
 def x12() -> tuple[bool, str]:
-    """One name, one kind of thing: k.table and w[…].table give the same type."""
+    """One way in: a step's values are w[…].data (a DataFrame); the handle has no .table."""
     k = kernel()
-    a, b = type(k.table("p")).__name__, type(k.workflow["p"].table).__name__
-    return a == b, f"k.table → {a}, w['p'].table → {b}"
-
-
-def x14() -> tuple[bool, str]:
-    """An empty step has its own state, not staged (which means: not run yet)."""
-    k = kernel()
-    k.workflow["e"] = None
-    return k.state("e").state != "staged", k.state("e").state
+    h = k.workflow["p"]
+    return type(h.data).__name__ == "DataFrame" and not hasattr(h, "table"), \
+        f"w['p'].data → {type(h.data).__name__}; .table there: {hasattr(h, 'table')}"
 
 
 def x15() -> tuple[bool, str]:
@@ -251,7 +245,7 @@ def x19() -> tuple[bool, str]:
     k.workflow["p"] = pd.DataFrame({"x": [1.0, 2.0, 3.0], "k": ["a", "b", "a"]})
     k.workflow["g"] = total[mod.input.nest("xs", over="group"), mod.calls.each_group(by=wf["p"]["k"]),
                             mod.output.place("group_rows")](xs=wf["p"]["x"])
-    rows_of = k.workflow["g"].plan.schema.rows_of
+    rows_of = k.workflow.plan("g").schema.rows_of
     return rows_of == "p", f"rows_of={rows_of!r}"
 
 
@@ -269,9 +263,45 @@ def x20() -> tuple[bool, str]:
     return said != "staged" and ran != "completed", f"says {said}; running it: {ran}"
 
 
+def x21() -> tuple[bool, str]:
+    """A step and its pick are equal by address; narrowing keeps the step."""
+    k = kernel()
+    w = k.workflow
+    same = w["p"]["temp"] == wf["p"]["temp"]
+    narrowed = hasattr(w["p"][0:1]["temp"], "data")
+    return same and narrowed, f"equal: {same}; narrowed keeps .data: {narrowed}"
+
+
+def x22() -> tuple[bool, str]:
+    """A pick assigned as a step is a linked copy, never the object stored in a cell."""
+    k = kernel()
+    k.workflow["g"] = k.workflow["p"]["temp"]
+    text = k.text("g") or ""
+    return text.startswith("core.take["), text or "no text: the object was stored in a cell"
+
+
+def x23() -> tuple[bool, str]:
+    """Iterating, len and in on a pick are refused naming .data, never a hang."""
+    k = kernel()
+    try:
+        len(k.workflow["p"])
+    except TypeError as e:
+        return ".data" in str(e), str(e)[:70]
+    return False, "len() answered"
+
+
+def x24() -> tuple[bool, str]:
+    """Operators on a pick are refused naming the fix (a tool, or .data)."""
+    try:
+        wf["p"]["temp"] * 2
+    except TypeError as e:
+        return "a tool" in str(e), str(e)[:70]
+    return False, "computed"
+
+
 PROBES: dict[str, Callable[[], tuple[bool, str]]] = {
     "X1": x1, "X2": x2, "X3": x3, "X4": x4, "X5": x5, "X6": x6, "X7": x7,
-    "X9": x9, "X10": x10, "X11": x11, "X12": x12, "X14": x14, "X15": x15, "X16": x16, "X17": x17, "X18": x18, "X19": x19, "X20": x20,
+    "X9": x9, "X10": x10, "X11": x11, "X12": x12, "X15": x15, "X16": x16, "X17": x17, "X18": x18, "X19": x19, "X20": x20, "X21": x21, "X22": x22, "X23": x23, "X24": x24,
 }
 
 

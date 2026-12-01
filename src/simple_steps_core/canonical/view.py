@@ -1,0 +1,186 @@
+"""What a step's handle shows (step.md): ``w["f"].data``, the values of its
+selection, and ``w["f"].state``, one view of what is known about it, read
+off the workflow and its kernel each time it's asked, never kept.
+
+Before a run, the state is the plan (columns and types from the tools, row
+bounds, every cell ``pending`` when the rows are known in advance); after,
+it is the output's cells; while stale, the last output's, and why. One
+object whose knowledge sharpens (closure.md CL8), not a plan and a state."""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass
+from typing import Any
+
+import pandas as pd
+
+from .table import CellId, Table
+from .types import Column, Rows, schema_of
+
+
+@dataclass(frozen=True)
+class Cell:
+    """One cell's state: what it is, why, and the input cells it came from,
+    each as ``step[row].column``."""
+
+    state: str
+    why: str | None
+    came_from: tuple[str, ...]
+
+
+def selection(kernel: Any, pick: Any) -> tuple[Table | None, list[int], tuple[str, ...]]:
+    """The cells a pick holds now in its step's table: the table (None before
+    any output), its row ids in order, its column names."""
+    from .rows import Condition, evaluate
+    from .run import _names, _row_ids
+    table = kernel.table(pick.step)
+    if table is None:
+        return None, [], ()
+    if isinstance(pick.rows, Condition):
+        inputs = {s: t for s in kernel.steps if (t := kernel.table(s)) is not None}
+        taken = evaluate(pick.rows, table, list(table.row_ids), pick.step, inputs)
+        ids = list(taken.kept)
+    else:
+        ids = _row_ids(pick, table)
+    return table, ids, tuple(_names(pick, table))
+
+
+def data(kernel: Any, pick: Any) -> pd.DataFrame | None:
+    """The values a pick holds now: rows numbered from 0, no ids."""
+    table, ids, names = selection(kernel, pick)
+    if table is None:
+        return None
+    return table.data.loc[ids, list(names)].reset_index(drop=True)
+
+
+class State:
+    """``w["f"].state``: the step (``.step``, ``.why``, ``.problems``,
+    ``.warnings``), its shape (``.columns``, ``.rows``), and its cells
+    (``.grid``, ``.counts``, ``.where(state)``, ``[row, column]``), for the
+    handle's selection."""
+
+    def __init__(self, kernel: Any, pick: Any) -> None:
+        self._kernel, self._pick = kernel, pick
+        st = kernel.state(pick.step)
+        self.step: str = st.state
+        self.why: str | None = st.reason
+        self.problems: tuple = tuple(st.problems)
+        self.warnings: tuple = tuple(st.warnings)
+        self._table, self._ids, self._names = (None, [], ()) if self.step == "invalid" \
+            else selection(kernel, pick)
+        self._has_output = self._table is not None
+
+    # ── the shape ───────────────────────────────────────────────────────────
+    @property
+    def columns(self) -> tuple[Column, ...]:
+        """Each column with its type and how sure: observed in the output when
+        there is a current one, else as planned from the tools."""
+        if self._has_output and self.step in ("completed", "failed"):
+            frame = self._table.data.loc[self._ids, list(self._names)]
+            return tuple(schema_of(frame).columns)
+        schema = self._plan_schema()
+        if schema is None:
+            return ()
+        wanted = self._wanted(tuple(c.name for c in schema.columns))
+        return tuple(c for c in schema.columns if c.name in wanted)
+
+    @property
+    def rows(self) -> Rows | None:
+        """How many rows: exactly, from the output; else the plan's bounds."""
+        if self._has_output and self.step in ("completed", "failed"):
+            return Rows.exactly(len(self._ids))
+        schema = self._plan_schema()
+        return None if schema is None else schema.rows
+
+    # ── the cells ───────────────────────────────────────────────────────────
+    @property
+    def grid(self) -> pd.DataFrame | None:
+        """The selection's cells, each its state's word: the output's (the
+        last one, while stale); before any output, ``pending`` when the rows
+        are known in advance; else None."""
+        if self.step == "invalid":
+            return None
+        if self._has_output:
+            t = self._table
+            ids = {n: t.column_id(n) for n in self._names}
+            return pd.DataFrame({n: [t.state(CellId(t.id, r, c)).state for r in self._ids]
+                                 for n, c in ids.items()})
+        n = self._planned_rows()
+        if n is None:
+            return None
+        rows = list(range(n))
+        taken = self._pick.rows
+        if isinstance(taken, int):
+            rows = [rows[taken]]
+        elif isinstance(taken, tuple):
+            rows = [rows[i] for i in taken]
+        elif isinstance(taken, slice):
+            rows = rows[taken]
+        elif taken is not None:                     # a condition: decided by the data
+            return None
+        return pd.DataFrame({c.name: ["pending"] * len(rows) for c in self.columns})
+
+    @property
+    def counts(self) -> dict[str, dict[str, int]]:
+        """How many cells of each state, per column."""
+        grid = self.grid
+        if grid is None:
+            return {}
+        return {c: dict(Counter(grid[c].tolist())) for c in grid.columns}
+
+    def where(self, state: str) -> pd.DataFrame:
+        """The cells in *state*: row (in the selection), column, why, came from."""
+        out = []
+        grid = self.grid
+        if grid is not None:
+            for c in grid.columns:
+                for i, s in enumerate(grid[c].tolist()):
+                    if s == state:
+                        cell = self[i, c]
+                        out.append((i, c, cell.why, cell.came_from))
+        return pd.DataFrame(out, columns=["row", "column", "why", "came_from"])
+
+    def __getitem__(self, at: tuple[int, str]) -> Cell:
+        row, column = at
+        if not self._has_output:
+            grid = self.grid
+            if grid is None or column not in grid.columns:
+                raise KeyError(f"no cell ({row}, {column!r}): {self._pick.step!r} has no output yet")
+            return Cell(grid[column].iloc[row], None, ())
+        t = self._table
+        cell = CellId(t.id, self._ids[row], t.column_id(column))
+        st = t.state(cell)
+        return Cell(st.state, st.reason, tuple(self._shown(c) for c in t.came_from(cell)))
+
+    def __repr__(self) -> str:
+        head = f"{self._pick.step}: {self.step}" + (f" — {self.why}" if self.why else "")
+        if self.problems:
+            head += "".join(f"\n  {p}" for p in self.problems)
+        grid = self.grid
+        return head if grid is None else f"{head}\n{grid.head(10).to_string()}"
+
+    # ── helpers ─────────────────────────────────────────────────────────────
+    def _plan_schema(self) -> Any:
+        plan = self._kernel.plan(self._pick.step)
+        return plan.schema
+
+    def _wanted(self, names: tuple[str, ...]) -> tuple[str, ...]:
+        c = self._pick.columns
+        return names if c is None else ((c,) if isinstance(c, str) else c)
+
+    def _planned_rows(self) -> int | None:
+        schema = self._plan_schema()
+        if schema is None or schema.rows.at_least != schema.rows.at_most:
+            return None
+        return schema.rows.at_least
+
+    def _shown(self, cell: CellId) -> str:
+        """An input cell as ``step[row].column``, its row as numbered now."""
+        k = self._kernel
+        for name in k.steps:
+            t = k.table(name)
+            if t is not None and t.id == cell.table:
+                number = t.row_number(cell.row)
+                return f"{name}[{number}].{t.name_of(cell.column)}"
+        return f"{cell.table}[?]"

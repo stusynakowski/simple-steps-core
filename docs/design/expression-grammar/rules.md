@@ -241,5 +241,5 @@ shown as one); failed (its call raised: the error is its reason); blocked
 off its cells and its inputs, never kept on the side: staged (not run),
 completed, failed (some cells failed or are blocked, said as "2 of 3 cells
 failed: …"), stale (something it read changed, and why), invalid (refused,
-and why). Each cell's state is in the step's state table, `w["s"].states`
-(decided; **not yet: X10**).
+and why). Each cell's state, and the step's, is in `w["s"].state`
+([step.md](step.md) §4).

@@ -91,7 +91,7 @@ def kernel() -> Kernel:
 def canonical(written) -> str:
     k = kernel()
     k.workflow["s"] = written
-    assert not k.workflow["s"].problems, k.workflow["s"].problems
+    assert not k.workflow["s"].state.problems, k.workflow["s"].state.problems
     return k.text("s")
 
 
