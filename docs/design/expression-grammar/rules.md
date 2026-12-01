@@ -339,5 +339,5 @@ off its cells and its inputs, never kept on the side: staged (not run),
 completed, failed (some cells failed or are blocked, said as "2 of 3 cells
 failed: …"), stale (something it read changed, and why), invalid (refused,
 and why). The step's is its **status** (`w["s"].data.ledger.status`); each
-cell's is its data's **state** (`w["s"].data.state`), shown on the **sheet**
+cell's is kept in its **ledger** (`w["s"].data.ledger.state`), shown on the **sheet**
 ([step.md](step.md) §5; today both are in `w["s"].state`).

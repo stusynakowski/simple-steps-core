@@ -61,8 +61,8 @@ for each cell:
   It isn't a second copy of the data that could disagree with the first.
 
 Superseded by the step's data (D43, [step.md](step.md) §4–§5): the status is
-`w["f"].data.ledger.status`; each cell's state `w["f"].data.state`; the values
-`w["f"].data.values`; what you see `w["f"].data.sheet`.
+`w["f"].data.ledger.status`; each cell's state `w["f"].data.ledger.state`; the
+values, and what you see, `w["f"].data.sheet`.
 
 ## 3. Expressions
 

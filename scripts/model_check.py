@@ -163,7 +163,7 @@ def _():
     return w["p"].step == "p"
 
 
-@claim("step.md §4", "target", "the model's parts: .name, .notes, .expression, .data.ledger, .data.values, .data.sheet")
+@claim("step.md §4", "target", "the model's parts: .name, .notes, .expression, .data.ledger, .data.sheet")
 def _():
     k, w = ws()
     return any(hasattr(w["p"], m) for m in ("name", "notes")) or hasattr(type(w["p"]), "expression") \

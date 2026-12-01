@@ -19,9 +19,8 @@ model**: what the step holds. The methods on each part come next (§12, O8).
 |---|---|
 | a workbook | a **workflow**: steps in order, each reading only the steps before it (a DAG) |
 | a sheet, filled by one formula | a **step**: its **expression** fills its **sheet** |
-| what you see | the **sheet**: values where known, markers where not |
-| what's in the cells | `data.values`: any Python value, a number, an image, a video, a whole grid |
-| `#VALUE!`, `#N/A` | `data.state`: each cell's state, shown on the sheet as `✗`, `· pending`, … |
+| what you see, and what's in the cells | the **sheet**: any Python value, a number, an image, a video, a whole grid; or a reference to one not loaded; or a marker where there's no value |
+| `#VALUE!`, `#N/A` | each cell's state, in the **ledger**, shown on the sheet as `✗`, `· pending`, … |
 | the formula bar, trace precedents and dependents | `data.ledger`: how every cell was made, and where it came from |
 | recalculating | run on request; a kept run reused; what's out of date says why |
 | — | every expression stored in one **canonical form**, so what runs is never ambiguous |
@@ -44,11 +43,10 @@ One word per idea, in code, API and docs; the retired words aren't used.
 | **modifier** | `mod.<class>.<word>(…)` in the brackets; its classes are input, calls, run, output | *orchestration* |
 | **reference** | an address of cells, `wf["p"][rows][columns]`; code calls it a pick | *selection* |
 | **cell, row, column, block, table** | sizes of a grid of cells; a block is any rectangle | |
-| **data** | everything a step made, and everything about it: its ledger, values, state and sheet (§5) | *output*, as a noun |
-| **ledger** | the references and metadata about a step's data: status, plan, runs, how each cell was made, where it came from, where its value is, history; never values (owner, 2026-12-01: this meaning replaces the old engine's, where it was retired) | |
-| **values** | what's loaded in memory now, quick to read | |
-| **state** | each cell's state, a grid the shape of the values | |
-| **sheet** | what you see of a step's data: values where known, markers where not, a header of names and types (owner, 2026-11-23: "one expression mapping from sheet to sheet") | |
+| **data** | everything a step made, and everything about it: its ledger and its sheet (§5) | *output*, as a noun |
+| **ledger** | everything about a step's sheet: its state (each cell's state, loaded or where its value is) and the mappings (how each cell was made, where it came from, where its value is, which run, the plan, the status, the history); never values; it presents the sheet (owner, 2026-12-01: this meaning replaces the old engine's, where it was retired) | |
+| **sheet** | what you see of a step's data, as the ledger presents it: a DataFrame whose cells hold their value (loaded), a reference (not loaded), or a marker (no value), under a header of names and types (owner, 2026-11-23: "one expression mapping from sheet to sheet") | |
+| **state** | a cell's state and why, kept in the ledger; on the sheet as a marker | |
 | **run** | one running of a step and what it made, kept by its run key; the plan is the run that hasn't happened | *output*, *result* |
 | **status** | a step's overview: staged, completed, failed, stale, invalid, and why | step *state* |
 | **cell state** | known, absent, pending, failed, blocked, maybe, invalid | |
@@ -106,10 +104,10 @@ step "f"                                     w["f"]
 │   └── reads            the steps it reads                                         [worked out]
 │
 └── data                 WHAT IT MADE, AND EVERYTHING ABOUT IT
-    ├── ledger           references and metadata, never values: tables (§5)        [store, recipe]
-    ├── values           what's loaded now: a DataFrame                             [memory]
-    ├── state            each cell's state: a DataFrame the shape of the values     [worked out]
-    └── sheet            what you see: values + state, laid out                     [worked out]
+    ├── ledger           the sheet's state and the mappings, never values: it       [memory; store, recipe]
+    │                    presents the sheet (§5)
+    └── sheet            what's presented, and what's loaded: a DataFrame of        [memory]
+                         values, references and markers
 ```
 
 **One object, two roles, by where it's written** ([rules.md](rules.md) §0):
@@ -145,43 +143,88 @@ target. The methods on each part: the next model (O8).
 | `w["f"].notes` | — |
 | `w["f"].expression` (`.written`, `.text`, `.said`, `.reads`, …) | `w["f"].recipe` (`.expression`, `.text`, `.written`, `.said`, `.reads`, `.section`) |
 | `w["f"].data.ledger.status` | `w["f"].state` (`.step`, `.why`, `.problems`, `.warnings`) |
-| `w["f"].data.ledger` tables | the plan, kept runs, lineage, exceptions and the log exist; not as these tables |
-| `w["f"].data.values` | `w["f"].data` (a DataFrame) |
-| `w["f"].data.state` | `w["f"].state.grid` |
-| `w["f"].data.sheet` | — |
+| `w["f"].data.ledger.state` | the exceptions in a run's table; `w["f"].state.grid` |
+| the ledger's other tables | the plan, kept runs, lineage and the log exist; not as these tables |
+| `w["f"].data.sheet` | `w["f"].data` (a DataFrame of values only: no references or markers) |
 | a step's history | `w["f"].history` |
 
-## 5. The data
+## 5. The data: the ledger presents the sheet
 
 ```
 w["f"].data
-├── ledger           references and metadata: never values
-│   ├── status       the step: status · why · problems · warnings               [worked out]
-│   ├── runs         each run, and the plan (the run that hasn't happened):     [store]
-│   │                current or not · stale because · when · how long · counts ·
-│   │                refused, and why
-│   ├── read         per run, the steps it read: the version read, changed since?
-│   ├── columns      per run: name · type · declared / observed / unknown, and why ·
-│   │                how it's made (the value, a key, an item, a table's column,
-│   │                kept, a group key, given) · its sources and scope
-│   ├── rows         per run: each row's call
-│   ├── calls        per run: each call's reads · outcome · why · attempts · time
+├── ledger           everything about the sheet, never values                      [memory; store, recipe]
+│   ├── state        the sheet's state: each cell's state and why · loaded, or not
+│   ├── storage      where each value is: memory, disk, a file, by id; chunks of rows,
+│   │                big values with type, size and a preview
+│   ├── rows         each row's call
+│   ├── calls        each call's reads · outcome · why · attempts · time
 │   │                (failed, dropped, blocked and slow calls each a record; the rest summarised)
-│   ├── cells        per run: only the exceptions, a state and why
-│   ├── storage      per run: where the values are (memory, disk, a file), each chunk
-│   │                of rows and each big value, with size and a preview
-│   └── history      the step's changes and runs: kind · version · as written · canonical ·
-│                    said · run · who · when, up to a memory limit                [recipe + store]
-├── values           the current run's loaded cells: a DataFrame                   [memory]
-├── state            each cell's state: a DataFrame the shape of the values        [worked out]
-└── sheet            what you see                                                   [worked out]
+│   ├── columns      each column's name · type · declared / observed / unknown, and why ·
+│   │                how it's made (the value, a key, an item, a table's column, kept, a group
+│   │                key, given) · its sources and scope
+│   ├── read         what each run read: the steps, their versions, changed since?
+│   ├── runs         each run, and the plan (the run that hasn't happened): current or not ·
+│   │                stale because · when · how long · counts · refused, and why
+│   ├── status       the step: status · why · problems · warnings                  [worked out]
+│   └── history      each change and run: kind · version · as written · canonical · said ·
+│                    run · who · when, up to a memory limit
+│
+└── sheet            the current sheet, as the ledger presents it: a DataFrame       [memory]
+                     each cell: its value (loaded) · a reference (not loaded) · a marker (no value)
 ```
 
-### The ledger: tables
+**The sheet is what's there; the ledger is how to reach and understand it**
+(owner, 2026-12-01: "the ledger will contain the sheet state; the ledger
+will be used to present the current sheet"). To see what's there, look at the
+sheet; to know why, where it came from, or where the rest is, ask the ledger.
 
-**Every part of the ledger is a table, a DataFrame**, keyed so they join:
-rows by their row number, steps by name, runs by their run key; core's ids
-stay hidden. So anything pandas does works on it:
+### The sheet
+
+A DataFrame: what's presented, and what's in memory. Nothing is held twice.
+
+| Part | Holds |
+|---|---|
+| columns | each column's name; a column not yet known is `?` |
+| the header's second line | each column's type, how sure and why (`sheet.attrs["columns"]`) |
+| index | each row's label: its row number, or `?` with where it would come from (`? ← p[1]`) |
+| each cell | **its value**, loaded: the Python object itself; or **a reference**: a value not loaded, or too big to hold inline (where it is, its type, size, a preview), opened on request; or **a marker**, a small object, never text: `Pending`, `Failed(why)`, `Blocked(why)`, `Maybe`, `Gap`, `Unknown(why)` |
+| the status line | the step's status and why (`sheet.attrs["status"]`) |
+
+```
+w["v"].data.sheet                       # completed: a step whose cells hold images
+
+        frame                           label
+        Image (declared)                str (observed)
+0       <Image 1920×1080>               "cat"
+1       Ref(image 7c2e…, 6.2 MB)        "dog"            ← not loaded: opened on request
+2       ✗ OSError: corrupt file         · blocked
+```
+
+### How the ledger presents it
+
+For each cell of the current run, the ledger's state decides what the sheet
+shows:
+
+| The ledger's state for the cell | The sheet shows |
+|---|---|
+| pending, failed, blocked, maybe, a gap | a marker |
+| known, and loaded | the value |
+| known, not loaded (on disk, in a file, big) | a reference |
+
+| When | The ledger | The sheet |
+|---|---|---|
+| staged | the plan's cells, all pending; `?` rows and columns with why | markers, laid out as the plan says |
+| a call finishes | its cells' state set; its values stored | those cells become their values, or `✗` |
+| memory is needed | a cell becomes "not loaded"; its storage kept | that cell becomes a reference |
+| a reference is opened | the value loaded; "loaded" | the reference becomes the value |
+| an input changes | the run marked stale, and why | the same cells, under "stale: …" |
+| `clear()` | back to the plan | back to markers |
+
+### The ledger: small, always in memory
+
+**Every part of the ledger is a table, a DataFrame**, keyed so they join (rows
+by row number, steps by name, runs by run key; core's ids hidden), so
+anything pandas does works on it:
 
 ```python
 calls = w["f"].data.ledger.calls
@@ -189,17 +232,24 @@ calls[calls.outcome == "failed"].groupby("why").size()       # failures by reaso
 w["f"].data.ledger.columns.query("certainty == 'unknown'")   # what isn't known yet, and why
 ```
 
+It stays small because it stores **rules and exceptions, not one entry per
+cell**: for a 10-million-row step with 200 failures, `rows` is a rule ("row
+i ← call i"), `calls` is 200 records and a summary, `state` holds 200
+exceptions. A table is written out in full only when asked, for the cells
+asked (`w["f"].data[0:100].ledger.rows`).
+
 **The plan is a run that hasn't happened:** its row in `runs` is `plan`, its
 `columns` have declared types, its `calls` are all `pending` and say what
 they'll read. "Planned vs got" is two rows of the same tables.
 
 **Navigating narrows the tables:** a selection (`w["f"].data[0:10]`,
-`w["f"].data.where(state="failed")`) narrows every table to its cells;
-choosing a run narrows them to that run; the current run is the default.
+`w["f"].data.where(state="failed")`) narrows every table, and the sheet, to
+its cells; choosing a run narrows them to that run; the current run is the
+default (the methods model, O8).
 
 **Two kinds of reference live in the ledger:** **lineage** (in `columns`,
-`rows` and `calls`), from a cell to the cells it was made from; **storage**,
-to where its value is.
+`rows`, `calls`), from a cell to the cells it was made from; **storage**, to
+where its value is.
 
 **How any cell was made** is always these, read together:
 
@@ -210,29 +260,17 @@ value(row r, column c)  =  made_c( tool( arguments( call(r) ) ) )
 `call(r)` from `rows`; `arguments` from the expression's references × the
 call's scope, read from the steps at the versions in `read`; `tool` from the
 expression; `made_c` from `columns`. Built: rows' calls and columns' sources
-(as lineage). Target: how each column is made, the call records, the tables
-themselves, and keeping the versions read reachable.
+(as lineage). Target: how each column is made, the call records, the tables,
+keeping the versions read reachable.
 
-**At scale** the tables are built when asked, for the selection asked, from
-the ledger's compact form (rules, exceptions, summaries), never kept at full
-size. Narrow first.
-
-### Values, state and sheet
-
-| | Is | Stored |
-|---|---|---|
-| **values** | the current run's loaded cells, a DataFrame. A small value (a number, short text, a date, `None`, a gap) is held in its chunk; a big or complex one (a DataFrame, an array, an image, a video, a grid) is stored on its own, and loads when opened. What isn't loaded is found through the ledger's storage, or re-made by running | in memory, partly or wholly |
-| **state** | each cell's state, a DataFrame the shape of the values: from its call's outcome and its value | worked out |
-| **sheet** | what you see, and the first thing the UI shows: a header (each column's name and type, and why if unknown), then the rows, each cell showing its value or `· pending`, `✗` and why, `~ maybe`, `None`, a gap, a big value shortened | worked out, a page at a time |
-
-A value that can't be saved is memory only, and says so: "not kept: refresh
-to get it again". Never released: the recipe, and a source with no file
-(written to disk when given).
+A value that can't be saved is memory only, and its storage says so: "not
+kept: refresh to get it again". Never released: the recipe, and a source with
+no file (written to disk when given).
 
 **Today:** a run's values are a whole table in memory; lineage, the
-exceptions, the plan and the planned grid are built; the tables, chunks,
-references, the memory limit and paging are target ([plan.md](plan.md),
-phases 6–7).
+exceptions, the plan and the planned grid are built; the ledger's tables,
+references, markers, the memory limit and paging are target
+([plan.md](plan.md), phases 6–7).
 
 ### Before a run: only what's known
 
@@ -326,10 +364,11 @@ column, block and table are only sizes.
 w["f"]  (holds nothing: reads when asked)
   │
   ├─ the recipe ─── the workflow: name, order, expression, notes, the log           saved as text
-  ├─ the runs ───── the kernel's store, by run key: the ledger's run tables,        a cache: re-made by running
-  │                 the values on disk; kept refusals
-  ├─ in memory ──── values: the chunks and big values loaded now                   released when memory is needed
-  └─ worked out ─── status; the plan; state; the sheet                             never stored
+  ├─ the ledger ─── in memory, always: the sheet's state and the mappings;          small: rules and exceptions
+  │                 each run's part kept in the kernel's store, by run key
+  ├─ the sheet ──── in memory: the loaded values, references, markers              released to references when memory is needed
+  ├─ the values ─── on disk or in files, by the ledger's storage                   a cache: re-made by running
+  └─ worked out ─── status; the plan                                               never stored
 ```
 
 The recipe is the truth and is always kept; runs can be re-made, so they're a
@@ -350,10 +389,13 @@ step is staged), and the cleanup items closed: X9, X10, X12, X17–X25.
 ## 11. Decided in review (owner, 2026-12-01)
 
 - The step holds `name`, `notes`, `expression` and `data`; `data` holds the
-  `ledger`, `values`, `state` and `sheet` (D43). "Output" isn't used as a
-  noun: a step's data, a run.
-- The ledger and the values are DataFrames, reached through the hierarchy.
-- The sheet is what you see, and the first thing the UI shows of a step.
+  `ledger` and the `sheet` (D43). "Output" isn't used as a noun: a step's
+  data, a run.
+- The sheet is what you see, and the first thing the UI shows of a step: a
+  DataFrame of its loaded values, references to values not loaded, and
+  markers where there's no value.
+- The ledger holds the sheet's state and the mappings, never values; it
+  presents the sheet. Its parts are DataFrames, reached through the hierarchy.
 - Re-running only the failed cells, `run(only="failed")`: yes, planned.
 - Typing over a computed cell: refused; only its expression changes it
   (methods that add to a step may come later).
@@ -372,4 +414,4 @@ step is staged), and the cleanup items closed: X9, X10, X12, X17–X25.
 | O7 | A refusal is two things today: some make the step `invalid` with the problem on it; others, found opening a shorthand (R5, R6, R8), raise an error at assignment and no step is made. One way? | always kept on the step as `invalid`, with the problem and its fix, as Excel keeps a formula showing `#NAME?`; only Python's own errors raise |
 | O8 | The methods model: what you call on each part (selecting, `where`, choosing a run, pinning, comparing, opening a cell, `w.check`) | the next model, after this one |
 
-O2 (the path to the values) is closed by D43: `w["f"].data.values`.
+O2 (the path to the values) is closed by D43: the values are in `w["f"].data.sheet`.
