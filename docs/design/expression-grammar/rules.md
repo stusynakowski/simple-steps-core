@@ -266,7 +266,7 @@ keeps the rows where the tool says `True` (2 rows here). With
 
 ## 6. Grid to grid: the shape of the output, known before running
 
-**14. Core knows the output's shape before it runs.** Its plan says the
+**14. Core knows the shape of what a step makes before it runs.** Its plan says the
 columns, their types, how sure it is (declared by the tool, or observed in
 the data) and the row bounds:
 
@@ -338,5 +338,6 @@ shown as one); failed (its call raised: the error is its reason); blocked
 off its cells and its inputs, never kept on the side: staged (not run),
 completed, failed (some cells failed or are blocked, said as "2 of 3 cells
 failed: …"), stale (something it read changed, and why), invalid (refused,
-and why). The step's is its **status**; each cell's is in its output's
-**state** ([step.md](step.md) §4–§6; today both are in `w["s"].state`).
+and why). The step's is its **status** (`w["s"].data.ledger.status`); each
+cell's is its data's **state** (`w["s"].data.state`), shown on the **sheet**
+([step.md](step.md) §5; today both are in `w["s"].state`).

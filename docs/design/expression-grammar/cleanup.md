@@ -60,8 +60,9 @@ for each cell:
 - It's a **view**, made from what's already kept (states, lineage, the plan).
   It isn't a second copy of the data that could disagree with the first.
 
-Superseded by the owner's step model (D40, [step.md](step.md) §4–§6): the step's
-overview is `.status`; the grid and the ledger are `.output.state`; the values `.output.data`.
+Superseded by the step's data (D43, [step.md](step.md) §4–§5): the status is
+`w["f"].data.ledger.status`; each cell's state `w["f"].data.state`; the values
+`w["f"].data.values`; what you see `w["f"].data.sheet`.
 
 ## 3. Expressions
 
@@ -153,7 +154,7 @@ X20, X21, X22, X23, X24.
 | X22 | `w["g"] = w["f"]` stored the step object in a cell | a linked copy, `core.take`, said (blocks.md §1) |
 | X23 | `list(w["p"])` and `"x" in w["p"]` hung | refused, naming `w["p"].data` |
 | X24 | `w["p"]["x"] * 2`, `> 3` gave Python's errors about `Pick` | refused, naming a tool or `.data` |
-| X25 | **The same question in three places:** `k.text`/`w.text`/`w["f"].text`, `k.plan`/`w.plan`, `k.state` (a `StepState`) and `w["f"].state` (a `State`), `w.problems`, `w.said`, `k.table`/`w["f"].data`, `k.run`/`w["f"].run()`, `k.steps`/`w.steps` | one way in: the step's `.recipe`, `.state`, `.data`, `.history`, `.run()`; the rest core's internals ([step.md](step.md) §3) |
+| X25 | **The same question in three places:** `k.text`/`w.text`/`w["f"].text`, `k.plan`/`w.plan`, `k.state` (a `StepState`) and `w["f"].state` (a `State`), `w.problems`, `w.said`, `k.table`/`w["f"].data`, `k.run`/`w["f"].run()`, `k.steps`/`w.steps` | one way in: the step's `.recipe`, `.state`, `.data`, `.history`, `.run()`; the rest core's internals ([step.md](step.md) §4) |
 | X26 | **Columns unknown until a run are shown as none:** a dict unnested into columns has no columns in its status before running; the plan knows "unknown until it runs" | said, with why ([plan.md](plan.md) piece 7) |
 | X27 | **An observed type erases the declared one:** `-> Optional[float]` with a `None` returned is observed as `float`; in the data the `None` shows as `NaN` | both kept, both shown; `None` distinct from a gap (piece 7) |
 | X28 | **Zero rows erase the plan's types:** a filter keeping no rows reports its columns' types as unknown | the plan's types kept (piece 7) |
