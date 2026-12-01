@@ -3,7 +3,7 @@
 > **From simple-steps-core, 2026-12-01**, for the app's plan
 > `docs/dev_plan/142-core-2.0.md` (written 2026-11-30). Since 142 was written
 > the owner decided D0–D13 in core's
-> [app-surface.md §9](../expression-grammar/app-surface.md) (core
+> [decisions.md](../expression-grammar/app-surface.md) (core
 > `core-handover`, `829bdaf`). 142's structure stands; these are the changes
 > that bring it in line, section by section.
 
@@ -106,7 +106,7 @@ reading of tools.
   `table-tools` as an acceptance test; a workflow declared whole (D12).
 - Add the principle (every step is one canonical expression; shorthands
   open into it) and D0, D1, D2, D4, D6, D7, D10, D11, D12, D13 to the
-  **Decided** table (sources: core's app-surface.md §9).
+  **Decided** table (sources: core's decisions.md).
 - §0's "pieces 1–2 built" names `read` "for shorthand and longhand": add
   that every shorthand is stored as its canonical expression.
 

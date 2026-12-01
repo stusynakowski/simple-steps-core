@@ -5,10 +5,10 @@ on branch `core-handover` is released (1.0.x) and the app runs on it: read
 [docs/design/](docs/design/) before changing code. The new core (2.0): its model and words are
 [docs/design/expression-grammar/step.md](docs/design/expression-grammar/step.md), its conventions
 [rules.md](docs/design/expression-grammar/rules.md) §0, its order of work
-[plan.md](docs/design/expression-grammar/plan.md). The old engine (1.x, what the app runs
-until 2.0): its model and words are in [docs/design/model.md](docs/old/1.x/model.md), its order
-of work [docs/design/plan.md](docs/old/1.x/plan.md). Decisions are in
-[docs/design/decisions.md](docs/old/1.x/decisions.md). What the app needs from
+[plan.md](docs/design/expression-grammar/plan.md). Its decisions are
+[decisions.md](docs/design/expression-grammar/decisions.md); the user docs
+[docs/guide.md](docs/guide.md) and [docs/reference.md](docs/reference.md). The old engine
+(1.x, what the app runs until 2.0) is in [docs/old/1.x/](docs/old/1.x/). What the app needs from
 core is [docs/design/core-asks/](docs/design/core-asks/). Superseded pages are in
 [docs/old/](docs/old/): background, not the rules. That includes phase 4's plan
 and the app's move onto core, both finished.
@@ -26,7 +26,7 @@ input for this work. Read it; don't edit it.
 - Extras live under a namespace and are never hashed.
 - Restructuring keeps the tests green. Each behaviour change is confirmed with
   the owner, in small pieces, before it lands.
-- Use the words in model.md §2 (1.x) and, for the new core, step.md §2; none of the retired ones.
+- Use the words in step.md §2 (the new core) and docs/old/1.x/model.md §2 (1.x); none of the retired ones.
 
 ## Commands
 

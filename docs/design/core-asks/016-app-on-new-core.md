@@ -9,7 +9,7 @@
 ## What changed since the app wrote this
 
 The asks were written against app-surface.md at `8c56cef`. Since then the
-owner decided the model the app will use (app-surface.md §9, D28–D45); read
+owner decided the model the app will use (decisions.md, D28–D45); read
 the new core's **[guide](../../guide.md)** and **[reference](../../reference.md)**
 first. The changes that touch these asks:
 
@@ -121,7 +121,7 @@ whole `_LOAD_ORDER` on any submodule import.
 
 **Ask:** the language layer (components, text, `read`, conditions, plan from
 schemas, the catalog's description, the messages) importable with no pandas,
-with a test that says so (app-surface.md §9 piece 4). Concretely:
+with a test that says so (decisions.md piece 4). Concretely:
 
 - a lazy top-level `__init__` (PEP 562 `__getattr__`);
 - `simple_steps_core.lang` (pure) and `simple_steps_core.engine` (data,

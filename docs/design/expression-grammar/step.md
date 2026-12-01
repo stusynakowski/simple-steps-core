@@ -657,7 +657,7 @@ lands in; isolated), D33/D37 (one workflow per kernel, its parent), D34 (the
 staged state needs no kernel), D38 (any spelling that maps to one canonical
 form), D39 (the step object), D40–D43 (the owner's step model, the grid
 conventions, the canonical form always explicit, the step's data:
-app-surface.md §9), §0, carried from blocks.md §1 (a reference is an address; a reference
+decisions.md), §0, carried from blocks.md §1 (a reference is an address; a reference
 assigned as a step is a linked copy), model.md §8 (step states; the empty
 step is staged), and the cleanup items closed: X9, X10, X12, X17–X25.
 

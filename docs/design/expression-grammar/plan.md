@@ -4,8 +4,7 @@
 sort out the dev plan exactly").* What is being built is defined in
 [step.md](step.md) (the model) and [rules.md](rules.md) (the conventions);
 the contradictions found are in [cleanup.md](cleanup.md), each with a probe
-(`scripts/contradictions.py`). This page supersedes the order in
-[app-surface.md](app-surface.md) §10 and cleanup.md §6, which stay as the
+(`scripts/contradictions.py`). This page supersedes [the order of work as it was](../../old/new-core/app-surface-order-of-work.md) and cleanup.md §6, which stay as the
 record of what was built.
 
 **Every piece:** a failing test first; the change; every check
@@ -40,7 +39,7 @@ items X9, X10, X12, X17–X25. Every check green: see the roadmap's count.
 | **10** | **Re-run only what failed:** `w["f"].run(only="failed")` keeps the good cells and calls the failed ones again, one output (the app's K15) | — | — |
 | **8** | **The words:** "result" → "output" in core's docstrings, comments and messages (the save report says "an output"). **Built** 2026-12-01 | — | — |
 
-Then the phases from [app-surface.md](app-surface.md) §10, unchanged in
+Then the phases from [the order of work as it was](../../old/new-core/app-surface-order-of-work.md), unchanged in
 scope:
 
 | Phase | What | Built on |
