@@ -5,7 +5,9 @@
 > migrating this"*). 1.x built them as **stages** ([model.md](../model.md),
 > 2026-11-17); the new core calls them **sections**: "group" is group-by
 > (`group(by=…)`), and "staging" is assigning a step to the workflow.
-> The app may keep saying "group" in its UI.
+> The app may keep saying "group" in its UI. **Built** 2026-12-01: the calls are
+> methods of the workflow (`w.section(…)`), running them the kernel's
+> (`k.run_section`, `k.section_state`).
 
 ## 1. What a section is
 

@@ -346,6 +346,7 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
     workflow = {"format": FORMAT, "next_table": kernel._next_table, "steps": steps, "records": records,
                 "resources": sorted(kernel.resources), "specs": specs,
                 "changes": kernel.workflow._changes,
+                "sections": kernel.workflow.sections,
                 # its history (D35): every change, in order, with who made it
                 "version": kernel.workflow.version,
                 "log": [{"version": e.version, "kind": e.kind, "step": e.step, "written": e.written,
@@ -403,6 +404,7 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
     k = Kernel(tools=tools, resources=resource_types, loaded=loaded, live=resources)
     for name, changes in w.get("changes", {}).items():  # a workflow's changes to ready-made ones
         k.workflow._changes[name] = changes
+    k.workflow._sections = {s: list(ms) for s, ms in w.get("sections", {}).items()}
     from .workflow import LogEntry
     k.workflow._log = [LogEntry(e["version"], e["kind"], e["step"], e["written"], e["canonical"],
                                 tuple(e["said"]), tuple(tuple(p) for p in e["problems"]), e["by"], e["at"])

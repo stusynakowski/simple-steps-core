@@ -31,6 +31,7 @@ states: lineage names ids, so they are part of what a result was made from.
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import inspect
 from collections.abc import Callable, Iterable, Mapping
@@ -409,20 +410,70 @@ class Kernel:
         return StepState(name, "stale", self._why_stale(name, latest), warnings=pl.warnings)
 
     # ── running ─────────────────────────────────────────────────────────────
+    def run_section(self, name: str) -> dict[str, StepState]:
+        """Section *name*'s steps, in order, and only them (the app's C54):
+        an input outside it is read as it is, a stale one said; one that
+        never ran stops its reader, named (owner, 2026-12-01, D7)."""
+        members = self.workflow.sections.get(name)
+        if members is None:
+            raise KeyError(f"no section {name!r}: the sections are "
+                           f"{', '.join(self.workflow.sections) or 'none'}")
+        self._as_read = True                             # every input read as it is, its version kept
+        try:
+            return {m: self.run(m, only=frozenset(members)) for m in members}
+        finally:
+            self._as_read = False
+
+    def section_state(self, name: str) -> dict[str, Any]:
+        """Section *name* read as one big step: its worst step's state, which
+        of its steps need a run, and the step it ends with."""
+        members = self.workflow.sections[name]
+        states = {m: self.state(m).state for m in members}
+        worst = ("invalid", "failed", "stale", "staged", "completed")
+        return {"state": next(s for s in worst if s in states.values()),
+                "needs_run": [m for m, s in states.items() if s != "completed"],
+                "ends_with": members[-1]}
+
     def run(self, name: str, *, on_event: Callable[[Event], None] | None = None,
-            cancel: Cancel | None = None) -> StepState:
+            cancel: Cancel | None = None, only: frozenset | None = None) -> StepState:
         """Make *name* current: first whatever it reads that isn't, then it,
         unless the store already holds its result (model.md §8.1)."""
         step = self._step(name)
         if step.data is not None:
             return self.state(name)
+        said: list[str] = []
         for upstream in self._reads(step):
+            if only is not None and upstream not in only:      # outside the section: as it is (D7)
+                as_read, self._as_read = getattr(self, "_as_read", False), False
+                try:
+                    up_state = self.state(upstream).state         # judged strictly: is it stale?
+                finally:
+                    self._as_read = as_read
+                if self.table(upstream) is None:
+                    return StepState(name, "staged", f"its input {upstream!r} never ran: run it, or "
+                                                     f"the section that holds it")
+                if up_state == "stale":
+                    said.append(f"{name!r} read {upstream!r}, which is stale")
+                continue
             if self.state(upstream).state in ("stale", "staged"):
-                up = self.run(upstream)
+                up = self.run(upstream, only=only)
                 if up.state not in ("completed", "failed"):
                     return StepState(name, "stale", f"its input {upstream!r} is {up.state}")
+        if said:
+            st = self._run_once(name, on_event=on_event, cancel=cancel)
+            return dataclasses.replace(st, warnings=tuple(st.warnings) + tuple(said))
+        return self._run_once(name, on_event=on_event, cancel=cancel)
+
+    def _run_once(self, name: str, *, on_event: Callable[[Event], None] | None = None,
+                  cancel: Cancel | None = None) -> StepState:
+        """Run *name* itself, its inputs as they are now."""
+        step = self._step(name)
         st = self.state(name)
-        if st.state != "stale" and st.state != "staged":
+        if getattr(self, "_as_read", False) and st.state == "stale":
+            key = self._run_key(name)                      # as read: done already under this key?
+            if key is not None and self.store.get(key) is not None:
+                return st
+        elif st.state != "stale" and st.state != "staged":
             return st
         e, _ = self._resolved(step)
         inputs = {s: self.table(s) for s in self._reads(step)}
@@ -623,6 +674,11 @@ class Kernel:
                 out.append((s, data_version(st.data)))
                 continue
             current = self._current(s)
+            if current is None and getattr(self, "_as_read", False):
+                latest = self.store.latest(s)              # as it is, stale (D7): the version read
+                if latest is not None:
+                    out.append((s, data_version(latest.output)))
+                    continue
             if current is None:
                 return None                                 # an input isn't current
             out.append((s, data_version(current.output)))

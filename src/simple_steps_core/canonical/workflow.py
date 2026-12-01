@@ -65,6 +65,7 @@ class Workflow:
         self.version = 0                           # one per change, each logged (D35)
         self._log: list[LogEntry] = []
         self._by = "python"                        # who makes changes now (D36)
+        self._sections: dict[str, list[str]] = {}  # each section's steps (sections.md)
 
     @property
     def steps(self) -> tuple[str, ...]:
@@ -204,6 +205,7 @@ class Workflow:
         names = [n for n in self._steps if n != name]
         names.insert(position, name)
         self._steps = {n: self._steps[n] for n in names}
+        self._join_if_inside(name)
         self._tell(names[0])
 
     def move(self, name: str, index: int) -> None:
@@ -213,6 +215,7 @@ class Workflow:
         names = list(self._steps)
         if not -len(names) <= index < len(names):
             raise IndexError(f"no position {index}: the workflow has {len(names)} steps")
+        was = names.index(name)
         names.remove(name)
         names.insert(index % (len(names) + 1), name)
         at = {n: i for i, n in enumerate(names)}
@@ -222,6 +225,9 @@ class Workflow:
                     raise ValueError(f"cannot move {name!r} to position {index}: {n!r} reads {r!r}, "
                                      f"which would come after it")
         self._steps = {n: self._steps[n] for n in names}
+        if names.index(name) != was:                  # the same place keeps it (owner, 2026-11-30)
+            self._leave_section(name)
+            self._join_if_inside(name)
         self._tell(names[0])
         self._record("move", name, f"w.move({name!r}, {index})")
 
@@ -237,11 +243,12 @@ class Workflow:
                              f"{'it' if len(readers) == 1 else 'them'} first, or force=True")
         first = next(iter(self._steps))
         del self._steps[name]
+        said = self._leave_section(name)
         if self._steps:
             self._tell(first)
         for k in self._kernels:
             k._plans = {}
-        self._record("remove", name, f"w.remove({name!r}{', force=True' if force else ''})")
+        self._record("remove", name, f"w.remove({name!r}{', force=True' if force else ''})", said)
 
     def __delitem__(self, name: str) -> None:
         self.remove(name)
@@ -266,8 +273,70 @@ class Workflow:
             st.held = {}                             # held again in its tables, by the kernel
         step.name = new
         self._steps = {(new if n == old else n): st for n, st in self._steps.items()}
+        self._sections = {s: [new if m == old else m for m in ms] for s, ms in self._sections.items()}
         self._tell(next(iter(self._steps)))
         self._record("rename", new, f"w.rename({old!r}, {new!r})")
+
+    # ── sections (sections.md; the app's M6) ────────────────────────────────
+    @property
+    def sections(self) -> dict[str, list[str]]:
+        """Each section's steps, in order; the sections in the order they start."""
+        at = {n: i for i, n in enumerate(self._steps)}
+        ordered = {s: sorted(ms, key=at.__getitem__) for s, ms in self._sections.items() if ms}
+        return dict(sorted(ordered.items(), key=lambda kv: at[kv[1][0]]))
+
+    def section(self, name: str, *, first: str, last: str) -> None:
+        """Steps *first* to *last* as one section, *name* (a name again
+        replaces it); a step is in one section only."""
+        names = list(self._steps)
+        for s in (first, last):
+            self._step(s)
+        i, j = names.index(first), names.index(last)
+        if i > j:
+            raise ValueError(f"section {name!r}: {first!r} comes after {last!r} (first after last)")
+        members = names[i:j + 1]
+        for m in members:
+            other = self.section_of(m)
+            if other is not None and other != name:
+                raise ValueError(f"{m!r} is already in section {other!r}; a step is in one section")
+        self._sections[name] = members
+        self._record("section", name, f"w.section({name!r}, first={first!r}, last={last!r})")
+
+    def unsection(self, name: str) -> None:
+        """Section *name* removed; its steps stay."""
+        if name not in self._sections:
+            raise KeyError(f"no section {name!r}: the sections are {', '.join(self._sections) or 'none'}")
+        del self._sections[name]
+        self._record("unsection", name, f"w.unsection({name!r})")
+
+    def rename_section(self, old: str, new: str) -> None:
+        if old not in self._sections:
+            raise KeyError(f"no section {old!r}")
+        if new in self._sections:
+            raise ValueError(f"section {new!r} already exists")
+        self._sections = {(new if s == old else s): ms for s, ms in self._sections.items()}
+        self._record("rename_section", new, f"w.rename_section({old!r}, {new!r})")
+
+    def section_of(self, step: str) -> str | None:
+        return next((s for s, ms in self._sections.items() if step in ms), None)
+
+    def _leave_section(self, step: str) -> tuple[str, ...]:
+        s = self.section_of(step)
+        if s is None:
+            return ()
+        self._sections[s] = [m for m in self._sections[s] if m != step]
+        if not self._sections[s]:                    # its last step: the section goes, said
+            del self._sections[s]
+            return (f"section {s!r} removed with its last step, {step!r}",)
+        return ()
+
+    def _join_if_inside(self, step: str) -> None:
+        names = list(self._steps)
+        i = names.index(step)
+        if 0 < i < len(names) - 1:
+            before, after = self.section_of(names[i - 1]), self.section_of(names[i + 1])
+            if before is not None and before == after:
+                self._sections[before].append(step)
 
     def run_all(self) -> None:
         """Every step, in order, on the workflow's own kernel."""
@@ -462,14 +531,14 @@ class Workflow:
                 self._by = before
         return client()
 
-    def _record(self, kind: str, name: str, written: str | None) -> None:
+    def _record(self, kind: str, name: str, written: str | None, said: tuple = ()) -> None:
         import time
         self.version += 1
         staged = name in self._steps
         self._log.append(LogEntry(
             self.version, kind, name, written,
             self.text(name) if staged else None,
-            self.said(name) if staged else (),
+            (self.said(name) if staged else ()) + tuple(said),
             tuple((p.condition, p.message, p.fix) for p in self.problems(name)) if staged else (),
             self._by, time.time()))
 
