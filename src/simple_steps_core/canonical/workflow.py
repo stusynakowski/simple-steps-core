@@ -178,6 +178,97 @@ class Workflow:
             return self.loaded[name].spec(name, self._changes.get(name))
         return None
 
+    # ── editing (the app's M7; owner, 2026-12-01: methods of the workflow) ──
+    def insert(self, index: int, name: str, value: Any) -> None:
+        """A new step *name* at position *index* (negative from the end),
+        never before a step it reads."""
+        if name in self._steps:
+            raise ValueError(f"{name!r} already exists: assign to replace it, or move it")
+        position = index if index >= 0 else len(self._steps) + 1 + index
+        if not 0 <= position <= len(self._steps):
+            raise IndexError(f"no position {index}: the workflow has {len(self._steps)} steps")
+        parsed = value
+        if isinstance(value, str):
+            from .surface import read
+            parsed = read(value, {**self.tools, **self.resource_tools()})
+        before = set(list(self._steps)[:position])
+        later = [s for s in _steps_read(parsed) if s in self._steps and s not in before]
+        if later:
+            raise ValueError(f"cannot insert {name!r} at position {index}: it reads {later[0]!r}, "
+                             f"which would come after it")
+        self._kind = "insert"
+        try:
+            self[name] = value
+        finally:
+            del self._kind
+        names = [n for n in self._steps if n != name]
+        names.insert(position, name)
+        self._steps = {n: self._steps[n] for n in names}
+        self._tell(names[0])
+
+    def move(self, name: str, index: int) -> None:
+        """Step *name* to position *index*, never before a step it reads,
+        never after one that reads it."""
+        self._step(name)
+        names = list(self._steps)
+        if not -len(names) <= index < len(names):
+            raise IndexError(f"no position {index}: the workflow has {len(names)} steps")
+        names.remove(name)
+        names.insert(index % (len(names) + 1), name)
+        at = {n: i for i, n in enumerate(names)}
+        for n in names:
+            for r in _steps_read(self._steps[n]):
+                if r in at and at[r] > at[n]:
+                    raise ValueError(f"cannot move {name!r} to position {index}: {n!r} reads {r!r}, "
+                                     f"which would come after it")
+        self._steps = {n: self._steps[n] for n in names}
+        self._tell(names[0])
+        self._record("move", name, f"w.move({name!r}, {index})")
+
+    def remove(self, name: str, *, force: bool = False) -> None:
+        """Step *name* removed; refused while other steps read it, naming
+        them. ``force=True`` removes it anyway: each reader is then invalid,
+        naming it."""
+        self._step(name)
+        readers = [n for n, st in self._steps.items() if n != name and name in _steps_read(st)]
+        if readers and not force:
+            raise ValueError(f"cannot remove {name!r}: {', '.join(map(repr, readers))} "
+                             f"read{'s' if len(readers) == 1 else ''} it. Remove or rename "
+                             f"{'it' if len(readers) == 1 else 'them'} first, or force=True")
+        first = next(iter(self._steps))
+        del self._steps[name]
+        if self._steps:
+            self._tell(first)
+        for k in self._kernels:
+            k._plans = {}
+        self._record("remove", name, f"w.remove({name!r}{', force=True' if force else ''})")
+
+    def __delitem__(self, name: str) -> None:
+        self.remove(name)
+
+    def rename(self, old: str, new: str) -> None:
+        """Step *old* is now *new*: every pick that reads it is rewritten
+        (``wf["old"]["old"]``, its column named after it, becomes
+        ``wf["new"]["new"]``). Its output column is named after it, so it
+        runs again."""
+        step = self._step(old)
+        if not (isinstance(new, str) and new.isidentifier()):
+            raise ValueError(f"a step's name is a Python name, not {new!r}")
+        if new in self._steps:
+            raise ValueError(f"{new!r} already exists")
+        for st in self._steps.values():
+            if st.expression is not None:
+                st.expression = _renamed(st.expression, old, new)
+            if st.provisional is not None:
+                st.provisional = _renamed(st.provisional, old, new)
+            if st.waits_for == old:
+                st.waits_for = new
+            st.held = {}                             # held again in its tables, by the kernel
+        step.name = new
+        self._steps = {(new if n == old else n): st for n, st in self._steps.items()}
+        self._tell(next(iter(self._steps)))
+        self._record("rename", new, f"w.rename({old!r}, {new!r})")
+
     def run_all(self) -> None:
         """Every step, in order, on the workflow's own kernel."""
         for name in self.steps:
@@ -201,7 +292,7 @@ class Workflow:
             self._set(name, value)
         finally:
             self._tell(name)
-        self._record("set", name, written)
+        self._record(getattr(self, "_kind", "set"), name, written)
 
     def _set(self, name: str, value: Any) -> None:
         import pandas as pd
@@ -543,3 +634,73 @@ def _written(value: Any) -> str | None:
 
 def _settings_text(settings: dict) -> str:
     return ", ".join(f"{k}={v!r}" for k, v in settings.items())
+
+
+def _all_picks(value: Any, depth: int = 0):
+    """Every pick in *value* (an expression, a shorthand, a step), and the
+    steps its row conditions read, as picks."""
+    import dataclasses
+    from .rows import RowOf
+    if depth > 60 or value is None or isinstance(value, (str, bytes, int, float, bool)):
+        return
+    if isinstance(value, Pick):
+        yield value
+        if value.rows is not None:
+            yield from _all_picks(value.rows, depth + 1)
+        return
+    if isinstance(value, RowOf):
+        yield Pick(value.step)
+        return
+    if isinstance(value, Tool) or isinstance(value, type):
+        return
+    if isinstance(value, _Step):
+        yield from _all_picks(value.expression if value.expression is not None else value.provisional,
+                              depth + 1)
+        return
+    if isinstance(value, dict):
+        for v in value.values():
+            yield from _all_picks(v, depth + 1)
+        return
+    if isinstance(value, (list, tuple, set, frozenset)):
+        for v in value:
+            yield from _all_picks(v, depth + 1)
+        return
+    if dataclasses.is_dataclass(value):
+        for f in dataclasses.fields(value):
+            yield from _all_picks(getattr(value, f.name), depth + 1)
+
+
+def _steps_read(value: Any) -> set[str]:
+    return {p.step for p in _all_picks(value)}
+
+
+def _renamed(value: Any, old: str, new: str, depth: int = 0) -> Any:
+    """*value* with every read of step *old* made a read of *new*; a pick's
+    column named after the step (its output) renamed with it."""
+    import dataclasses
+    from .rows import RowOf
+    if depth > 60 or value is None or isinstance(value, (str, bytes, int, float, bool)):
+        return value
+    if isinstance(value, Pick):
+        if value.step != old:
+            rows = _renamed(value.rows, old, new, depth + 1)
+            return value if rows is value.rows else dataclasses.replace(value, rows=rows)
+        cols = value.columns
+        cols = new if cols == old else tuple(new if c == old else c for c in cols) \
+            if isinstance(cols, tuple) else cols
+        return Pick(new, _renamed(value.rows, old, new, depth + 1), cols, value.of)
+    if isinstance(value, RowOf):
+        return RowOf(new) if value.step == old else value
+    if isinstance(value, (Tool, type)):
+        return value
+    if isinstance(value, dict):
+        return {k: _renamed(v, old, new, depth + 1) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(_renamed(v, old, new, depth + 1) for v in value)
+    if dataclasses.is_dataclass(value):
+        changes = {f.name: _renamed(getattr(value, f.name), old, new, depth + 1)
+                   for f in dataclasses.fields(value) if f.init}
+        if all(changes[k] is getattr(value, k) for k in changes):
+            return value
+        return dataclasses.replace(value, **changes)
+    return value
