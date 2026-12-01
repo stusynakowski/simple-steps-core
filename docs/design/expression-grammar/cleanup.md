@@ -5,7 +5,7 @@ working so hard on. start to hash out the contradictions such that the
 expressions and state management are idiot proof", and "i need the state
 table".*
 
-Every item here was found by running the core, not by reading it. Each has a
+The rules these fixes bring core in line with are [rules.md](rules.md). Every item here was found by running the core, not by reading it. Each has a
 probe in [`scripts/contradictions.py`](../../../scripts/contradictions.py)
 that prints **OPEN** while core still contradicts itself and **DONE** once
 it doesn't. Fixes land one piece at a time, each confirmed first
@@ -69,12 +69,13 @@ Its name (Q9, decided): **`w["f"].states`** for the grid; `w["f"].plan`
 |---|---|---|
 | X1 | **A plain call with a pick runs the function on the `Pick` object.** `to_f(temp=wf["p"]["temp"])` raises "unsupported operand type(s) for *: 'Pick' and 'int'"; a tool that doesn't do arithmetic returns garbage silently. As text it's refused. | D38: a call with any `wf[…]`/`res[…]` argument is a step, opened by the type-and-shape table below; a call with only values runs (D1). |
 | X2 | **`auto` ignores a `DataFrame` parameter given by keyword.** `describe[mod.auto()](df=wf["p"])` is refused (RP1); with a one-column table it chose `map` and every cell failed. | `auto` uses the same table, however the argument is bound. |
-| X3 | **`auto` with a `list` parameter on a column calls once per row,** each call getting the whole column: `mean` gives `[20.0, 20.0]`. | One call with the whole column: `[20.0]`. |
+| X3 | **`auto` with a `list` parameter on a column calls once per row,** each call getting the whole column: `mean` gives `[20.0, 20.0]`. It also contradicts grammar.md H6 ("a list parameter given single values implies a collapse"). | One call with the whole column: `[20.0]`. |
 | X4 | **One fixed cell, called once, is refused** (R15: "a cell per row, and there is one call in all"). | Allowed: one cell is one value. |
 | X5 | **A window passes the plan and then every cell fails.** `scale[mod.rolling(n=2)](…)` gives `x: float` a list. | The plan checks what each call will be given against the parameter's type: refused when written, "x takes a float; rolling(2) gives it a list of 2". |
 | X6 | **A canonical expression with no modifiers prints as `show(x=…)`,** which the reader refuses: its text doesn't read back. | Print every expression with brackets, `show[()](…)`, so it reads back and is then refused for the right reason (RF1). |
 | X7 | **`load_table(data={…})` is accepted, then fails when run** ("the JSON object must be str"). | Refused when written, naming the fix: JSON text, or assign the DataFrame. |
 | X8 | **A tool returning a list, called on a column:** `auto` chooses `expand` (each item its own row), while `map` keeps the list in the cell. | Q2. |
+| X18 | **A DataFrame (or array) in a tuple crashes the run.** A tool returning a DataFrame per row with `place("row")` or `unnest(into="rows")`, or once with no unnest, raises "The truth value of a DataFrame is ambiguous" inside the engine (`run.py` `_is_kept` compares the first item to a string). Not a failed cell, a crash. Found 2026-12-01 writing [rules.md](rules.md). | A DataFrame lands as one cell, like any value (rules.md rule 11). |
 
 The type-and-shape table (D38, X1–X4): accepted only when exactly one reading
 fits.
@@ -100,6 +101,7 @@ fits.
 | X15 | **Renaming a step drops its results** (its output column is named after it, so its spec changes); its readers go stale. | Q7. |
 | X16 | **Data given in Python is invalid when big:** 2,000 cells, RW1 "holds a table only in memory" until saved; 1,000 cells is fine. The same action has two outcomes by size. | Q8. |
 | X17 | **Reasons word the same thing two ways:** a blocked cell says "f's input is failed"; a step says "input 'f' isn't current". | One wording, naming the input first: "input 'f' failed". |
+| X19 | **A group's value placed on its rows doesn't say its rows are the input's.** `each_group` + `place("group_rows")` gives exactly `p`'s 3 rows, but its plan has no `rows_of`, so a later step can't read it row by row with `p`. | `rows_of` the input (rules.md rule 14). |
 
 X13 (`k.state` exists, `w.state` doesn't) was withdrawn: `w["f"].state` is the
 way in, and there is nothing to fix.
@@ -124,7 +126,7 @@ Each piece: a failing test first, the fix, every check, this page and the
 probe brought up to date, then a commit and push.
 
 1. **The D38 test:** §1's 27 cases as a test, so determinism can't regress.
-2. **X9, X17:** bugs with no choice to make.
+2. **X9, X17, X18, X19:** bugs with no choice to make.
 3. **X10 and the state table** (after Q3, Q9).
 4. **X1–X6:** the type-and-shape table, `auto` on it, the window check, printing (after Q1, Q2).
 5. **X7.**

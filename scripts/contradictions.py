@@ -223,9 +223,41 @@ def x17() -> tuple[bool, str]:
     return reason.startswith("input 'f'"), f"a blocked cell says {reason!r}"
 
 
+@simple_step_tool
+def frame_of(temp: float) -> pd.DataFrame:
+    return pd.DataFrame({"v": [temp, temp]})
+
+
+@simple_step_tool
+def total(xs: list[float]) -> float:
+    return sum(xs)
+
+
+def x18() -> tuple[bool, str]:
+    """A DataFrame returned per row lands as one cell; the run never crashes."""
+    k2 = Kernel(tools=[*TOOLS, frame_of])
+    k2.workflow["p"] = pd.DataFrame({"temp": [10.0, 30.0]})
+    k2.workflow["t"] = frame_of[mod.calls.each_row(), mod.output.place("row")](temp=wf["p"]["temp"])
+    try:
+        k2.run("t")
+    except Exception as e:                       # noqa: BLE001
+        return False, f"the run crashes: {type(e).__name__}: {str(e)[:50]}"
+    return k2.state("t").state == "completed", k2.state("t").state
+
+
+def x19() -> tuple[bool, str]:
+    """A group's value placed on its rows: its plan says its rows are the input's."""
+    k = Kernel(tools=[*TOOLS, total])
+    k.workflow["p"] = pd.DataFrame({"x": [1.0, 2.0, 3.0], "k": ["a", "b", "a"]})
+    k.workflow["g"] = total[mod.input.nest("xs", over="group"), mod.calls.each_group(by=wf["p"]["k"]),
+                            mod.output.place("group_rows")](xs=wf["p"]["x"])
+    rows_of = k.workflow["g"].plan.schema.rows_of
+    return rows_of == "p", f"rows_of={rows_of!r}"
+
+
 PROBES: dict[str, Callable[[], tuple[bool, str]]] = {
     "X1": x1, "X2": x2, "X3": x3, "X4": x4, "X5": x5, "X6": x6, "X7": x7,
-    "X9": x9, "X10": x10, "X11": x11, "X12": x12, "X14": x14, "X15": x15, "X16": x16, "X17": x17,
+    "X9": x9, "X10": x10, "X11": x11, "X12": x12, "X14": x14, "X15": x15, "X16": x16, "X17": x17, "X18": x18, "X19": x19,
 }
 
 
