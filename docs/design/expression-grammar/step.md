@@ -156,6 +156,25 @@ hash). The same key, the same output: it never runs twice.
 | stale | the last output, marked stale, and why |
 | invalid | none: the status says why and how to fix it |
 
+**The staged output shows only what is known to be true** (owner,
+2026-12-01: "we can only fill in what we know to be true for the staged
+representation, and fill in unknown, and a way to represent it"). Every fact
+is either known or explicitly unknown, with why:
+
+| Fact | Known | Unknown |
+|---|---|---|
+| rows | exactly n (numbered); or bounds, each row that may exist a `?` row with where it would come from (`← p[1]`), `…` when there's no upper bound | "decided when it runs", and why |
+| a column | its name, its type and how sure (declared, stated, observed) | a known name with `?` for its type, and why ("untyped tool: add `-> float`") |
+| more columns | — | one `?` column: "the keys of the dict `record` returns" |
+| a cell | `pending`: its row and column are known, a value will be there | `maybe`: its row may not exist; nothing drawn where rows or columns aren't known |
+
+Shape is decided by the canonical form and the tools' types, never by the
+shorthand (rules.md §6's table of row bounds). An unknown is made known by a
+type (`-> float`, a `TypedDict`) or a written `mod.output.expect(rows=…,
+columns=…)`. After the run, the same layout fills in, so what was promised
+and what arrived line up. Built: the exact case; the bounded and unknown
+cases and the reasons are target ([plan.md](plan.md) pieces 1, 7).
+
 `clear()` puts back the planned grid. The store keeps older outputs by run
 key until cleared, up to its memory limit, so undoing an edit reuses one.
 
@@ -263,6 +282,14 @@ then `… n more`. Printing never runs anything or makes a kernel.
 | O4 | the new selection methods' names: `.to_dict()`, `.to_frame()`, `.each()` | as named |
 | O5 | a refusal lists the lightest fix first: a selection method, then a type, then a verb | yes |
 | O6 | the history's memory limit: a count of entries, or bytes? | a kernel setting |
+| O7 | A refusal is two things today: some make the step `invalid` with the problem on it; others, found opening a shorthand (R5, R6, R8), raise an error at assignment and no step is made. One way? | always kept on the step as `invalid`, with the problem and its fix, as Excel keeps a formula showing `#NAME?`; only Python's own errors (a bad call to `mod.…`) raise |
+
+**Decided in review (owner, 2026-12-01):** re-running only the failed cells,
+`w["f"].run(only="failed")`: yes, planned. Typing over a computed cell:
+refused; only its expression changes it (methods that add to a step may come
+later). Tools with side effects (a write, or a read of something not in its
+inputs): later; until then tools are assumed pure and `refresh()` covers a
+hidden read. A workflow used as a tool: not yet.
 
 ## 13. What it rests on
 

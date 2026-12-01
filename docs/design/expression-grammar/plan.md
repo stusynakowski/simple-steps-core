@@ -9,7 +9,9 @@ the contradictions found are in [cleanup.md](cleanup.md), each with a probe
 record of what was built.
 
 **Every piece:** a failing test first; the change; every check
-(`.venv/bin/python scripts/sweep.py`); the docs brought in line (this page,
+(`.venv/bin/python scripts/sweep.py`) and the model check
+(`scripts/model_check.py`: every claim step.md and rules.md make, run; a
+piece that builds a target flips its claim to built); the docs brought in line (this page,
 step.md or rules.md, cleanup.md, the roadmap's test count); the 500-example
 stress test before pushing a change in behaviour; then commit and push. A
 behaviour change waits for the owner's answer to the decision it names.
@@ -34,6 +36,8 @@ items X9, X10, X12, X17–X25. Every check green: see the roadmap's count.
 | **5** | **References:** one rule for every reference, or numbers and lists following their rows | — | O1 |
 | **6** | **Data:** the same data given again keeps its row ids (Q4); a big DataFrame written to a file at once (Q8); a rename keeps the output, its column renamed (W8); `drop` stored as a drop | X11, X15, X16 | O3 |
 | **7** | **Unknowns shown:** columns unknown until a run said, and why; observing never erases a declared type (`Optional[float]` stays); zero rows keep the plan's types | X26, X27, X28 | — |
+| **9** | **Refused one way:** every refusal kept on the step as `invalid`, never raised at assignment | — | O7 |
+| **10** | **Re-run only what failed:** `w["f"].run(only="failed")` keeps the good cells and calls the failed ones again, one output (the app's K15) | — | — |
 | **8** | **The words:** "result" → "output" in core's docstrings, comments and messages (the save report says "an output"). **Built** 2026-12-01 | — | — |
 
 Then the phases from [app-surface.md](app-surface.md) §10, unchanged in
@@ -59,3 +63,7 @@ planned until the owner decides:
 | re-running only the failed cells of a step (the app's K15) | — |
 | how a column's values are shown (decimals, dates) | number formats |
 | copying a step under a new name | copy a sheet |
+| tools with side effects declared (`effects=True`): never reused, never run while staging | — |
+| a workflow used as a tool | `LAMBDA` |
+| checks on values (`temp` between −50 and 60) | data validation |
+| named inputs for what-if | named cells |
