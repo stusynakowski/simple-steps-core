@@ -60,8 +60,8 @@ for each cell:
 - It's a **view**, made from what's already kept (states, lineage, the plan).
   It isn't a second copy of the data that could disagree with the first.
 
-Names to confirm (Q9): `w["f"].state_table` for the grid, `w["f"].plan`
-(exists) for the column-level plan.
+Its name (Q9, decided): **`w["f"].states`** for the grid; `w["f"].plan`
+(exists) stays the column-level plan; `w["f"].table` the DataFrame.
 
 ## 3. Expressions
 
@@ -86,7 +86,7 @@ fits.
 | a column | `list[…]` | one call, the whole column | `nest(all)`, `once()` |
 | the table, `wf["p"]` | `DataFrame` | one call, the table | `nest(all, form="table")`, `once()` (+ `unnest(into="table")` when it returns one) |
 | the table | several single values | each row, by name | `each_row` (R2) |
-| any | none, or `Any` | **refused**, naming the readings that fit (Q1) | |
+| any | none, or `Any` | **refused**, naming the readings that fit (Q1, decided) | |
 
 ## 4. State
 
@@ -108,15 +108,15 @@ way in, and there is nothing to fix.
 
 | # | Question | Recommended |
 |---|---|---|
-| Q1 | When two readings fit, refuse naming both, or choose by a fixed rule and say so? (The grammar's README says "writes the most likely and says so"; D38's test says one form.) | Refuse for a plain call (X1); keep "choose and say" only where a verb is written, so the verb is what you chose. |
-| Q2 | A list-returning tool on a column (X8): a list in each cell, or each item its own row? | A list in the cell for a plain call and `map`; `expand` only when written. |
-| Q3 | A step with blocked cells (X10): `failed`, or a state of its own, `blocked`? | `failed`, with the reason "2 of 2 cells blocked: input 'f' failed", so there's one state to look for. |
+| Q1 | When two readings fit, refuse naming both, or choose by a fixed rule and say so? (The grammar's README says "writes the most likely and says so"; D38's test says one form.) | **Decided (owner, 2026-12-01): refuse, naming both.** A plain call is accepted only when exactly one reading fits; a written verb is what you chose, and keeps its rules. |
+| Q2 | A list-returning tool on a column (X8): a list in each cell, or each item its own row? | **Open (owner: "not sure").** Until decided, `auto` keeps choosing `expand`, and a plain call with a list-returning tool is refused, naming both readings (Q1's rule). |
+| Q3 | A step with blocked cells (X10): `failed`, or a state of its own, `blocked`? | **Decided (owner, 2026-12-01): `failed`**, with the reason "2 of 2 cells blocked: input 'f' failed": one state to look for; the state table shows which cells failed and which are blocked. |
 | Q4 | The same data given again (X11): keep the row ids when the shape is unchanged, so results are reused? | Yes, when the columns and the row count match. |
 | Q5 | `k.table` vs `w[…].table` (X12)? | `w["p"].table` the DataFrame (what people want); the Table with its ids and states through the state table (§2); `k.table` kept for core's own use. |
 | Q6 | An empty step's state (X14): `empty`? | Yes. |
 | Q7 | Renaming (X15): keep the results, renaming the output column in them, or run again? | Keep them: a rename changes no value. |
 | Q8 | Big data given in Python (X16): write it to the session's folder at once, so it's usable? | Yes: written to the session's data folder when given; the step loads it by path. |
-| Q9 | The state table's name (§2)? | `w["f"].state_table`. |
+| Q9 | The state table's name (§2)? | **Decided (owner, 2026-12-01): `w["f"].states`.** |
 
 ## 6. Order of work
 
