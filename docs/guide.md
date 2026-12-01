@@ -32,7 +32,7 @@ The structure that keeps it simple:
 
 ```python
 from simple_steps_core.engine import Kernel
-from simple_steps_core.lang import Catalog, simple_step_tool, load_table, mod
+from simple_steps_core.lang import Catalog, simple_step_tool, load_table, mod, wf
 
 @simple_step_tool
 def to_f(temp: float) -> float:
@@ -51,24 +51,30 @@ and return value let Simple Steps know what a step will make before it runs.
 
 ```python
 w["p"] = load_table("readings.csv")          # a step that loads data
-w["f"] = to_f(temp=w["p"]["temp"])           # a step that converts every row's temp
+w["f"] = to_f(temp=wf["p"]["temp"])           # a step that converts every row's temp
 ```
 
 Assigning a step **stages** it: nothing runs yet, but its sheet already shows
-what it will make (§4). `w["p"]["temp"]` is a **reference**: the `temp` column
-of step `p`. Data you already have in Python can be a step too:
+what it will make (§4). `wf["p"]["temp"]` is a **reference**: the `temp` column
+of step `p`.
+
+**`wf` is to a step's expression what `self` is to a method:** the generic
+name for "the workflow this step is in". Inside an expression, write
+`wf["p"]`; your workflow's own name works too (`w["p"]` means the same and is
+stored as `wf["p"]`). Outside an expression, to look at or run a step, use
+your workflow: `w["f"].run()`, `w["f"].data.sheet`. Data you already have in Python can be a step too:
 `w["p"] = my_dataframe`.
 
 A step can be written several ways; they all mean the same thing, and
 Simple Steps stores one exact form, the **canonical form**:
 
 ```python
-w["f"] = to_f(temp=w["p"]["temp"])                 # a plain call
-w["f"] = to_f[mod.map()](w["p"]["temp"])          # with how it's applied written
-w["f"].expression.written     # 'to_f(temp=w["p"]["temp"])'          what you wrote
+w["f"] = to_f(temp=wf["p"]["temp"])                 # a plain call
+w["f"] = to_f[mod.map()](wf["p"]["temp"])          # with how it's applied written
+w["f"].expression.written     # 'to_f(temp=wf["p"]["temp"])'         what you wrote
 w["f"].expression.text        # 'to_f[mod.calls.each_row(), mod.output.place("row")](temp=wf["p"]["temp"])'
 w["f"].expression.said        # ('one call per row: to_f takes one value, and temp is a column', …)
-w.check(to_f(temp=w["p"]["temp"]))    # the same, without assigning: what it would make
+w.check(to_f(temp=wf["p"]["temp"]))    # the same, without assigning: what it would make
 ```
 
 When something could mean two things, Simple Steps doesn't guess: the step is
@@ -122,17 +128,18 @@ A step's **status** is one of: `staged` (not run), `completed`, `failed`
 ## 5. Referring to cells
 
 ```python
-w["p"]["temp"]                  # a column
-w["p"][0]                       # a row
-w["p"][0:10]["temp"]            # rows 0–9 of a column
-w["p"][0]["temp"]               # one cell
-w["p"][["temp", "city"]]        # several columns
-w["p"][cols["temp"] > 20]       # the rows where temp > 20
+wf["p"]["temp"]                 # a column
+wf["p"][0]                      # a row
+wf["p"][0:10]["temp"]           # rows 0–9 of a column
+wf["p"][0]["temp"]              # one cell
+wf["p"][["temp", "city"]]       # several columns
+wf["p"][cols["temp"] > 20]      # the rows where temp > 20
 ```
 
 Rows come first, then columns. A reference always points at cells of an
-earlier step. Put a reference on its own, and it becomes a step showing
-those cells, kept up to date: `w["hot"] = w["p"][cols["temp"] > 30]`.
+earlier step. The same selection works on your workflow to look at cells:
+`w["p"][0:10]["temp"].data.sheet`. Put a reference on its own, and it becomes a step showing
+those cells, kept up to date: `w["hot"] = wf["p"][cols["temp"] > 30]`.
 
 ## 6. How a function gets its cells
 
@@ -158,10 +165,10 @@ returns a DataFrame once makes the step's whole sheet.
 **Reducing** many cells to one:
 
 ```python
-w["total"] = total(xs=w["p"]["temp"])                       # one cell: the sum of the column
-w["by_city"] = total[mod.collapse(by="city")](w["p"]["temp"])   # one row per city
-w["share"] = to_share[mod.transform(by="city")](w["p"]["temp"]) # each row its city's value
-w["rolling"] = mean[mod.rolling(n=3)](w["p"]["temp"])        # each row its last 3
+w["total"] = total(xs=wf["p"]["temp"])                       # one cell: the sum of the column
+w["by_city"] = total[mod.collapse(by="city")](wf["p"]["temp"])   # one row per city
+w["share"] = to_share[mod.transform(by="city")](wf["p"]["temp"]) # each row its city's value
+w["rolling"] = mean[mod.rolling(n=3)](wf["p"]["temp"])        # each row its last 3
 ```
 
 **When it's ambiguous**, the step says both readings and the lightest fix,
@@ -228,7 +235,7 @@ memory is needed. A large table doesn't load until you look at part of it;
 ## 10. Changing things, and undoing
 
 ```python
-w["f"] = to_f(temp=w["p"]["temp_c"])       # change a step: its sheet shows what it will make
+w["f"] = to_f(temp=wf["p"]["temp_c"])       # change a step: its sheet shows what it will make
 w["p"] = new_readings                      # change data: every step reading it is stale
 w.edit("p", lambda t: t.set_value(1, "temp", 31.0))     # change one cell of a data step
 

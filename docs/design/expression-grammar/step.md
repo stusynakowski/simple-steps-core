@@ -343,9 +343,12 @@ w["f"]                                  # the step (§4)
 | `w.check(expr)`: what assigning would give, without assigning (§7) | target |
 | nothing else about one step: that's the step's (one way in) | built |
 
-A step reads only steps before it. In saved text, `wf["p"]` means "step `p`
-of the workflow this step is in"; in a session `w["p"]` is the same
-reference, bound to `w` (D32). Workflows are isolated from each other.
+A step reads only steps before it. **`wf` is to a step's expression what
+`self` is to a method** (owner, 2026-12-01, D45): the generic name for "the
+workflow this step is in", the convention for writing references, and how
+they're saved. The workflow's own name works too: `w["p"]` in an expression
+means the same and is stored as `wf["p"]` (D32). Outside an expression, the
+workflow's own name: `wf` alone isn't tied to one. Workflows are isolated.
 
 ## 4. The step: what it holds
 

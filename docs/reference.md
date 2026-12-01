@@ -99,8 +99,9 @@ The steps, in order, their sections, and what's defined for them.
 
 ## Step
 
-`w["f"]`. Inside an expression, a step is a **reference** to its cells
-(`w["p"]["temp"]`); everywhere else, it's the step.
+`w["f"]`. Inside an expression, a step is a **reference** to its cells,
+conventionally written `wf["p"]["temp"]` (`wf` is like `self`); everywhere
+else, it's the step.
 
 | | Kind | Returns | |
 |---|---|---|---|
@@ -178,7 +179,7 @@ selecting, and every part narrows with it.
 |---|---|---|
 | `d[0:10]`, `d["f"]`, `d[cols["f"] > 80]` | `Data` | narrowed, as a step narrows |
 | `d.where(state="failed")` | `Data` | the cells in a state: `pending`, `failed`, `blocked`, `maybe`, … |
-| `d.where(made_from=w["p"][3])` | `Data` | the cells made from those |
+| `d.where(made_from=wf["p"][3])` | `Data` | the cells made from those |
 | `d.head(n)`, `d.page(i)` | `Data` | the first `n` rows; one page of rows |
 | `d.run()` | `Status` | **change**: runs only these cells (`f.data.where(state="failed").run()` runs the failed ones again) |
 
@@ -256,10 +257,10 @@ never mistaken for one.
 
 | | |
 |---|---|
-| `wf["p"]` | a reference in saved text: step `p` of the workflow the step is in. In Python, `w["p"]` is the same |
+| `wf["p"]` | a reference to step `p` of **the workflow this step is in**: in a step's expression, `wf` is what `self` is in a method. Your workflow's own name works too (`w["p"]` is stored as `wf["p"]`). Outside an expression, use your workflow (`w["p"].data`): `wf` alone isn't tied to one |
 | `cols["temp"] > 20` | a test on a column, for choosing rows |
 | `mod.map()`, `mod.collapse(by=…)`, `mod.transform(by=…)`, `mod.rolling(n=…)`, `mod.expand()`, `mod.filter()`, `mod.pipe()`, `mod.source()` | how a function is applied, when you want to say so ([guide.md](guide.md) §6) |
 | `mod.retry(times=…)`, `mod.timeout(seconds=…)`, `mod.try_except(default=…)` | how each call is run |
 | `mod.output.unnest(into="rows" \| "columns" \| "table")`, `mod.output.expect(rows=…, columns=…)` | where a result goes; what you expect |
-| `w["p"]["temp"].tolist()`, `.sum()`, `.mean()`, … | how a reference arrives at a function: the whole column as a list; computed first |
+| `wf["p"]["temp"].tolist()`, `.sum()`, `.mean()`, … | how a reference arrives at a function: the whole column as a list; computed first |
 | `load_table("file.csv")`, `join(…)`, `pivot(…)`, `melt(…)` | core's own steps |
