@@ -60,6 +60,40 @@ workflow ─ has ─ steps ─ each has ─ an expression ─ a tool, how, its a
                                           a value may itself be a sheet (nested) ◄─┘
 ```
 
+**The flow: expression → ledger → sheet** (owner, 2026-12-01: "the ledger
+needs to be the intermediate component from step expression to ledger to
+sheet"). The expression never touches the sheet, and the sheet is never made
+from the expression: everything goes through the ledger.
+
+```
+expression ──write──►  LEDGER  ──present──►  sheet
+   what you           plan · runs · history      what you see
+   wrote, made        how each cell was made
+   canonical          where values are · state
+                         ▲        │
+                 inputs' │        │ run: the plan's calls → tools → a new run
+                 ledgers │        ▼
+                      (other steps)
+```
+
+| Arrow | What happens in the ledger |
+|---|---|
+| **write** (expression → ledger) | the plan is worked out (the grid, every call pending); history gets the change; every reader's plan is worked out again and its runs marked stale |
+| **read inputs** (other ledgers → this one) | the plan reads the inputs' grids; a run reads the inputs' cells at the versions it records |
+| **run** (ledger → tools → ledger) | the plan's calls run; their outcomes, rows, values and where they're stored become a new run, kept by its key; history gets the run |
+| **present** (ledger → sheet) | a pointer picks the run to show: the current expression's run for the current inputs if kept (current), else its latest run (stale, and why), else the plan (staged); each cell's state and storage decide what it shows |
+| **look** (sheet → ledger) | selecting, opening a cell, tracing, asking why: each a question to the ledger |
+
+**In the ledger, three structures:** **runs**, a map by run key (any kept run
+can be shown again, so undoing an edit or setting data back shows the old run
+without running); **history**, an append-only list, the timeline; and the
+**pointer**, worked out each time. Not a stack.
+
+**The sheet shows the latest run of the current expression; if the current
+expression has never run, its plan** (proposed, 2026-12-01): editing a step
+shows what it will make; changing its inputs keeps its last values visible,
+marked stale.
+
 **The operations, and what each gives back:**
 
 | Operation | From | Gives |
