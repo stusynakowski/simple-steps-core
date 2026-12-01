@@ -94,6 +94,85 @@ expression has never run, its plan** (proposed, 2026-12-01): editing a step
 shows what it will make; changing its inputs keeps its last values visible,
 marked stale.
 
+**The architecture** (owner, 2026-12-01: "one instance of a kernel to one
+workflow; the workflow is contained in the kernel"; "each step has its own
+ledger and that manages the state of the data"; "the workflow object contains
+all of the step objects; it also contains the sections and other meta data";
+"the ledger records a change of actions… we will have a method to undo an
+action in the step"; "everything we manage is referring to the step's
+identity"):
+
+```
+Kernel                                one per workflow: the parent; the engine (what acts)
+├── workflow                          w
+│   ├── steps                         every step object, in order: w["f"]
+│   ├── sections, resources, metadata
+│   └── ledger                        the workflow's own actions: add, remove, rename, move a
+│                                     step; sections; resources. w.undo(), w.redo()
+├── live resources
+└── storage                           memory · disk · files
+
+step                                  w["f"]
+├── identity                          what everything refers to: never shown, never changes
+├── name                              a label: renaming changes only this
+├── notes
+├── expression                        what it does
+└── data
+    ├── ledger                        everything about its data, and the record of its actions
+    │   ├── chain                     its own line, never rewritten: expression set, data edited,
+    │   │                             notes, runs, clears, undo and redo
+    │   ├── runs                      by run key: any kept run can be shown again
+    │   ├── plan                      the run that hasn't happened
+    │   ├── pointer                   which run the sheet shows (worked out)
+    │   └── per run: read · grid · calls · cells · storage
+    └── sheet                         what you see, presented from its ledger
+```
+
+**Everything refers to a step's identity**, never its name: the ledgers, the
+references in expressions (written `wf["f"]`, bound to the identity, the text
+rewritten on a rename), lineage, what each run read. A rename is a workflow
+action that changes one label and nothing else; the step keeps its ledger,
+runs and sheet. A removed step keeps its ledger until nothing refers to it,
+so undoing the removal brings it back with its runs.
+
+**Ledgers are linked only by what each run read,** pinned: `f`'s run read
+`p` at `p`'s entry 12; when `p`'s current entry is later, `f` is stale.
+
+**Two classes of action, and housekeeping:**
+
+| Class | Is | Examples | Recorded |
+|---|---|---|---|
+| **changes** | change what the data is | set an expression, edit data, notes, run, clear, refresh, freeze, undo, redo; on the workflow: add, remove, rename, move, sections, resources | an entry in the step's (or the workflow's) ledger |
+| **access** | reach the data people need | look at the sheet, select, a cell, trace, the ledger's tables, `w.check`, an earlier version, compare, take out, open | never: they depend only on the ledger as it is, make nothing stale, and can happen at once |
+| **housekeeping** | where data is, never what it is | loading a value, releasing memory, dropping old runs | never |
+
+A change goes to the ledger, which records it and asks the kernel to execute
+(open, plan, run); what comes of it is recorded back, and the sheet is
+presented from the ledger. An access reads the ledger, asking the kernel only
+to load a value that isn't in memory.
+
+**Undo and redo:** `w["f"].undo()` puts the step back as it was before its
+latest change not yet undone; `w["f"].redo()` re-applies the latest undone,
+until a new change. Both are entries (the chain only grows). Undoable: what
+the step **is**, its expression, its data, its notes. Recorded but not
+undone: runs, refreshes, clears, which change what's computed, not what the
+step is; undoing the expression brings back its old run's key, so the old
+sheet is shown at once if it's still kept. `w.undo()` and `w.redo()` do the
+same for the workflow's actions; a step's undo never touches the workflow's
+structure, nor the workflow's a step's expression.
+
+**Retired** (contradict one kernel per workflow): a second kernel on an
+existing workflow, `Kernel(workflow=w)` (D28), and a workflow made without its
+kernel with a read-only viewer to plan it (D34's means; its point, that
+planning runs nothing, stands): a workflow is made by its kernel,
+`Kernel(catalog).workflow`.
+
+**Today:** one kernel making its workflow, the steps, sections and the change
+log are built; the step's identity exists (each step's table id) and lineage
+uses it; ledgers per step, runs and undo in the chain, the workflow's own
+ledger, and expressions bound to identity are target ([plan.md](plan.md)
+piece 1).
+
 **The operations, and what each gives back:**
 
 | Operation | From | Gives |
