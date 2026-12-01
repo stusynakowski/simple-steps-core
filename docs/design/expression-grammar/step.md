@@ -123,7 +123,7 @@ step                                  w["f"]
     │   │                             notes, runs, clears, undo and redo
     │   ├── runs                      by run key: any kept run can be shown again
     │   ├── plan                      the run that hasn't happened
-    │   ├── pointer                   which run the sheet shows (worked out)
+    │   ├── pointer                   which run the sheet shows: set by each action, recorded
     │   └── per run: read · grid · calls · cells · storage
     └── sheet                         what you see, presented from its ledger
 ```
@@ -151,15 +151,28 @@ A change goes to the ledger, which records it and asks the kernel to execute
 presented from the ledger. An access reads the ledger, asking the kernel only
 to load a value that isn't in memory.
 
-**Undo and redo:** `w["f"].undo()` puts the step back as it was before its
-latest change not yet undone; `w["f"].redo()` re-applies the latest undone,
-until a new change. Both are entries (the chain only grows). Undoable: what
-the step **is**, its expression, its data, its notes. Recorded but not
-undone: runs, refreshes, clears, which change what's computed, not what the
-step is; undoing the expression brings back its old run's key, so the old
-sheet is shown at once if it's still kept. `w.undo()` and `w.redo()` do the
-same for the workflow's actions; a step's undo never touches the workflow's
-structure, nor the workflow's a step's expression.
+**Undo and redo** (owner, 2026-12-01: "it undoes anything that changes the
+sheet"): `w["f"].undo()` puts the step's sheet back as it was before its
+latest change not yet undone, whatever the change: an expression set, data
+edited, a run, a refresh, a clear. `w["f"].redo()` re-applies the latest
+undone, until a new change. Both are entries (the chain only grows).
+
+For that, **each change records what the sheet shows after it**: the
+expression, and the run presented (or the plan). Undo restores the previous
+one:
+
+| Undone | The sheet goes back to |
+|---|---|
+| an expression set | the previous expression, and the run it presented, shown at once if still kept |
+| data edited | the previous data version, and its run |
+| a run, a refresh | the run presented before it (the new run stays kept; redo shows it again) |
+| a clear | the runs it dropped: a clear only hides them, and they're dropped for good by housekeeping later; once dropped, the plan, until a run |
+
+Notes are undone the same way, though they don't change the sheet. Whether
+what the sheet shows is current or stale is still worked out each time, from
+what its run read. `w.undo()` and `w.redo()` do the same for the workflow's
+actions; a step's undo never touches the workflow's structure, nor the
+workflow's a step.
 
 **Retired** (contradict one kernel per workflow): a second kernel on an
 existing workflow, `Kernel(workflow=w)` (D28), and a workflow made without its
