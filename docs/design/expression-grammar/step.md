@@ -110,7 +110,7 @@ Kernel                                one per workflow: the parent; the engine (
 │   └── ledger                        the workflow's own actions: add, remove, rename, move a
 │                                     step; sections; resources. w.undo(), w.redo()
 ├── live resources
-└── storage                           memory · disk · files
+└── data manager                      the data itself, by id: memory · disk · your files
 
 step                                  w["f"]
 ├── identity                          what everything refers to: never shown, never changes
@@ -134,6 +134,48 @@ rewritten on a rename), lineage, what each run read. A rename is a workflow
 action that changes one label and nothing else; the step keeps its ledger,
 runs and sheet. A removed step keeps its ledger until nothing refers to it,
 so undoing the removal brings it back with its runs.
+
+**The ledger holds references, never the data; the kernel's data manager
+holds the data** (owner, 2026-12-01: "it shouldn't contain the actual data
+(unless it's really small), just the references to the data stored in the
+kernel data manager"). The one exception is data that's part of a recipe: a
+data step small enough to sit in its expression's text,
+`core.load_table(data="…")` (D14).
+
+| Data | Lives in | The ledger holds |
+|---|---|---|
+| a run's values (chunks of rows) | the data manager, however small | a reference per chunk: id, rows, columns, size |
+| a big value in a cell (an image, a video, a grid) | the data manager | a reference: id, type, shape, size, preview |
+| a data step's values (a source) | the data manager, kept while any entry refers to them | the data version's id |
+| a file you load | your file, where it is | its path and content hash |
+| a data step's small values | its expression's text | the expression |
+| tools' source code, resource definitions, the environment's fingerprint | the data manager (small, by hash) | their hashes, in each run's key |
+
+**The data manager** stores by content (identical data stored once) and:
+**stores** (a value in, an id out); **fetches** (an id in, the value out: from
+memory, else disk or the file); **places** (memory while used; disk when
+memory is needed, least recently used and stale first; never what a
+presented sheet shows); **keeps or drops** (keeps whatever an entry refers to
+that can't be re-made: sources, values of a run that isn't re-makeable;
+drops what can be re-made when space is needed, the ledger noting it;
+deletes what no entry refers to); and **says** where any id is, its size, and
+whether it's loaded. References are the only link between the two: the
+ledger is small and lossless as a record; the data manager is big and
+decides where things are.
+
+**What the ledger stores, so nothing is lost** (five guarantees, each to be
+a test): **rebuild** the step as it was after any entry; **explain** every
+cell of any kept run; **re-make** dropped values identically, or say before
+dropping that they can't be; **judge** current or stale without values;
+**present** the sheet. For them it stores: every entry (its kind, who, when,
+its content: the canonical text, as written, said; a data version's id; a
+run's key; what it restored; and what the sheet shows after it); per run,
+everything but its values (its key, what it read, its grid with ids and
+facts, its calls' rule and exceptions, its cells' exceptions, its storage
+references, problems, and whether it can be re-made, or why not); and the
+hashes of the objects its runs depend on. It never stores what's worked out
+(status, current or stale, the plan, each cell's state where it equals its
+call's, where a cell came from, the sheet).
 
 **Ledgers are linked only by what each run read,** pinned: `f`'s run read
 `p` at `p`'s entry 12; when `p`'s current entry is later, `f` is stale.
