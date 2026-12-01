@@ -1,8 +1,8 @@
 # Reshaping: the rules and the laws
 
-> **Superseded 2026-11-03** by [model.md §4–7, §9, §12](../design/model.md#4-rows-identity-position-lineage); the laws are tests in `tests/unit/test_reshape_closure.py`. Kept as background: where it differs, the newer page holds.
+> **Superseded 2026-11-03** by [model.md §4–7, §9, §12](1.x/model.md#4-rows-identity-position-lineage); the laws are tests in `tests/unit/test_reshape_closure.py`. Kept as background: where it differs, the newer page holds.
 
-> The ten rules on one page are [rules.md](../design/rules.md); this is the detail behind
+> The ten rules on one page are [rules.md](1.x/rules.md); this is the detail behind
 > them. What a user of core needs to know to reshape data and trust the result. This
 > describes the system as designed, closed and airtight; how far today's core
 > is from it is in reshaping-plan.md. The rules are the owner's (2026-10-27);

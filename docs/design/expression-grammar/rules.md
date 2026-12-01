@@ -7,7 +7,7 @@
 > marked **(not yet: Xn)** is decided but core doesn't follow it yet; the
 > fix is tracked in [cleanup.md](cleanup.md) and [plan.md](plan.md). The model and its
 > words are [step.md](step.md). The old engine's rules (1.x)
-> are in [../rules.md](../rules.md).
+> are in [../rules.md](../../old/1.x/rules.md).
 
 ## 0. The conventions: how a tool meets a grid (D41)
 

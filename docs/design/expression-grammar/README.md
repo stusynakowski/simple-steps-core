@@ -16,7 +16,7 @@ when declared, naming the rule it breaks.
 nest, unnest; combine (append, align, join, cross, lookup); convert;
 rename; pivot, unpivot; fill.** **Both decided
 2026-11-24; the pages renamed; the previous terms kept in
-[spellings/](spellings/README.md).**
+[spellings/](../../old/new-core/spellings/README.md).**
 
 **The goal: reactive staging** (owner, 2026-11-23): know what a step will
 give, quickly, before running it, so a solid workflow can be built without
@@ -37,14 +37,14 @@ a spelling is tested only for opening into the right combination.
 
 | Page | What it holds | Read it for |
 |---|---|---|
-| [spellings/](spellings/README.md) | **the previous terms**: today's code and the design's placeholders, each mapped to its decided name, kept as future spellings | writing a spelling's mapping |
+| [spellings/](../../old/new-core/spellings/README.md) | **the previous terms**: today's code and the design's placeholders, each mapped to its decided name, kept as future spellings | writing a spelling's mapping |
 | [names.md](names.md) | **the names** (phase 1): what a good name is here (NM1–NM7), and candidates with a recommendation for each primitive and each word of the canonical form | deciding the names |
 | [closure.md](closure.md) | **closed within the goals of the tool**: the goals (proposed), seven criteria each with its check, the coverage table (each kind of cell under each primitive), the catalogue of tasks, and where each part stands | whether the system is closed, and what's left |
 | [grammar.md](grammar.md) | §0 top down: what the user sees, the inputs, the plain questions · §1–§4 the components every expression must resolve, and what core resolves today · §5 the owner's heuristics, H1–H9 · §6 **the five components and the classes each can be** · §8 open questions | the grammar itself |
 | [primitives.md](primitives.md) | **one primitive, three places**: take, nest, unnest, combine, convert, rename; each as a step, on a tool's input, or on its output; today's modifiers placed in that table, the gaps, and today's verbs as presets | organizing the modifiers, before naming them |
 | [canonical.md](canonical.md) | **a proposed canonical form**: `tool[input…, call, execution…, output…](param=source, …)`, the class in each modifier's name, bindings always by keyword; the words by class; every kind of expression; surface examples opened into it; what it fixes | what is parsed, saved, run and shown |
 | [conditions.md](conditions.md) | **L3, the conditions between components**: the two layers (canonical primitives, and the surface that maps to them), each component's own primitives, and R1–R26 (when, then, decided or proposed) | checking an expression is valid |
-| [shorthands.md](shorthands.md) | **is each of today's verbs any good as a shorthand?** the tests (common, one reading, not redundant, clearly named), each verb judged with what it is built from, the useful ones missing | the start of the shorthand map (roadmap 1b) |
+| [shorthands.md](../../old/new-core/shorthands.md) | **is each of today's verbs any good as a shorthand?** the tests (common, one reading, not redundant, clearly named), each verb judged with what it is built from, the useful ones missing | the start of the shorthand map (roadmap 1b) |
 | [widen.md](widen.md) | **widen's conditions**: unnest into columns, every case pinned down (U1–U29: what it opens, which fields, uneven rows, names, depth, types, the plan, tidiness, the three places), today's behaviour and W1–W6 | the first primitive made robust |
 | [expand.md](expand.md) | **expand's conditions**: unnest into rows, widen's mirror (V1–V20: what it opens, the rows, names, depth, types, the plan, the three places), beside pandas' `explode`, E1–E2 | the second primitive made robust |
 | [identity.md](identity.md) | **identity**: a cell id is its row id and column id, held with its state and lineage in the state table; how edits, renames and a replaced table keep it; what a pick does | foundation 3 of the new core (decided 2026-11-29) |
@@ -58,12 +58,12 @@ a spelling is tested only for opening into the right combination.
 | [ui-requirements.md](ui-requirements.md) | **what the UI must let someone do** (2026-12-01, draft): tools T1–T13, resources R1–R10, data D1–D11, rules for all G1–G7, each with done-when and priority | scoping the UI |
 | [ui-components.md](ui-components.md) | **interactive components** (2026-12-01, proposed): what tools, resources and data declare (types, named widgets, panels), the rules core checks (UC1–UC8), what the app renders | phase 3 |
 | [sections.md](sections.md) | **sections** (2026-12-01): 1.x's stages in the new core, named, their rules and calls | the app's groups of steps |
-| [roadmap.md](roadmap.md) | **the plan**: a clean slate (owner, 2026-11-23), no migration, names first; phases 0–6; a keep/toss inventory for the owner | what is built, in what order |
-| [influences.md](influences.md) | what could blur the distinctions in §6 (whose function, what it works on, how many calls, how sure core can be), each run or reasoned | deciding each edge case on purpose |
+| [roadmap.md](../../old/new-core/roadmap.md) | **the plan**: a clean slate (owner, 2026-11-23), no migration, names first; phases 0–6; a keep/toss inventory for the owner | what is built, in what order |
+| [influences.md](../../old/new-core/influences.md) | what could blur the distinctions in §6 (whose function, what it works on, how many calls, how sure core can be), each run or reasoned | deciding each edge case on purpose |
 
-**Background** (one level up): [blocks.md](../blocks.md), the runs and
+**Background** (one level up): [blocks.md](../../old/new-core/blocks.md), the runs and
 findings behind this grammar (its §0 says how the grammar got here);
-[grid.md](../grid.md), the grid and its moves.
+[grid.md](../../old/1.x/grid.md), the grid and its moves.
 
 **Status:** drafts, nothing built. The numbered rules have started in
 conditions.md (R1–R26); next, going through the proposed ones, from §6's worked

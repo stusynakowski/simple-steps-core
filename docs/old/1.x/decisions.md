@@ -5,17 +5,17 @@
 > [plan.md](plan.md) that needs them, in the order the steps run, so the next
 > one to make is always near the top. The design they decide is
 > [model.md](model.md); the app's requirements are
-> [core-asks/model.md](core-asks/model.md). When a decision is made, its row
+> [core-asks/model.md](../../design/core-asks/model.md). When a decision is made, its row
 > moves to §3 with the date.
 >
 > **Step ids** (S1–S12, D, E, F, G, L1–L8) are phase 4's plan, now
-> [plan-phase4.md](../old/plan-phase4.md). The new [plan.md](plan.md) §6 says
+> [plan-phase4.md](../plan-phase4.md). The new [plan.md](plan.md) §6 says
 > where each open one went; its own decisions are P-D1–P-D5 (§7).
 
 ## 0. Needed from you now
 
 Opened by the 2026-11-03 review ([model.md §5, §8, §10](model.md#8-states-in-a-session);
-the evidence is in [history/session-states.md](../old/session-states.md)).
+the evidence is in [history/session-states.md](../session-states.md)).
 Each was run; each has a recommendation.
 
 **States in a session.** Today a step's state is kept as flags, set by edits
@@ -56,7 +56,7 @@ Decided by the owner in that plan; how core builds each is plan.md P-D6–P-D11.
 
 | | Decision | Today | Recommended |
 |---|---|---|---|
-| D-picks | A saved pick into a source's rows: when the source's data is replaced, core hashes its rows, gives rows it has seen their ids back, and **rewrites the pick's row number** in the expression when its row moves; a pick whose row's hash is gone (deleted, or a value edited) is `invalid`, naming it | the pick follows the position: a row inserted at the top makes it pick another row, silently | yes; a declared key column later, for value edits. **yes**: owner, 2026-11-04. **Done 2026-11-04**: `Workflow._keep_row_ids`, `_follow_picks`; [tests/unit/test_d_picks.py](../../tests/unit/test_d_picks.py) |
+| D-picks | A saved pick into a source's rows: when the source's data is replaced, core hashes its rows, gives rows it has seen their ids back, and **rewrites the pick's row number** in the expression when its row moves; a pick whose row's hash is gone (deleted, or a value edited) is `invalid`, naming it | the pick follows the position: a row inserted at the top makes it pick another row, silently | yes; a declared key column later, for value edits. **yes**: owner, 2026-11-04. **Done 2026-11-04**: `Workflow._keep_row_ids`, `_follow_picks`; [tests/unit/test_d_picks.py](../../../tests/unit/test_d_picks.py) |
 
 **How rows pair** (model.md §5). The older reshaping rules and the core asks
 disagree; the code follows the core asks.
@@ -68,8 +68,8 @@ disagree; the code follows the core asks.
 | D-cell | A lineage cell shows the ancestor's row number as of the run, or now | — | now (S5-D4); core-asks model.md M3 says "as of the run" | now, and correct M3. **yes**: owner, 2026-11-03 |
 
 **Expressions: simple and robust** (opened 2026-11-03 from the tutorial,
-[tutorial/](../../tutorial/); lesson ids P…, V…, R…, A…, C… are in
-[tutorial/capabilities.md](../../tutorial/capabilities.md)). Most of the
+[tutorial/](../../../tutorial/); lesson ids P…, V…, R…, A…, C… are in
+[tutorial/capabilities.md](../../../tutorial/capabilities.md)). Most of the
 tutorial's ✗ share one cause: an expression can mean more than it shows. It
 can be written several ways, it takes settings that do nothing, and core fills
 in a verb, a binding or a name you didn't write. The aim: **one way to write
@@ -223,7 +223,7 @@ The owner let the plan run unattended on 2026-11-04 and asked that small
 choices no decision covers take the option most in line with the rules (core
 never guesses; refuse and write the fix), each listed here. Pieces that hit a
 failure needing a new decision were reverted and pinned in
-[tests/stress-failures.md](../../tests/stress-failures.md).
+[tests/stress-failures.md](../../../tests/stress-failures.md).
 
 | | Choice | Taken | Piece |
 |---|---|---|---|
@@ -255,7 +255,7 @@ recommended in a group, except …" is a fine answer.
 
 **Already answered in your own words, to confirm:** D1, D2, D3, D4, D6, D9, D11, D13, D14, D15, D16, D22, D23.
 
-> **2026-11-02: the core asks ([core-asks/](core-asks/)) settle much of
+> **2026-11-02: the core asks ([core-asks/](../../design/core-asks/)) settle much of
 > tiers 1–3.** What they decide, and which rows below they supersede, is in
 > [§4](#4-core-asks-reconciled-2026-11-02). Where §4 and a row below
 > disagree, §4 wins. Rows below that §4 settles are marked **→ CA-…**.
@@ -471,7 +471,7 @@ Steps with no open decision: **F** (the workflow as a table: the draft of
 
 ## 4. Core asks, reconciled (2026-11-02)
 
-The owner's answers to the review of [core-asks/](core-asks/) against this
+The owner's answers to the review of [core-asks/](../../design/core-asks/) against this
 register. IDs `CA-…` avoid core-asks' own D1–D5, which clash with D1–D5
 here (core-asks D1 is CA-D1, and so on).
 

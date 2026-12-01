@@ -1,6 +1,6 @@
 # The rules of the game
 
-*This page describes the old engine (1.x), which the app runs until 2.0. The new core's rules are in [expression-grammar/rules.md](expression-grammar/rules.md).*
+*This page describes the old engine (1.x), which the app runs until 2.0. The new core's rules are in [expression-grammar/rules.md](../../design/expression-grammar/rules.md).*
 
 > The rules for how data moves through a workflow. If you know these, you
 > know what core will do. Updated 2026-11-09, in step with the code on

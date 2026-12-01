@@ -1,7 +1,7 @@
 # The step grammar
 
 > **Draft, 2026-11-23, for the owner.** The start of the grammar that closes
-> the system ([roadmap.md](roadmap.md); its evidence in [blocks.md](../blocks.md)). It begins **top
+> the system ([roadmap.md](../../old/new-core/roadmap.md); its evidence in [blocks.md](../../old/new-core/blocks.md)). It begins **top
 > down**, with how a user should see an expression (§0); then **what must
 > be resolved for any expression** (§1–§4), then **the owner's heuristics**
 > for resolving it (§5), and **the classes each of the five components can
@@ -187,7 +187,7 @@ part of this, in this order:
 
 | Component | Today | Findings |
 |---|---|---|
-| C4 preparation | implied by the verb and the parameter's type, at the call, not written; four separate checks | A1–A7 ([blocks.md](../blocks.md) §3) |
+| C4 preparation | implied by the verb and the parameter's type, at the call, not written; four separate checks | A1–A7 ([blocks.md](../../old/new-core/blocks.md) §3) |
 | C6 and C5's order | the written order, which can change what a step does | O1 (blocks.md §0, the runs) |
 | C7 landing | implied by the verb; "on every row of its scope" missing | §4's window and transform gaps |
 | C2's block | checked against the input **step's** columns, not the pick's | A4; and H3's last row (two columns, two readings, accepted) |

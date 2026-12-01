@@ -3,7 +3,7 @@
 > **2026-11-24, for the owner**, who asked: "make sure to save the previous
 > terms in a separate folder, as we are likely to have spellings for
 > them." Every term used before the names were decided
-> ([../names.md](../names.md)), mapped to its decided name. Under the
+> ([../names.md](../../../design/expression-grammar/names.md)), mapped to its decided name. Under the
 > principle (../README.md), a spelling is defined **only by its mapping**
 > to the canonical form, never by code of its own; this folder is the start
 > of those mappings.

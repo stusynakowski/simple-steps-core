@@ -3,10 +3,10 @@
 > The target for core: objects, definitions and rules for steps, picks,
 > binding and lineage. Agreed by the owner, 2026-11-02, and revised the same
 > day with the owner's answers to core's review (core's
-> [`decisions.md` §0 and §4](../decisions.md#4-core-asks-reconciled-2026-11-02),
+> [`decisions.md` §0 and §4](../../old/1.x/decisions.md#4-core-asks-reconciled-2026-11-02),
 > IDs `N…`, `CA-…`). Nothing here is built yet; the work and its tests are in
 > [plan.md](plan.md), and the order in core's
-> [phase4-plan.md](../plan.md). IDs such as R1, T4 or H-R2 refer to the
+> [phase4-plan.md](../../old/1.x/plan.md). IDs such as R1, T4 or H-R2 refer to the
 > history in the app's `docs/dev_plan/130-reference-selection.md`. **This copy,
 > in core, is the source** (N4).
 

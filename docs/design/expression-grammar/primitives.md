@@ -13,7 +13,7 @@ what we described, and define good classes of restructuring data in the
 grid, so we can build good primitives that encompass these components";
 "restructuring and casting methods will be necessary components".*
 
-> **Names decided 2026-11-23/24** ([names.md](names.md)): the placeholders on this page are **take, nest, unnest, combine** (its forms **append, align, join, cross, lookup**), **convert, rename**; previous terms kept in [spellings/](spellings/README.md).
+> **Names decided 2026-11-23/24** ([names.md](names.md)): the placeholders on this page are **take, nest, unnest, combine** (its forms **append, align, join, cross, lookup**), **convert, rename**; previous terms kept in [spellings/](../../old/new-core/spellings/README.md).
 
 ## 1. The idea
 

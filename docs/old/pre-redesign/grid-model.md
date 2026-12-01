@@ -1,6 +1,6 @@
 # The grid model — reading `grid.py`
 
-> **Superseded 2026-11-03** by [model.md](../../design/model.md). Kept as background: where it differs, the newer page holds.
+> **Superseded 2026-11-03** by [model.md](../1.x/model.md). Kept as background: where it differs, the newer page holds.
 
 > **Kept from before the redesign** (branch `core-handover`). It still uses
 > some retired words (ledger, `over=`, payload), and links to documents

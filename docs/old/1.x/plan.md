@@ -1,15 +1,15 @@
 # The dev plan
 
 *This page is the old engine's (1.x) plan. The new core's order of work is
-[expression-grammar/plan.md](expression-grammar/plan.md).*
+[expression-grammar/plan.md](../../design/expression-grammar/plan.md).*
 
 > **Draft, 2026-11-15; updated 2026-11-15 for the app's plan 136, and
 > 2026-11-16 for the owner's notes: the grid and its picks need no new
 > objects, and core needs saving methods.** Phase 4 is done: core 1.0.0–1.0.2
 > shipped the grid model, and the app runs on 1.0.2. Phase 4's plan and the
-> app's migration guide are in [docs/old/](../old/)
-> ([plan-phase4.md](../old/plan-phase4.md),
-> [app-migration.md](../old/app-migration.md)). This page orders what comes
+> app's migration guide are in [docs/old/](../)
+> ([plan-phase4.md](../plan-phase4.md),
+> [app-migration.md](../app-migration.md)). This page orders what comes
 > next. Nothing here lands without the owner's yes; the choices it needs are §7.
 >
 > The app's own plan is its `docs/dev_plan/136-consolidation-plan.md`
@@ -24,7 +24,7 @@
 > | [decisions.md](decisions.md) | every decision; the ids below (WR1, PL2, D43, …) are its rows |
 > | [observations.md](observations.md) | what working on core has shown, and why this plan leads with consolidation |
 > | [saving.md](saving.md) | saving and loading a session: what is kept, value by value, and when something can be lost |
-> | [core-asks/](core-asks/) | the app's requirements of core, and the probe that tests them |
+> | [core-asks/](../../design/core-asks/) | the app's requirements of core, and the probe that tests them |
 
 ## 1. Where core is (run 2026-11-15/16, at `dbaf4c7`)
 
@@ -80,7 +80,7 @@ test green as they are. **Behaviour changes** are confirmed first and run the
 
 | | Piece | What it does | Kind | Size | Needs | Status |
 |---|---|---|---|---|---|---|
-| **P0** | **Docs refreshed** | old pages to [docs/old/](../old/); out-of-date claims fixed; this plan | docs | small | — | ✓ 2026-11-15 |
+| **P0** | **Docs refreshed** | old pages to [docs/old/](../); out-of-date claims fixed; this plan | docs | small | — | ✓ 2026-11-15 |
 | **P1** | **Close the app's shims** | each shim in the app's `core_bridge.py` fixed in core, as a patch release the app can pin (§3.1) | fixes | small | P-D5 | to do |
 | **P1b** | **The grid and its picks, written down** (136-A, 136-P0) | no new objects: a cell, a row, a column and a block are picks, and every pick is a grid. One section of model.md (and a line in rules.md) says what a grid holds and how header, row number, lineage and data differ, for the UI, formula text, the agent and a terminal (§3.4, P-D6). Runs alongside P1–P3 | docs | small | P-D6 | to do |
 | **P1c** | **Saving a session as a folder** | a session saves as one folder: the workflow in `workflow.json`, and each step's grid in its own Parquet file, checked to read back exactly. First the loss (data assigned to a step is saved, and a step whose data is missing is `invalid`, never a raise); then outputs, closing the C32 shim (§3.5) | behaviour | medium | P-D12, P-D13, P-D15, P-D16; [saving.md](saving.md) S-D1–S-D5 | **✓ 2026-11-16**: layers 1 and 2, and media: `k.save(folder, outputs=True)` / `Kernel.load(folder, catalog)`, data steps and outputs as Parquet, arrays, images and Plotly figures as files by content, all checked. Next: big steps on disk (P7d) |
@@ -180,7 +180,7 @@ and items that are the app's alone are in §4.
 | **C·I6**, 136-P1 | which input row a value came from | **already there**: `k.cell("t", 1)["inputs"]` → `[{step: "s", row: 1, values: {"n": 2}, …}]`; lineage on every view row | nothing new; further back is L4 (§3.3) |
 | **D·I7**, 136-P5 | **Stages**: a named group of consecutive steps, to organize the workflow; adds no inputs, outputs or computation; shown folded; a section in exported code (owner: decided) | none (R9; model.md §3 *planned*) | **P7a**: a stage in the workflow spec, kept valid by core through insert, move, rename and delete, and saved with it (P-D7) |
 | **D·I10**, 136-P6 | the workflow as code, for a script, then a notebook, then other frameworks | each step prints (`step.formula`); no whole-workflow script | **P7b**: `k.to_python()`, a script that rebuilds the kernel in plain Python, its stages as sections, checked by a round trip (P-D8). Notebooks and other frameworks are the app's, over it |
-| across tracks, 136-P0b | **the browser may predict; core decides**: a shared conformance corpus of formulas, run by the frontend against its reader and by the backend against core | `formula()` gives an operation and its printed form; no spans of the text | **P7c**: core's tests run the corpus too (kept in [core-asks/](core-asks/), like `probe.py`); `formula()` reports each part's span in the text, so spans are checked against core (P-D9) |
+| across tracks, 136-P0b | **the browser may predict; core decides**: a shared conformance corpus of formulas, run by the frontend against its reader and by the backend against core | `formula()` gives an operation and its printed form; no spans of the text | **P7c**: core's tests run the corpus too (kept in [core-asks/](../../design/core-asks/), like `probe.py`); `formula()` reports each part's span in the text, so spans are checked against core (P-D9) |
 | **B** (I1, I2), 136-P2–P3 | a typed table typed into one step, `table[mod.source()](data={…})` (135 §4); uploading a table | `table` is already a verb (`mod.table`); **a DataFrame assigned to a step isn't saved** (§1) | the name clashes (P-D10); the literal table is a small built-in tool once named, saved in the spec like any literal. An upload too large to sit in the spec is data filed beside it (P1c, P-D12) |
 | **B** (I1) | "defining a function in a cell" | a kernel's catalog is fixed when it's made; a bare function is refused (EX9); formula text never runs code (EX13) | nothing in core: the app makes the function a tool and builds the kernel again with the new catalog (`Kernel.from_json(text, catalog)`), which works today (P-D11) |
 | **E** (I8), 136-P8 | a step agent scoped to one step | `k.check(name, op)`; refusals that write the fix | WR2, `Problem.fix` (§3.3), when the app wants it |
@@ -250,7 +250,7 @@ When the app adds a shim or a computation of its own, it becomes a P1 row.
 
 One row per piece that changes what the app sees, **added as it lands**, with
 the release that carries it. (Phase 4's list is
-[app-migration.md §3.8](../old/app-migration.md#38-what-the-expression-cleanup-changes-for-the-app).)
+[app-migration.md §3.8](../app-migration.md#38-what-the-expression-cleanup-changes-for-the-app).)
 
 | Release | Piece | Change | What the app does |
 |---|---|---|---|
@@ -297,7 +297,7 @@ needed (P-D6); and core needs saving methods (§3.5). **P-D6 amended
 2026-11-22** (owner): a pick gives a **block**, what it holds now, and only a
 step makes a table. The need P-D6 waited for: the UI showing what a
 parameter accepts under its modifiers, and the two levels, a block's
-structure and a cell's value ([blocks.md](blocks.md) §1, §2). A block is a
+structure and a cell's value ([blocks.md](../new-core/blocks.md) §1, §2). A block is a
 read-only object, never saved; still no Grid, Row, Column or Cell types.
 
 | | Decision | Recommended |
@@ -307,7 +307,7 @@ read-only object, never saved; still no Grid, Row, Column or Cell types.
 | **P-D3** | **A pick saves its row's identity** (P4), and its row number is worked out each time. Saved files keep writing the row number, with the identity beside it | yes: the only fix for W18 that doesn't add a rule |
 | **P-D4** | **The public API** is `simple_steps_core.__all__` plus the methods of `Kernel`, `Catalog`, `Step`, `Output` and `Problem`; anything else may change in a patch. A breaking change to the public API is a minor version before 2.0, with a §5 row | yes |
 | **P-D5** | **Who writes P1's asks.** The app files core asks (012 was the app's). For shims, core opens the ask itself (013), from the app's `core_bridge.py`, and tells the app each release | core writes 013 |
-| **P-D6** | **No new objects for the grid's parts** (amends GO). A cell, a row, a column and a block are picks, and every pick is a grid (run 2026-11-16). **Two levels:** a step maps grids to a grid (its output, with row numbers, lineage and cell states); a tool receives values, the part of a pick its verb hands each call (a row's cells under `map`, `filter`, `expand`; a group's columns as lists under `collapse`; the whole grid's values under `table`), plain Python, never `#` columns, states or row ids. P1b writes that down in core's words: *pick*, not *selection* (retired); a row shows its row number and lineage, never core's row id (CA-B1), where 136 has "row id (the index)"; a cell's states are core's seven, and `stale` is a mark the view shows over `known` | **yes**: one object, one rule. Types only if a need shows that a pick can't meet. **Amended 2026-11-22** (owner): a pick gives a **block**, a read-only object, what it holds now; only a step makes a table ([blocks.md](blocks.md) §1) |
+| **P-D6** | **No new objects for the grid's parts** (amends GO). A cell, a row, a column and a block are picks, and every pick is a grid (run 2026-11-16). **Two levels:** a step maps grids to a grid (its output, with row numbers, lineage and cell states); a tool receives values, the part of a pick its verb hands each call (a row's cells under `map`, `filter`, `expand`; a group's columns as lists under `collapse`; the whole grid's values under `table`), plain Python, never `#` columns, states or row ids. P1b writes that down in core's words: *pick*, not *selection* (retired); a row shows its row number and lineage, never core's row id (CA-B1), where 136 has "row id (the index)"; a cell's states are core's seven, and `stale` is a mark the view shows over `known` | **yes**: one object, one rule. Types only if a need shows that a pick can't meet. **Amended 2026-11-22** (owner): a pick gives a **block**, a read-only object, what it holds now; only a step makes a table ([blocks.md](../new-core/blocks.md) §1) |
 | **P-D7** | **Where a stage lives.** A stage changes no output, so it is outside every spec id. It is still core's, not `extras`, because keeping it valid is a fact about the workflow: an insert inside a stage joins it; a move out of it leaves; a rename follows; deleting its last step deletes it; two stages never overlap. `k.stage("clean", first="load", last="tidy")`; `k.run(stage="clean")` runs its steps | yes. **Built 2026-11-17** (owner: "a method to group steps with the same functionality") |
 | **P-D8** | **The workflow as a script in core.** `k.to_python()` writes the catalog's imports, the resources and one `k["s"] = …` line per step, stages as comment sections; a test runs it and gets the same spec ids. The app's 132 `export_script()` becomes a call to it | yes: "a workflow the app saved runs the same in plain Python" (model.md §11) is then tested, not assumed |
 | **P-D9** | **Spans from `formula()`.** Each part it reads (the tool, each modifier, the input, each argument, each pick) carries its place in the text, from the syntax tree it already reads. The shared corpus then checks the browser's spans against core, not against itself | yes |

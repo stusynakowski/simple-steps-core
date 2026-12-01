@@ -1,6 +1,6 @@
 # The object model
 
-> **Superseded 2026-11-03** by [model.md §2–3, §11](../design/model.md#2-the-words). Kept as background: where it differs, the newer page holds.
+> **Superseded 2026-11-03** by [model.md §2–3, §11](1.x/model.md#2-the-words). Kept as background: where it differs, the newer page holds.
 
 > Proposed 2026-10-26. *Today* notes say what exists at `86170a3` (checked by
 > running), so the distance to the design is visible. Where this document and

@@ -2,8 +2,8 @@
 
 > **Redesigned on branch `core-handover`; released as 1.0.x, and the Simple
 > Steps app runs on it.** The design is in [docs/design/](docs/design/README.md),
-> the plan ahead in [plan.md](docs/design/plan.md); the working guide is
-> [kernel-session.md](docs/design/kernel-session.md).
+> the plan ahead in [plan.md](docs/old/1.x/plan.md); the working guide is
+> [kernel-session.md](docs/old/1.x/kernel-session.md).
 
 **The engine of Simple Steps: linear workflows of tidy tables, built from plain
 Python functions.** Each step is one line that applies a tool to earlier steps'

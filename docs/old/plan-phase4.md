@@ -1,6 +1,6 @@
 # The plan (phase 4)
 
-> **Superseded 2026-11-15 by [plan.md](../design/plan.md).** Phase 4 shipped
+> **Superseded 2026-11-15 by [plan.md](1.x/plan.md).** Phase 4 shipped
 > as core 1.0.0–1.0.2, and the app runs on it. This page is kept for its record
 > of done work and because decisions.md names its steps (S3, S11, D, E, L1–L8).
 > The new plan's §6 says where each open item went. Links are fixed for the
@@ -13,8 +13,8 @@
 > | Page | Holds |
 > |---|---|
 > | **this one** | the goals, the order of work, and the changes in detail |
-> | [model.md](../design/model.md) | what core is: each rule marked built or planned |
-> | [decisions.md](../design/decisions.md) | every decision, the open ones first |
+> | [model.md](1.x/model.md) | what core is: each rule marked built or planned |
+> | [decisions.md](1.x/decisions.md) | every decision, the open ones first |
 > | [core-asks/model.md](../design/core-asks/model.md), [core-asks/plan.md](../design/core-asks/plan.md) | the app's requirements: references, selection, lineage, binding, and the probe that tests them |
 >
 > Done work keeps its own record in §4 below, and in [history/](./)
@@ -64,7 +64,7 @@ change is confirmed before it lands.
 | **S5f** | **Freeze** (2026-11-03) | pairing by identity: aligned means the same rows in any order (CA-11, amended); the A5 check traces every join on lineage back by id; a group never joins on lineage (unpack it first); an edit re-checks everything downstream, and a step reading an `invalid` one is `invalid`; three crashes found at `STRESS=1` fixed; every property-test failure listed ([tests/stress-failures.md](../../tests/stress-failures.md)); the docs consolidated into model.md | M2, M6 L40 | — | ✓ 2026-11-03 |
 | **S4** | **Naming** | one output named after its step; a dict's keys as columns; `var<n>`; ints stay ints; step names identifiers; sources and literals (D12) | M3 (L20–L24, L46, L47) | medium | **D9, D12, L22 and L47 done 2026-11-04**; `var<n>` to do |
 | **S3** | **Grammar and binding** | strings choose columns; pickers before the verb; a pick as an input; **binding at staging, saved explicitly** (CA-A); `mod.cast`; verbs inferred and written (`auto` resolved, D20); nothing unseen (D21) | M4, M5 (L25–L39, L48–L51) | **large** | **in progress 2026-11-04**: done: strings choose columns (D2: L25a, L25b, L46, L49), binding by type written into the expression (L50a–c, L51a, L51c), `mod.cast` (L51b), a one-column step pairing by row (L37). A pick as a tool's input and pickers before the verb done 2026-11-09 (L33, L34, EX5). `auto` decided and written, never filter, nothing added unseen done 2026-11-09 (D20b, EX6, D21). To do: D18, D19; L26 done 2026-11-09 (W15: `cols=` and `columns=` both) |
-| **S11** | **Live editing** | the session model (SM, [model.md §8.1](../design/model.md#81-the-proposed-session-model-sm)): a result store filed by run key (K22, from step D), stored as **ST** (row maps, columns and media filed once by content hash), every state derived from it, never flagged; `needs_run()` and `running` (SS5, SS6); stale reasons among the warnings, delete anyway (SS7); picks into a source follow their rows when its data changes (D-picks); readers re-checked at once ✓ (`baec929`); renames rewrite what core wrote ✓ | M6 (L41–L43, L52) | medium | **mostly done 2026-11-04**: SM decided (no staleness passed down), SS7, D-picks, PL. To do: the old flags removed (no behaviour change; can follow the move) |
+| **S11** | **Live editing** | the session model (SM, [model.md §8.1](1.x/model.md#81-the-proposed-session-model-sm)): a result store filed by run key (K22, from step D), stored as **ST** (row maps, columns and media filed once by content hash), every state derived from it, never flagged; `needs_run()` and `running` (SS5, SS6); stale reasons among the warnings, delete anyway (SS7); picks into a source follow their rows when its data changes (D-picks); readers re-checked at once ✓ (`baec929`); renames rewrite what core wrote ✓ | M6 (L41–L43, L52) | medium | **mostly done 2026-11-04**: SM decided (no staleness passed down), SS7, D-picks, PL. To do: the old flags removed (no behaviour change; can follow the move) |
 | **S12** | **Formula text** (core asks 012, 2026-11-09) | the app replaces its formula parser with core's `formula(text)`, so the text must mean what the Python means and every refusal must be readable. C40: a positional `res["…"]` after the input binds as in Python. C41: a bare name in a setting refused (*text needs quotes*). C42: no raw Python errors, and the `join(on=wf["s"])` hang fixed. C43: unwired or misplaced operations refused (FT1). C44: 25 refusals reworded. C39/C36: the `value` column of sources, literals and the empty step (FT2). §3 below | [012](../design/core-asks/012-formula-text.md) | small–medium | ✓ 2026-11-09: C40–C44, C39/C36; the `join(on=wf[…])` hang fixed; FT1, FT2 built |
 | **G** | **The app moves** | [app-migration.md](app-migration.md), onto the new syntax; core's to-dos T6, T9–T13 | — | medium (in the app) | D50, D52, D53 decided 2026-11-04 |
 | **D** | **Sessions** | outputs kept by version (K22), progress and `cancel()` (K23, K14), re-run failed or stale rows (K15, D42), stages (R9), autorun | — | medium–large | needs D-D1, D-D2, D42 |
@@ -115,7 +115,7 @@ none changes what an existing expression means.
 What I propose to change, step by step: what you'd see before and after,
 where in the code, and the test that shows it. Later steps (S11, S6–S10, D,
 E, F) are written at this level when they come up. Nothing below lands without
-your yes on its decisions ([decisions.md](../design/decisions.md)).
+your yes on its decisions ([decisions.md](1.x/decisions.md)).
 
 ### S0. The tests (no behaviour changes)
 

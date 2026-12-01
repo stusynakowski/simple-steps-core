@@ -1,7 +1,7 @@
 # What could influence the distinctions
 
 > **Draft, 2026-11-23, for the owner.** The distinctions in
-> [grammar.md](grammar.md) §6 are meant to be clean. This page lists,
+> [grammar.md](../../design/expression-grammar/grammar.md) §6 are meant to be clean. This page lists,
 > frankly, **what could blur them or move a case from one class to
 > another**, so each is decided on purpose rather than found later. Each
 > item says which distinction it touches, how, and whether it was **run**

@@ -100,7 +100,7 @@ cell holds a `coroutine`. The app will refuse such tools until core does.
 ## Housekeeping
 
 1. The v1.0.3 tag is only on `core-handover`, not `main`: please merge.
-2. `docs/design/app-update-1.0.3.md` §2 pins `5dcdac2`: the app will pin the tag.
+2. `docs/old/1.x/app-update-1.0.3.md` §2 pins `5dcdac2`: the app will pin the tag.
 3. The app's plan for this move will be renumbered (`137` is taken).
 4. For information: with pyarrow, pandas 3 stores string columns as
    `ArrowStringArray`; cell-at-a-time `.at` loops got slower in 1.0.3.

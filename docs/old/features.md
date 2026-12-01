@@ -7,7 +7,7 @@
 > Details live in the documents linked; IDs (K…, C…, R…) are the app's asks in
 > `core-handover/008-core-changes-full.md`, G… are gaps found while writing the
 > design (grid-model.md §8, outputs-and-reshaping.md §8, interactive-sessions.md §9).
-> How a session looks with these features is [kernel-session.md](../design/kernel-session.md).
+> How a session looks with these features is [kernel-session.md](1.x/kernel-session.md).
 
 ## Built
 
@@ -163,7 +163,7 @@ as `examples/kernel_session.py` already is.
 
 ## Decisions still open
 
-They are all in [decisions.md](../design/decisions.md), grouped by the step of
+They are all in [decisions.md](1.x/decisions.md), grouped by the step of
 [phase4-plan.md](plan-phase4.md) that needs them, each with a recommendation.
 (G3, a source's own index as its row ids, was decided as D2 in row-ids.md and
 is built.)

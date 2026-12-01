@@ -248,6 +248,14 @@ the block: a tool sees contents, and the outline crosses only when the form
 asks for names (D16: "keys, row numbers, `#` never reach a tool unless
 asked").
 
+**Carried from blocks.md §1** (decided 2026-11-22/23; blocks.md is now in
+`docs/old/`): **a reference is an address**, never the values at it: it stays
+live, so when the data changes it reads what's there now, as `=SUM(A1:A3)`
+does. **A reference assigned as a step is a linked copy**: `w["cp"] =
+wf["f"]["x"]` makes those cells the step's own sheet, with lineage back to
+`f`, following it. **Freezing** makes a data step from the values there now,
+cut loose: no lineage, no link, and a change upstream doesn't reach it.
+
 **Words this replaces:** "block" was "a rectangle of a grid" (blocks.md §1),
 now the contents only; "table" (a whole grid) isn't a concept; a part of a
 sheet is a sheet.
@@ -289,7 +297,7 @@ Each thing a person does, placed on the concepts; to be completed.
 ## 2. The words
 
 One word per idea, in code, API and docs; the retired words aren't used.
-(The old engine's words are in [../model.md](../model.md) §2.)
+(The old engine's words are in [../model.md](../../old/1.x/model.md) §2.)
 
 | Word | Means | Not |
 |---|---|---|
@@ -603,7 +611,7 @@ hash). The same key, the same data: it never runs twice.
 | `w["f"] = to_f(temp=w["p"]["temp"])` | the same: a plain call reading the workflow is a step (D38; target, X1) |
 | `w["p"] = df` | a data step: in its text when small (`core.load_table(data=…)`), else written to a file (X16, target) |
 | `w["e"] = None` | the empty step |
-| `w["g"] = w["p"][0:2]["temp"]` | a linked copy (blocks.md §1): `core.take[mod.calls.once()](table=wf["p"][0:2]["temp"])`, said |
+| `w["g"] = w["p"][0:2]["temp"]` | a linked copy (§0): `core.take[mod.calls.once()](table=wf["p"][0:2]["temp"])`, said |
 | `w["g"] = w["f"].expression` | a copy of `f`'s expression (today `w["f"].recipe.expression`) |
 
 Every expression is stored in its canonical form, **fully explicit**: which
@@ -649,7 +657,7 @@ lands in; isolated), D33/D37 (one workflow per kernel, its parent), D34 (the
 staged state needs no kernel), D38 (any spelling that maps to one canonical
 form), D39 (the step object), D40–D43 (the owner's step model, the grid
 conventions, the canonical form always explicit, the step's data:
-app-surface.md §9), blocks.md §1 (a reference is an address; a reference
+app-surface.md §9), §0, carried from blocks.md §1 (a reference is an address; a reference
 assigned as a step is a linked copy), model.md §8 (step states; the empty
 step is staged), and the cleanup items closed: X9, X10, X12, X17–X25.
 

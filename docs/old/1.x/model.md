@@ -1,17 +1,17 @@
 # The model
 
 > **This page describes the old engine (1.x)**, still what the app runs on
-> until 2.0. The new core's design is in [expression-grammar/](expression-grammar/README.md):
-> [app-surface.md](expression-grammar/app-surface.md) (the layers, the
+> until 2.0. The new core's design is in [expression-grammar/](../../design/expression-grammar/README.md):
+> [app-surface.md](../../design/expression-grammar/app-surface.md) (the layers, the
 > decisions D0–D37, the order of work) and its pages. Words here (verbs,
 > pickers, wrappers, spec id, row map) are 1.x's.
 
 > **The one description of what core is.** Consolidated 2026-11-03 at
 > `d69b5f1` from object-model, grid-model, outputs-and-reshaping, reshaping,
 > row-ids, step-expressions, extensions, interactive-sessions and
-> session-states, which now sit in [docs/old/](../old/). Every *built* rule
+> session-states, which now sit in [docs/old/](../). Every *built* rule
 > was run at `d69b5f1`; every *planned* one names the work that builds it.
-> What the app needs from core is [core-asks/model.md](core-asks/model.md);
+> What the app needs from core is [core-asks/model.md](../../design/core-asks/model.md);
 > what's decided and what's open is [decisions.md](decisions.md); the order of
 > work is [plan.md](plan.md). Where this page and the code disagree, this page
 > is the intent and the gap is a bug or a planned item. The model as a map,
@@ -49,7 +49,7 @@ column.
 | **operation** | an expression as an object: tool, modifiers, input, arguments; nothing run | — |
 | **pick** | part of an earlier step: `wf['s']` with up to one row part and one column part | *selection* |
 | **row condition** | a test that chooses rows, on data (`cols['x']`) or lineage (`row['s']`): the row part of a pick (owner, 2026-11-29: "data selection conditions", worded without the retired *selection*) | *condition*, alone |
-| **expression condition** | a rule a valid step expression meets, apart from any data: each has an id (`R7`, `RF1`, `TK23`, …) and the problem text it gives ([conditions.md](expression-grammar/conditions.md); owner, 2026-11-29: "valid step expression conditions") | *condition*, alone |
+| **expression condition** | a rule a valid step expression meets, apart from any data: each has an id (`R7`, `RF1`, `TK23`, …) and the problem text it gives ([conditions.md](../../design/expression-grammar/conditions.md); owner, 2026-11-29: "valid step expression conditions") | *condition*, alone |
 | **modifier** | `mod.<name>(…)` in a tool call's brackets: a **picker** (narrows the input), a **verb** (how the tool is applied), a **column modifier** (rename, copy, name, widen, pack) or a **wrapper** (retry, timeout, breaker, try_except, expect) | *orchestration*, *mode*, *shape verb* |
 | **combine** | `join`, `zip_` or `stack`: reads several steps | — |
 | **binding** | which column reaches which tool parameter | — |
@@ -60,7 +60,7 @@ column.
 | **state** | a **step state** (`staged`, `completed`, `stale`, `failed`, `invalid`) or a **cell state** (`absent`, `known`, `maybe`, `pending`, `blocked`, `failed`, `invalid`). The view marks a `known` cell of a stale step `stale`: a mark, not a cell state | step *status* |
 | **problem**, **warning** | a structured reason a step can't run or ran badly (code, message, step, row or argument); a warning doesn't block | plain-string problems |
 | **row id** | core's identity for a row. **Never shown or written** | — |
-| **column id** | core's identity for a column, kept through a rename. **Never shown or written** (the new core, 2026-11-29: [identity.md](expression-grammar/identity.md)) | — |
+| **column id** | core's identity for a column, kept through a rename. **Never shown or written** (the new core, 2026-11-29: [identity.md](../../design/expression-grammar/identity.md)) | — |
 | **table id** | core's identity for a step's table, kept when its data is replaced. **Never shown** (identity.md) | — |
 | **cell id** | a cell's identity: its table id, row id and column id. Held in the **state table** beside the data, with the cell's state, reason and lineage. **Never shown** (identity.md) | — |
 | **row number** | a row's position, `0…n-1`, in its step's current order, shown as `#<step>` | *placement* |
@@ -215,7 +215,7 @@ Rows of two steps are put side by side in four ways, and nowhere else.
 - **`match_ids=True`** is the user vouching that two steps number the same
   samples; core still requires equal id sets. *Built.*
 
-**Open (D-child, D-subset):** [reshaping.md §6](../old/reshaping.md) let a child read
+**Open (D-child, D-subset):** [reshaping.md §6](../reshaping.md) let a child read
 its parent's column directly and let a column argument block unmatched rows
 and run the rest; CA-C and today's code refuse both, pointing to a join. Which
 holds is in [decisions.md](decisions.md).
@@ -328,7 +328,7 @@ isn't known yet) and D19 (`collapse(by=)` on one key of a step), plan.md P5.
   naming the reader.
 
 **Where it falls short** (each run 2026-11-03; detail in
-[session-states.md](../old/session-states.md)):
+[session-states.md](../session-states.md)):
 
 | | Today | Decision |
 |---|---|---|

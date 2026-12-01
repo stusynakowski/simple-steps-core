@@ -2,11 +2,11 @@
 
 > **Evidence, 2026-11-22/23.** The runs and findings behind the expression
 > grammar. **The design itself now lives in
-> [expression-grammar/](expression-grammar/README.md)** (the grammar, the
+> [expression-grammar/](../../design/expression-grammar/README.md)** (the grammar, the
 > primitives, the conditions, a canonical form, the roadmap); §0 says how it
 > got there. What stays here: §1 the words, pick, block, table, and a pick
 > as a live address; §2 the block as an object, and freezing; §3 what a
-> parameter accepts today, run ([grid-probes/blocks.py](grid-probes/blocks.py)),
+> parameter accepts today, run ([grid-probes/blocks.py](../../design/grid-probes/blocks.py)),
 > and A1–A7; §4 the moves that rearrange cells, and today's
 > restructurings; §5 the kinds of iterable, I1–I2. Nothing here is built.
 
@@ -37,7 +37,7 @@ order. Each idea is now in the grammar folder, where it is kept current:
 |---|---|
 | calls per verb, a 3-row input (2026-11-22) | `map` 3 calls; `collapse(by=…)` one per group; `table` 1; `sweep` one per combination of settings; `source` 1. A `retry` can make several attempts at one call, still one call |
 | a block's two directions, `wf["p"][["x", "y"]]` (2026-11-22) | columns go to parameters by name, under every verb; rows are split: `f(x=1.0, y=10.0)`, `f(x=2.0, y=20.0)`, … under `map`; `g(x=[1.0, 3.0], y=[10.0, 30.0])`, `g(x=[2.0], y=[20.0])` under `collapse(by="k")` |
-| **O1**, the order of modifiers (2026-11-23, [grid-probes/order.py](grid-probes/order.py)) | `flaky[mod.map(), mod.retry(times=2)]`: row 1 failed once, was retried, all three rows done. `flaky[mod.retry(times=2), mod.map()]`: **the retry did nothing** (it wrapped the whole map, which records a failed row rather than raising). Row 1 failed. The two levels of execution mixed (grammar.md §6.4) |
+| **O1**, the order of modifiers (2026-11-23, [grid-probes/order.py](../../design/grid-probes/order.py)) | `flaky[mod.map(), mod.retry(times=2)]`: row 1 failed once, was retried, all three rows done. `flaky[mod.retry(times=2), mod.map()]`: **the retry did nothing** (it wrapped the whole map, which records a failed row rather than raising). Row 1 failed. The two levels of execution mixed (grammar.md §6.4) |
 | each row against the whole column, today (2026-11-22) | two steps: `all = op("gather")[mod.collapse()](wf["p"][["x"]])`, then `z[mod.map()](wf["p"]["x"], ys=wf["all"][0]["x"])`, giving `[-2.0, -1.0, 3.0]` |
 | picks have no `tolist` today (2026-11-23) | a pick has one such member, `wf["p"].header`; a column named `tolist` couldn't clash, since columns are picked with brackets |
 
@@ -187,7 +187,7 @@ no value is copied as a cell with no value, so a failure never becomes data
 that looks real.
 
 **Saving already holds it** (run 2026-11-22,
-[grid-probes/freezing.py](grid-probes/freezing.py)): a data step of floats
+[grid-probes/freezing.py](../../design/grid-probes/freezing.py)): a data step of floats
 with gaps, strings, lists, dicts, numpy arrays (dtype kept) and nullable
 integers comes back from `k.save`/`Kernel.load` identical, with the same cell
 states, with or without outputs.
@@ -288,7 +288,7 @@ That is K32's direction ("primitive modifiers with the other verbs built on
 them"), here as a list rather than a rebuild.
 
 **The analysis restructurings, as primitives** (rerun 2026-11-22 with
-[grid-probes/moves.py](grid-probes/moves.py)):
+[grid-probes/moves.py](../../design/grid-probes/moves.py)):
 
 | You want | As primitives | Today |
 |---|---|---|
@@ -327,7 +327,7 @@ Core iterates at the two levels of §1:
 
 At the value level, everything depends on **what kind of iterable** the cell
 holds. **Run 2026-11-22**
-([grid-probes/iterables.py](grid-probes/iterables.py)):
+([grid-probes/iterables.py](../../design/grid-probes/iterables.py)):
 
 | Cell value | `expand` (into rows) | `widen` (into columns) |
 |---|---|---|
@@ -365,7 +365,7 @@ its item **absent**, so a row is never lost by unnesting.
 
 ## 6. The plan
 
-Superseded 2026-11-23 by [expression-grammar/roadmap.md](expression-grammar/roadmap.md):
+Superseded 2026-11-23 by [expression-grammar/roadmap.md](roadmap.md):
 a clean slate, names first. The findings named here (A1–A7, F1–F2, I1–I2,
 O1, G1–G2) are placed there: the binding ones replaced by the new set, the
 data layer's fixed in today's code.

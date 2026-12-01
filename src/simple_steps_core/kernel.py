@@ -600,7 +600,7 @@ class Kernel:
         return cls._load(json.loads(text), catalog)
 
     def save(self, folder, *, outputs: bool = False) -> dict:
-        """Save this session as a folder (plan P1c, docs/design/saving.md):
+        """Save this session as a folder (plan P1c, docs/old/1.x/saving.md):
         ``workflow.json``, and ``data/<step>.parquet`` for each step declared
         with data. With *outputs*, also each step's output, ``outputs/<step>/``
         (its table, a state per cell, its record), so the session reopens

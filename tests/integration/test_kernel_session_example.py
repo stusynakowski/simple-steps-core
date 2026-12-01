@@ -1,4 +1,4 @@
-"""examples/kernel_session.py, the walkthrough in docs/design/kernel-session.md,
+"""examples/kernel_session.py, the walkthrough in docs/old/1.x/kernel-session.md,
 runs and does what the guide says."""
 
 from __future__ import annotations

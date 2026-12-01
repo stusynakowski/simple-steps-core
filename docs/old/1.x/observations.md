@@ -13,9 +13,9 @@
 |---|---|---|
 | G1 | **The boundary is right.** Everything the app can do to a workflow, a `Kernel` can do in plain Python. Core owns meaning, the app owns text and UI; the app's data lives in `extras`, never read or hashed. | A workflow the app saves runs the same in a terminal ([model.md §11](model.md#11-extras-and-the-saved-file)) |
 | G2 | **Rows know where they came from.** Lineage on every row, tools that never see `#` columns, and a way back for every step's plan give real provenance. | [model.md §4](model.md#4-rows-identity-position-lineage), §7 |
-| G3 | **It refuses to guess.** Rows pair only through a link core recorded, and a refusal writes the fix. `null`, `absent` and `[]` stay apart. | Where pandas aligns look-alike labels silently, core refuses ([history/reshaping.md §12](../old/reshaping.md)) |
+| G3 | **It refuses to guess.** Rows pair only through a link core recorded, and a refusal writes the fix. `null`, `absent` and `[]` stay apart. | Where pandas aligns look-alike labels silently, core refuses ([history/reshaping.md §12](../reshaping.md)) |
 | G4 | **Reproducibility is built in.** Spec ids, tool-code hashes and data versions exist; most of "is this up to date?" is already there. | `workflow.identity()`, `Kernel.id`, `Kernel.diff` |
-| G5 | **The test net is the strongest asset.** The invariant check runs after every step of every test; property tests generate workflows of every verb; the probe tests every app requirement; every property-test failure is listed until fixed. | On 2026-11-03 it found two silent wrong answers and three crashes the regular tests passed ([tests/stress-failures.md](../../tests/stress-failures.md)) |
+| G5 | **The test net is the strongest asset.** The invariant check runs after every step of every test; property tests generate workflows of every verb; the probe tests every app requirement; every property-test failure is listed until fixed. | On 2026-11-03 it found two silent wrong answers and three crashes the regular tests passed ([tests/stress-failures.md](../../../tests/stress-failures.md)) |
 | G6 | **Failures stay per cell.** One bad row is `failed` or `blocked`, says where it failed, and the other rows run. | [model.md §6](model.md#6-verbs-and-modifiers) |
 
 ## The biggest flaws

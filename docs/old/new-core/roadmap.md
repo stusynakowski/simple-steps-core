@@ -1,29 +1,29 @@
 # Roadmap: a new instruction set
 
 > **2026-11-23, for the owner; brought up to date 2026-11-29.** The plan from the expression grammar to a
-> built core. It replaces the pile of pieces in [blocks.md](../blocks.md)
+> built core. It replaces the pile of pieces in [blocks.md](blocks.md)
 > §6. Each piece is small, and each behaviour is confirmed with the owner
 > before it lands (CLAUDE.md).
 
 ## Start here (a new session, 2026-12-01)
 
-**Start with three pages:** the model and its words, **[step.md](step.md)**; how a
-tool meets a grid, **[rules.md](rules.md)** §0; the one order of work,
-**[plan.md](plan.md)**.
+**Start with three pages:** the model and its words, **[step.md](../../design/expression-grammar/step.md)**; how a
+tool meets a grid, **[rules.md](../../design/expression-grammar/rules.md)** §0; the one order of work,
+**[plan.md](../../design/expression-grammar/plan.md)**.
 
 **Now (owner, 2026-12-01): the cleanup, before phase 6.** The
 contradictions in expressions and state, found by running, each with a
 probe (`scripts/contradictions.py`, OPEN/DONE), its fix and the owner's
-questions: **[cleanup.md](cleanup.md)**. The rules the fixes bring core in
-line with, grid to grid and unit by unit: **[rules.md](rules.md)**. The step
-object, what `w["f"]` is and how it works: **[step.md](step.md)** (D39).
+questions: **[cleanup.md](../../design/expression-grammar/cleanup.md)**. The rules the fixes bring core in
+line with, grid to grid and unit by unit: **[rules.md](../../design/expression-grammar/rules.md)**. The step
+object, what `w["f"]` is and how it works: **[step.md](../../design/expression-grammar/step.md)** (D39).
 
 **The one-line state:** the new core (phase 3) is **built**; phase 4, the
 shorthand map, is **done** (every shorthand mapped, the methods on picks
 built, the round-trip property green). Next: the app's surface on the new
-core (step 2 below): **its order of work is [app-surface.md §10](app-surface.md)**,
+core (step 2 below): **its order of work is [app-surface.md §10](../../design/expression-grammar/app-surface.md)**,
 the owner's decisions D0–D13 in its §9; what the app is told is
-[core-asks/142-review.md](../core-asks/142-review.md). Today's engine is untouched and still what the app
+[core-asks/142-review.md](../../design/core-asks/142-review.md). Today's engine is untouched and still what the app
 runs on. Branch `core-handover`, every check green (1834 tests passed, 6
 known failures; core asks 36/39; the core-asks probe 85/85).
 
@@ -98,13 +98,13 @@ known failures; core asks 36/39; the core-asks probe 85/85).
 2. **The app's surface on the new core**, gated by **the core-asks probe
    ported to it**: the view the app reads (`k.view`), a cell's recipe and
    `run_cell`, `clear`, media (images, Plotly figures). **Its design:
-   [app-surface.md](app-surface.md)** (owner, 2026-12-01): one library for
+   [app-surface.md](../../design/expression-grammar/app-surface.md)** (owner, 2026-12-01): one library for
    the UI, a Python session and a script; the app pulls core's reader
    (shorthand and longhand, `read(text) == eval(text)`); staging in the
    browser, the rest on the server; many kernels, each versioned; the
    order of work in its §10, which folds in the app's asks M1–M14
    (`core-handover/app_to_core.md`, 016) with the owner's decisions D1–D9
-   (2026-12-01, its §9); sections: [sections.md](sections.md). **Built**:
+   (2026-12-01, its §9); sections: [sections.md](../../design/expression-grammar/sections.md). **Built**:
    `wf` and `res` in Python, and `read(text, tools)` for shorthand and
    longhand, `read(text) == eval(text)` a property (2026-12-01). **Next**:
    `lang` and `engine` apart (M1).
@@ -181,7 +181,7 @@ when it is switched over (phase 6). CLAUDE.md is unchanged.
 | when the app moves | **"all at once; this will be a full version change"** | one switch at phase 6, as **2.0**; the old syntax isn't kept beside the new |
 | a release for phase 2's fixes | (follows) no interim **1.0.x**; they reach the app in 2.0 | read from "a full version change"; to be confirmed |
 | phase 5's first feature | **"progress and cancel are still there"** | execution's progress and cancel (the app's K23) come first in phase 5 |
-| how a row keeps its identity (asked 2026-11-29) | **"yes make sure cell identity is defined in the core change"**; the owner's idea: identity tied to the cells, in the state table | [identity.md](identity.md): a cell id is its row id and column id, held with its state and lineage; picks of particular rows follow them; a replaced table matched by a declared key, else its picks re-apply their row numbers and say so |
+| how a row keeps its identity (asked 2026-11-29) | **"yes make sure cell identity is defined in the core change"**; the owner's idea: identity tied to the cells, in the state table | [identity.md](../../design/expression-grammar/identity.md): a cell id is its row id and column id, held with its state and lineage; picks of particular rows follow them; a replaced table matched by a declared key, else its picks re-apply their row numbers and say so |
 | the proposed items on the primitives' pages and conditions.md (asked 2026-11-29) | **"accept all proposed items as written"** | 21 on take.md, joins.md, convert.md, nest.md, widen.md, expand.md, and conditions.md's RF1–RF10 and RP0–RP6, decided as written |
 | what the new core's tables sit on (asked 2026-11-29) | **"pandas underneath"** | the data stays pandas (users' tools take and give `DataFrame`s; saving to Parquet works); the plan reasons in **core's own column types** on top, so pandas' quirks (an int column turned float, `NaN` as a gap) stay out of the rules |
 
@@ -303,7 +303,7 @@ unnest into rows or columns, rename, keep_input), with R11, R12, R17, R22,
 R23, R26, C2 and the plan's own RP0–RP6 (proposed, conditions.md). Two
 properties at 20,000: any expression is planned or refused, never a crash;
 every expression valid as written is planned, its names unique. **Identity**
-(2026-11-29, `canonical/table.py`, [identity.md](identity.md)): a `Table`
+(2026-11-29, `canonical/table.py`, [identity.md](../../design/expression-grammar/identity.md)): a `Table`
 holds pandas data, every cell's id (its table id, row id and column id) and
 the sparse state table (state, reason, the cells it came from); each edit
 gives a new table keeping every id it can (insert, delete, reorder, set,

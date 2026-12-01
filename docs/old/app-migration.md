@@ -4,7 +4,7 @@
 > 1.0.2 (`dbaf4c7`) on 2026-11-09, recorded in the app's
 > `docs/dev_plan/core_migration.md`. It reads formulas with core's
 > `formula()`. Its remaining shims against core are tracked in
-> [plan.md](../design/plan.md) (P1). Changes the app sees from now on are
+> [plan.md](1.x/plan.md) (P1). Changes the app sees from now on are
 > plan.md §5. Kept for §3.8, the record of every change the app saw in phase 4.
 
 > Step G of [phase4-plan.md](plan-phase4.md), brought forward: what the app
@@ -169,7 +169,7 @@ Renames from phase 3:
 
 Behaviour from phase 4, which the UI and its tests will see:
 
-| Change | Rule ([rules.md](../design/rules.md)) |
+| Change | Rule ([rules.md](1.x/rules.md)) |
 |---|---|
 | a step's `.data` has its row id `#` as the index, and starts with the `#` columns that say where each row came from (`#v`, …); tools never see them | 2, 3 |
 | `k.view` rows carry the row id under `#`, the screen position under `position`; `k.cell` takes a row id. **Superseded by S5 (§3.8)**: `#` becomes the row number | 2 |

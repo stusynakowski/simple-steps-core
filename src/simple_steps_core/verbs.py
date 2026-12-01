@@ -975,7 +975,7 @@ def _columns_of(frame: pd.DataFrame, names: Sequence[str]) -> pd.DataFrame:
     ``frame[names]`` and ``frame.drop(columns=…)`` copy the columns they keep
     (pandas takes them out of its block); built from the columns themselves,
     nothing is copied, and copy-on-write copies a column only if one side is
-    written to (decision ST, docs/design/decisions.md §0).
+    written to (decision ST, docs/old/1.x/decisions.md §0).
     """
     out = pd.DataFrame({c: frame[c] for c in names}, index=frame.index, copy=False)
     out.attrs.update(frame.attrs)

@@ -6,7 +6,7 @@
 > 2026-11-03: 118 lessons, **107 ✓ · 9 ✗ · 2 ?**. What the app
 > asked for is checked by [handover.py](handover.py) (§5), and everything at
 > once by `scripts/sweep.py` (§6). The rules in full are in
-> [docs/design/model.md](../docs/design/model.md).
+> [docs/design/model.md](../docs/old/1.x/model.md).
 
 ## 0. The idea: a spreadsheet's usability, inside Python's limits
 
@@ -194,7 +194,7 @@ hashed. Each cell can say what it was computed from.
 ## 3. To hash out
 
 What to do about these is proposed as **EX1–EX9** in
-[decisions.md §0](../docs/design/decisions.md#0-needed-from-you-now): one way
+[decisions.md §0](../docs/old/1.x/decisions.md#0-needed-from-you-now): one way
 to write each thing, and a saved expression that says exactly what runs.
 
 **New: not in the design docs yet.** Each is small, and each changes

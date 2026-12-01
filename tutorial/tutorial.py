@@ -2,7 +2,7 @@
 
 Run it with ``.venv/bin/python tutorial/tutorial.py``. Each lesson writes one
 expression, runs it, and compares what core did with what we want
-(docs/design/model.md). It prints one line per lesson:
+(docs/old/1.x/model.md). It prints one line per lesson:
 
     ✓  core does what we want
     ✗  core doesn't yet; the note names the decision or plan step

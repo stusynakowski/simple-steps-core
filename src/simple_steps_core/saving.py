@@ -1,4 +1,4 @@
-"""Saving a session as a folder, and loading it back (plan P1c; docs/design/saving.md).
+"""Saving a session as a folder, and loading it back (plan P1c; docs/old/1.x/saving.md).
 
 A session is a folder, one sub-folder per step::
 

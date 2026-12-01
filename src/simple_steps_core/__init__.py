@@ -1,7 +1,7 @@
 """simple-steps-core: the engine of Simple Steps.
 
 You work with it through a kernel: a catalog of what a workflow may use, and
-one workflow (docs/design/kernel-session.md)::
+one workflow (docs/old/1.x/kernel-session.md)::
 
     from simple_steps_core import Catalog, Kernel, tool, mod, wf
 

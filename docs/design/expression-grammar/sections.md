@@ -2,7 +2,7 @@
 
 > **2026-12-01.** The app's groups of steps, in the new core (the app's ask
 > M6, 016; owner, 2026-11-30: groups are *"a core component. we will be
-> migrating this"*). 1.x built them as **stages** ([model.md](../model.md),
+> migrating this"*). 1.x built them as **stages** ([model.md](../../old/1.x/model.md),
 > 2026-11-17); the new core calls them **sections**: "group" is group-by
 > (`group(by=…)`), and "staging" is assigning a step to the workflow.
 > The app may keep saying "group" in its UI. **Built** 2026-12-01: the calls are

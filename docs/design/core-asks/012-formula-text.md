@@ -10,7 +10,7 @@
 > its numbers.
 >
 > **Re-run in core, 2026-11-09, at `fed4d1a`** (the work is step S12 of
-> [../plan.md](../plan.md)). Where core's run differs from the app's:
+> [../plan.md](../../old/1.x/plan.md)). Where core's run differs from the app's:
 >
 > | # | The app saw | Core's run |
 > |---|---|---|

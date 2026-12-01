@@ -1,4 +1,4 @@
-"""A kernel session, start to finish: what docs/design/kernel-session.md shows.
+"""A kernel session, start to finish: what docs/old/1.x/kernel-session.md shows.
 
 Run it with ``python examples/kernel_session.py``. Each part prints what a
 terminal shows; tests/integration/test_kernel_session_example.py runs it and
