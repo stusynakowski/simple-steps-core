@@ -255,9 +255,23 @@ def x19() -> tuple[bool, str]:
     return rows_of == "p", f"rows_of={rows_of!r}"
 
 
+def x20() -> tuple[bool, str]:
+    """A step whose input is invalid says so, and running it never crashes."""
+    k = Kernel(tools=TOOLS)
+    k.workflow["p"] = pd.DataFrame({"temp": [float(i) for i in range(2000)]})   # RW1: only in memory
+    k.workflow["f"] = to_f[mod.map()](wf["p"]["temp"])
+    k.workflow["l"] = label[mod.map()](f=wf["f"]["f"])
+    said = k.state("l").state
+    try:
+        ran = k.run("l").state
+    except Exception as e:                       # noqa: BLE001
+        return False, f"says {said}; running it crashes: {type(e).__name__}: {str(e)[:40]}"
+    return said != "staged" and ran != "completed", f"says {said}; running it: {ran}"
+
+
 PROBES: dict[str, Callable[[], tuple[bool, str]]] = {
     "X1": x1, "X2": x2, "X3": x3, "X4": x4, "X5": x5, "X6": x6, "X7": x7,
-    "X9": x9, "X10": x10, "X11": x11, "X12": x12, "X14": x14, "X15": x15, "X16": x16, "X17": x17, "X18": x18, "X19": x19,
+    "X9": x9, "X10": x10, "X11": x11, "X12": x12, "X14": x14, "X15": x15, "X16": x16, "X17": x17, "X18": x18, "X19": x19, "X20": x20,
 }
 
 

@@ -102,6 +102,7 @@ fits.
 | X16 | **Data given in Python is invalid when big:** 2,000 cells, RW1 "holds a table only in memory" until saved; 1,000 cells is fine. The same action has two outcomes by size. | Q8. |
 | X17 | **Reasons word the same thing two ways:** a blocked cell says "f's input is failed"; a step says "input 'f' isn't current". | One wording, naming the input first: "input 'f' failed". |
 | X19 | **A group's value placed on its rows doesn't say its rows are the input's.** `each_group` + `place("group_rows")` gives exactly `p`'s 3 rows, but its plan has no `rows_of`, so a later step can't read it row by row with `p`. | `rows_of` the input (rules.md rule 14). |
+| X20 | **Running a step whose input is invalid crashes, and the step says `staged`.** `p` over the size limit (RW1) makes `b` invalid; `c` reads `b` and says staged; `k.run("c")` raises "'NoneType' object has no attribute 'frame'" inside the run. Found 2026-12-01 measuring state at scale. | `c` says it can't run and why: "input 'b' is invalid"; running it runs nothing and says so. |
 
 X13 (`k.state` exists, `w.state` doesn't) was withdrawn: `w["f"].state` is the
 way in, and there is nothing to fix.
