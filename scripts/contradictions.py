@@ -1,0 +1,247 @@
+"""
+contradictions.py — one probe per contradiction in
+docs/design/expression-grammar/cleanup.md.
+
+    .venv/bin/python scripts/contradictions.py
+
+Each prints OPEN (core still contradicts itself as the page describes) or
+DONE (the probe now sees the intended behaviour), with what it observed.
+A contradiction is finished when its line says DONE.
+"""
+
+from __future__ import annotations
+
+import warnings
+from typing import Callable
+
+import pandas as pd
+
+from simple_steps_core.engine import Kernel
+from simple_steps_core.lang import join, load_table, mod, read, simple_step_tool, wf
+from simple_steps_core.canonical.components import Expression
+from simple_steps_core.canonical.text import to_text
+
+warnings.simplefilter("ignore")
+
+
+# ── the tools the probes use ────────────────────────────────────────────────
+@simple_step_tool
+def to_f(temp: float) -> float:
+    return temp * 9 / 5 + 32
+
+
+@simple_step_tool
+def label(f: float) -> str:
+    return "hot" if f > 80 else "cold"
+
+
+@simple_step_tool
+def boom(temp: float) -> float:
+    raise ValueError("nope")
+
+
+@simple_step_tool
+def mean(xs: list[float]) -> float:
+    return sum(xs) / len(xs)
+
+
+@simple_step_tool
+def describe(df: pd.DataFrame) -> pd.DataFrame:
+    return df.describe().reset_index()
+
+
+@simple_step_tool
+def scale(x: float, by: float = 1.0) -> float:
+    return x * by
+
+
+@simple_step_tool
+def show(x) -> float:
+    return 1.0
+
+
+TOOLS = [to_f, label, boom, mean, describe, scale, show]
+
+
+def kernel(**data: pd.DataFrame) -> Kernel:
+    k = Kernel(tools=TOOLS)
+    for name, frame in (data or {"p": pd.DataFrame({"temp": [10.0, 30.0]})}).items():
+        k.workflow[name] = frame
+    return k
+
+
+def first_problem(k: Kernel, name: str) -> str | None:
+    st = k.state(name)
+    return st.problems[0].condition if st.problems else None
+
+
+# ── the probes: each returns (done, what was seen) ─────────────────────────
+def x1() -> tuple[bool, str]:
+    """A plain call with a pick is a step (D38), never the function run on a Pick."""
+    k = kernel()
+    try:
+        made = to_f(temp=wf["p"]["temp"])
+    except Exception as e:                       # noqa: BLE001
+        return False, f"raises {type(e).__name__}: {str(e)[:60]}"
+    if not isinstance(made, Expression) and not hasattr(made, "tool"):
+        return False, f"the function ran and returned {made!r}"
+    k.workflow["f"] = made
+    return True, k.text("f")
+
+
+def x2() -> tuple[bool, str]:
+    """auto with a DataFrame parameter given by keyword is pipe."""
+    k = kernel(p=pd.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]}))
+    k.workflow["d"] = describe[mod.auto()](df=wf["p"])
+    text = k.text("d") or ""
+    return 'form="table"' in text, first_problem(k, "d") or text
+
+
+def x3() -> tuple[bool, str]:
+    """auto with a list parameter on a column: one call with the whole column."""
+    k = kernel()
+    k.workflow["m"] = mean[mod.auto()](wf["p"]["temp"])
+    k.run("m")
+    values = k.table("m").frame()["m"].tolist()
+    return values == [20.0], f"{values}  ({k.text('m')})"
+
+
+def x4() -> tuple[bool, str]:
+    """One fixed cell, one call: allowed."""
+    k = kernel()
+    k.workflow["o"] = show[mod.calls.once()](x=wf["p"][0]["temp"])
+    return first_problem(k, "o") is None, first_problem(k, "o") or k.state("o").state
+
+
+def x5() -> tuple[bool, str]:
+    """A window nests a list into a single-value parameter: refused when written."""
+    k = kernel()
+    k.workflow["r"] = scale[mod.rolling(n=2)](wf["p"]["temp"])
+    if first_problem(k, "r"):
+        return True, f"refused when written: {first_problem(k, 'r')}"
+    k.run("r")
+    return False, f"passes the plan, then {k.state('r').reason}"
+
+
+def x6() -> tuple[bool, str]:
+    """Every expression's text reads back as itself, even one with no modifiers."""
+    e = show[()](x=wf["p"]["temp"])
+    text = to_text(e)
+    try:
+        back = to_text(read(text, TOOLS))
+    except Exception as err:                     # noqa: BLE001
+        return False, f"prints {text!r}, which reads as: {str(err)[:50]}"
+    return back == text, text
+
+
+def x7() -> tuple[bool, str]:
+    """load_table(data=…) that isn't JSON text: refused when written."""
+    k = kernel()
+    try:
+        k.workflow["t"] = load_table(data={"t": [1.0]})
+    except (TypeError, ValueError) as e:
+        return True, f"refused: {str(e)[:60]}"
+    if first_problem(k, "t"):
+        return True, f"refused when written: {first_problem(k, 't')}"
+    k.run("t")
+    return False, f"accepted, then {k.state('t').state}: {(k.state('t').reason or '')[:50]}"
+
+
+def x9() -> tuple[bool, str]:
+    """A refusal found by running is kept: the step stays invalid, its problem said."""
+    k = kernel(p=pd.DataFrame({"w": [1.0, 2.0, 3.0], "city": ["a", "b", "a"]}),
+               q=pd.DataFrame({"city": ["a", "b"], "pop": [1, 2]}))
+    k.workflow["j"] = join(wf["p"], wf["q"], on="city")
+    ran = k.run("j").state
+    after = k.state("j")
+    seen = f"run says {ran}; then {after.state} {[p.condition for p in after.problems]}"
+    return after.state == "invalid" and bool(after.problems), seen
+
+
+def x10() -> tuple[bool, str]:
+    """A step whose cells are all blocked doesn't say completed."""
+    k = kernel()
+    k.workflow["f"] = boom[mod.map()](wf["p"]["temp"])
+    k.workflow["l"] = label[mod.map()](wf["f"]["f"])
+    k.run("l")
+    blocked = sum(s.state == "blocked" for s in k.table("l").states.values())
+    st = k.state("l")
+    return st.state != "completed", f"{blocked} cells blocked; the step says {st.state}"
+
+
+def x11() -> tuple[bool, str]:
+    """The same data given again reuses the results already kept."""
+    k = kernel()
+    k.workflow["f"] = to_f[mod.map()](wf["p"]["temp"])
+    k.run("f")
+    k.workflow["p"] = pd.DataFrame({"temp": [10.0, 31.0]})
+    k.run("f")
+    k.workflow["p"] = pd.DataFrame({"temp": [10.0, 30.0]})
+    before = len(list(k.store.all()))
+    k.run("f")
+    after = len(list(k.store.all()))
+    return after == before, f"records {before} → {after} when p went back to its first values"
+
+
+def x12() -> tuple[bool, str]:
+    """One name, one kind of thing: k.table and w[…].table give the same type."""
+    k = kernel()
+    a, b = type(k.table("p")).__name__, type(k.workflow["p"].table).__name__
+    return a == b, f"k.table → {a}, w['p'].table → {b}"
+
+
+def x14() -> tuple[bool, str]:
+    """An empty step has its own state, not staged (which means: not run yet)."""
+    k = kernel()
+    k.workflow["e"] = None
+    return k.state("e").state != "staged", k.state("e").state
+
+
+def x15() -> tuple[bool, str]:
+    """Renaming a step keeps its results."""
+    k = kernel()
+    k.workflow["f"] = to_f[mod.map()](wf["p"]["temp"])
+    k.run("f")
+    k.workflow.rename("f", "g")
+    return k.state("g").state == "completed", f"after rename: {k.state('g').state}"
+
+
+def x16() -> tuple[bool, str]:
+    """Data given in Python is usable whatever its size."""
+    k = kernel(big=pd.DataFrame({"t": range(2000)}))
+    st = k.state("big")
+    return st.state == "completed", f"2,000 cells: {st.state} {first_problem(k, 'big') or ''}"
+
+
+def x17() -> tuple[bool, str]:
+    """Reasons name the input as step reasons do: "input 'f' failed"."""
+    k = kernel()
+    k.workflow["f"] = boom[mod.map()](wf["p"]["temp"])
+    k.workflow["l"] = label[mod.map()](wf["f"]["f"])
+    k.run("l")
+    reason = next(iter(k.table("l").states.values())).reason
+    return reason.startswith("input 'f'"), f"a blocked cell says {reason!r}"
+
+
+PROBES: dict[str, Callable[[], tuple[bool, str]]] = {
+    "X1": x1, "X2": x2, "X3": x3, "X4": x4, "X5": x5, "X6": x6, "X7": x7,
+    "X9": x9, "X10": x10, "X11": x11, "X12": x12, "X14": x14, "X15": x15, "X16": x16, "X17": x17,
+}
+
+
+def main() -> int:
+    still = 0
+    for name, probe in PROBES.items():
+        try:
+            done, seen = probe()
+        except Exception as e:                   # noqa: BLE001
+            done, seen = False, f"the probe raised {type(e).__name__}: {str(e)[:70]}"
+        still += not done
+        print(f"{'DONE' if done else 'OPEN'}  {name:<4} {probe.__doc__.strip().splitlines()[0]}")
+        print(f"            {seen}")
+    print(f"\n{len(PROBES) - still} done, {still} open")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

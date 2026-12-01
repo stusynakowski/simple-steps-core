@@ -1,0 +1,131 @@
+# Cleanup: the contradictions, found by running
+
+*Owner, 2026-12-01: "we need to seriously cleanup everything we have been
+working so hard on. start to hash out the contradictions such that the
+expressions and state management are idiot proof", and "i need the state
+table".*
+
+Every item here was found by running the core, not by reading it. Each has a
+probe in [`scripts/contradictions.py`](../../../scripts/contradictions.py)
+that prints **OPEN** while core still contradicts itself and **DONE** once
+it doesn't. Fixes land one piece at a time, each confirmed first
+(CLAUDE.md). The questions in §5 come before the pieces they block.
+
+**Idiot proof** here means three things:
+
+1. **One meaning.** Whatever way a step is written, it maps to one canonical
+   form, and you can see why (D38).
+2. **Refused early.** A step that can't work is refused when written, naming
+   the fix. It doesn't pass the plan and then fail in every cell.
+3. **The state never lies.** What a step says it is matches what its cells
+   are, and stays true until something changes.
+
+## 1. What already holds: the mapping is deterministic
+
+27 shorthand cases, each written four ways: in Python, in Python again, as
+text (what the UI sends), and its canonical text read back. **All 27 gave
+the same canonical text all four ways.** The cases were by-name binding, every
+`auto` choice, filter, expand, pipe, source, collapse with and without `by`,
+transform, rolling, a method as an argument, wrappers, a row range, a fixed
+cell, join, pivot, melt and plain calls. The script is the start of the D38
+test (piece 1, §6).
+
+What failed in those cases is not determinism. It's the items below.
+
+## 2. The state table (owner: "i need the state table")
+
+What exists today, in each saved table's `meta.json`: row and column ids, a
+**sparse** state for each cell that isn't plainly known (failed, blocked, …,
+with a reason and the cells it came from), and lineage. The step's staged
+plan (columns, types, how sure each is, row bounds, whose rows) is worked out
+on demand and never saved. The resolver's "said" survives only in the log.
+
+**Proposed:** one table per step, the same grid as its output, that says
+for each cell:
+
+| row id | column | value | state | why | from |
+|---|---|---|---|---|---|
+| 0 | f | 50.0 | known | | p[0].temp |
+| 1 | f | — | blocked | input 'p' failed | p[1].temp |
+
+- **Before a run**, when the rows are known in advance (a step that keeps its
+  input's rows, such as `map`), every cell is there, `staged`, with where it
+  will come from. When they aren't (filter, expand, collapse), the table is the
+  plan: one row per column, with its type, how sure it is and the row bounds.
+- **The step's state is read off this table,** never kept beside it. That's
+  what fixes X10.
+- **Each run's record keeps the plan it was made under,** so "planned vs
+  got" can be shown and an old result can explain itself. The current
+  plan is still worked out live, so it can't drift.
+- It's a **view**, made from what's already kept (states, lineage, the plan).
+  It isn't a second copy of the data that could disagree with the first.
+
+Names to confirm (Q9): `w["f"].state_table` for the grid, `w["f"].plan`
+(exists) for the column-level plan.
+
+## 3. Expressions
+
+| # | Contradiction (probe output) | Proposed |
+|---|---|---|
+| X1 | **A plain call with a pick runs the function on the `Pick` object.** `to_f(temp=wf["p"]["temp"])` raises "unsupported operand type(s) for *: 'Pick' and 'int'"; a tool that doesn't do arithmetic returns garbage silently. As text it's refused. | D38: a call with any `wf[…]`/`res[…]` argument is a step, opened by the type-and-shape table below; a call with only values runs (D1). |
+| X2 | **`auto` ignores a `DataFrame` parameter given by keyword.** `describe[mod.auto()](df=wf["p"])` is refused (RP1); with a one-column table it chose `map` and every cell failed. | `auto` uses the same table, however the argument is bound. |
+| X3 | **`auto` with a `list` parameter on a column calls once per row,** each call getting the whole column: `mean` gives `[20.0, 20.0]`. | One call with the whole column: `[20.0]`. |
+| X4 | **One fixed cell, called once, is refused** (R15: "a cell per row, and there is one call in all"). | Allowed: one cell is one value. |
+| X5 | **A window passes the plan and then every cell fails.** `scale[mod.rolling(n=2)](…)` gives `x: float` a list. | The plan checks what each call will be given against the parameter's type: refused when written, "x takes a float; rolling(2) gives it a list of 2". |
+| X6 | **A canonical expression with no modifiers prints as `show(x=…)`,** which the reader refuses: its text doesn't read back. | Print every expression with brackets, `show[()](…)`, so it reads back and is then refused for the right reason (RF1). |
+| X7 | **`load_table(data={…})` is accepted, then fails when run** ("the JSON object must be str"). | Refused when written, naming the fix: JSON text, or assign the DataFrame. |
+| X8 | **A tool returning a list, called on a column:** `auto` chooses `expand` (each item its own row), while `map` keeps the list in the cell. | Q2. |
+
+The type-and-shape table (D38, X1–X4): accepted only when exactly one reading
+fits.
+
+| Pick | Parameter type | The only reading | Stored as |
+|---|---|---|---|
+| one cell, `wf["p"][0]["t"]` | one value | one call with it | `calls.once()` |
+| a column, `wf["p"]["t"]` | one value | each row | `each_row`, `place("row")` |
+| a column | `list[…]` | one call, the whole column | `nest(all)`, `once()` |
+| the table, `wf["p"]` | `DataFrame` | one call, the table | `nest(all, form="table")`, `once()` (+ `unnest(into="table")` when it returns one) |
+| the table | several single values | each row, by name | `each_row` (R2) |
+| any | none, or `Any` | **refused**, naming the readings that fit (Q1) | |
+
+## 4. State
+
+| # | Contradiction (probe output) | Proposed |
+|---|---|---|
+| X9 | **A refusal found by running is forgotten.** A join with a repeated key: `run` says invalid (JN9); asked again, the step says `staged` with no problem, and nothing is kept. | The refusal is the result for that run key: kept, so the step stays invalid, its problem said, until something it depends on changes. |
+| X10 | **The step says `completed` while every cell is blocked.** `l` reads a step whose cells all failed: its cells are `blocked`, its values `None`, and the step says completed. | The step's state is read off its cells (the state table, §2): Q3. |
+| X11 | **The same data given again counts as new.** Each new DataFrame gets new row ids, so setting `p` back to its first values runs `f` again (records 2 → 3). | Q4. |
+| X12 | **One name, two kinds of thing:** `k.table("p")` is a `Table`; `w["p"].table` is a `DataFrame`. | Q5. |
+| X14 | **An empty step says `staged`,** which elsewhere means "not run yet". | Its own state, `empty`: Q6. |
+| X15 | **Renaming a step drops its results** (its output column is named after it, so its spec changes); its readers go stale. | Q7. |
+| X16 | **Data given in Python is invalid when big:** 2,000 cells, RW1 "holds a table only in memory" until saved; 1,000 cells is fine. The same action has two outcomes by size. | Q8. |
+| X17 | **Reasons word the same thing two ways:** a blocked cell says "f's input is failed"; a step says "input 'f' isn't current". | One wording, naming the input first: "input 'f' failed". |
+
+X13 (`k.state` exists, `w.state` doesn't) was withdrawn: `w["f"].state` is the
+way in, and there is nothing to fix.
+
+## 5. Questions for the owner
+
+| # | Question | Recommended |
+|---|---|---|
+| Q1 | When two readings fit, refuse naming both, or choose by a fixed rule and say so? (The grammar's README says "writes the most likely and says so"; D38's test says one form.) | Refuse for a plain call (X1); keep "choose and say" only where a verb is written, so the verb is what you chose. |
+| Q2 | A list-returning tool on a column (X8): a list in each cell, or each item its own row? | A list in the cell for a plain call and `map`; `expand` only when written. |
+| Q3 | A step with blocked cells (X10): `failed`, or a state of its own, `blocked`? | `failed`, with the reason "2 of 2 cells blocked: input 'f' failed", so there's one state to look for. |
+| Q4 | The same data given again (X11): keep the row ids when the shape is unchanged, so results are reused? | Yes, when the columns and the row count match. |
+| Q5 | `k.table` vs `w[…].table` (X12)? | `w["p"].table` the DataFrame (what people want); the Table with its ids and states through the state table (§2); `k.table` kept for core's own use. |
+| Q6 | An empty step's state (X14): `empty`? | Yes. |
+| Q7 | Renaming (X15): keep the results, renaming the output column in them, or run again? | Keep them: a rename changes no value. |
+| Q8 | Big data given in Python (X16): write it to the session's folder at once, so it's usable? | Yes: written to the session's data folder when given; the step loads it by path. |
+| Q9 | The state table's name (§2)? | `w["f"].state_table`. |
+
+## 6. Order of work
+
+Each piece: a failing test first, the fix, every check, this page and the
+probe brought up to date, then a commit and push.
+
+1. **The D38 test:** §1's 27 cases as a test, so determinism can't regress.
+2. **X9, X17:** bugs with no choice to make.
+3. **X10 and the state table** (after Q3, Q9).
+4. **X1–X6:** the type-and-shape table, `auto` on it, the window check, printing (after Q1, Q2).
+5. **X7.**
+6. **X11, X12, X14, X15, X16,** each after its question.

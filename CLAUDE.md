@@ -36,5 +36,6 @@ STRESS=1 .venv/bin/python -m pytest tests/unit/test_reshape_properties.py   # th
 .venv/bin/python tutorial/handover.py                 # everything core-handover/ asked for, ✓ / ✗ / ?
 .venv/bin/python scripts/sweep.py                     # every check above, under coverage
 .venv/bin/python scripts/core_asks.py                  # one probe per ask: OPEN / DONE
+.venv/bin/python scripts/contradictions.py             # one probe per contradiction (cleanup.md): OPEN / DONE
 .venv/bin/python docs/design/core-asks/probe.py        # the core-asks tests L1–L52: PASS / FAIL / SKIP
 ```

@@ -7,6 +7,11 @@
 
 ## Start here (a new session, 2026-12-01)
 
+**Now (owner, 2026-12-01): the cleanup, before phase 6.** The
+contradictions in expressions and state, found by running, each with a
+probe (`scripts/contradictions.py`, OPEN/DONE), its fix and the owner's
+questions: **[cleanup.md](cleanup.md)**.
+
 **The one-line state:** the new core (phase 3) is **built**; phase 4, the
 shorthand map, is **done** (every shorthand mapped, the methods on picks
 built, the round-trip property green). Next: the app's surface on the new
