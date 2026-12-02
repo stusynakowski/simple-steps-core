@@ -2,6 +2,8 @@
 
 **Is:** what a step does: `tool[modifiers](arguments)`, stored in its
 canonical form, fully explicit (D42).
+*Explained from the ground up, with Excel beside it: [expression-explained.md](../expression-explained.md).*
+
 **Part of:** a [step](step.md), recorded as an entry in its [ledger](ledger.md).
 
 | Holds | |

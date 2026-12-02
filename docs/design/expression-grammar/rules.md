@@ -116,6 +116,13 @@ the window check (X5), the row as a dict, a list returned per row staying one
 cell (X8), refusing no type, and the element-type check are target:
 [plan.md](plan.md) piece 3.
 
+### F. Proposed: cell processing
+
+A proposal (2026-12-01: element-wise by type, "if it works, it works",
+everything you pick is passed, named or just values, Excel's strategy) is in
+[../system/cell-processing.md](../system/cell-processing.md). Until the owner
+confirms it, A–E above stand.
+
 Every example reads this table, `p`:
 
 ```

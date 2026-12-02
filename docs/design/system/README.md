@@ -57,7 +57,7 @@ outside the workflow, never recorded: references held in variables, blocks, expl
 |---|---|---|
 | **objects** | [workflow](objects/workflow.md) | the steps in order, their sections and resources; the front door for structure |
 | | [step](objects/step.md) | an expression, its metadata, its data; the front door for one step |
-| | [expression](objects/expression.md) | what a step does, in its canonical form |
+| | [expression](objects/expression.md) | what a step does, in its canonical form ([explained, with Excel](expression-explained.md)) |
 | | [ledger](objects/ledger.md) | the step's manager: history, runs, the frame stack, status |
 | | [run](objects/run.md) | one running of a step: what it read, its grid, its row facts, its value addresses |
 | | [sheet and cell](objects/sheet.md) | views the ledger makes of the frame under the cursor |
@@ -74,6 +74,7 @@ outside the workflow, never recorded: references held in variables, blocks, expl
 | | [handle](kernel/handle.md) | the kernel as mediator: one entry point, the catalogue of messages |
 | **workflow managers** | [data manager](managers/data-manager.md) | values by address, memory and disk, budgets |
 | | [resource manager](managers/resource-manager.md) | live resources |
+| **proposed rules** | [cell processing](cell-processing.md) | how a tool processes the cells it's given: element-wise by type, everything picked is passed, named or just values, Excel's strategy |
 | **a kind of action** | [exploring](exploring.md) | trying things outside the workflow, never recorded |
 | **the UI's API** | [interface](interface.md) | the public messages as JSON: the same API for the UI as for Python |
 
