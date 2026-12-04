@@ -161,6 +161,48 @@ tools."
 | OM24 | "yes, need these; not sure the data manager and resources are services" | agreed, they aren't quite: they **hold** something. Proposed split: the kernel has **services** that do work and keep nothing about the objects (parse, plan, run, notify, save/load) and **managers** that hold things for the workflow (the **data manager**: values; the **resource manager**: live resources). **Owner: "yeah, they are part of the workflow."** So the managers belong to the workflow, beside its steps, sections and resources; the kernel keeps the services. To confirm: this moves the data manager and the live resources out of the kernel, where step.md §0 and components.md put them |
 Once answered, each is entered in decisions.md as D46 onward.
 
+### 0.2 The owner's answers (2026-12-03): the ledger
+
+| # | Owner | So |
+|---|---|---|
+| OM25 | "kept, and checked" | the ledger keeps the cursor (the pointer into the frame stack) as a field; each history entry records where it left it; a test checks the two always agree |
+| OM27 | "the workflow's ledger" | the workflow keeps name → identity; the step reports its name; a step's own ledger never hears about renames |
+| OM26 | "I believe we made a hash for the kernel: if it changed, then we change it; but I'm not sure how to implement" | **the plan is saved, keyed by a hash, and made again only when the hash differs** (proposed below) |
+| OM28 | "we would export the workflow file (JSON) or the workflow session" | **two exports** (proposed below) |
+
+**OM26: the plan key** (proposed). The hash remembered is the catalog's
+version (`catalog.py`: `describe()` hashes every tool's signature, resource
+type and word, and changes when any of them does). The plan works the same
+way as a run key:
+
+```
+plan key = hash( the step's canonical text,
+                 the signatures of the tools it uses   (names, parameter types, return type: not their code),
+                 each input's plan key )               (so a change upstream reaches it)
+```
+
+| On load | |
+|---|---|
+| a step's saved plan has the same plan key | used as it is: nothing re-planned |
+| the key differs (a tool's types changed, an input's plan changed) | planned again by the *plan* service, and said ("re-planned: to_f's return type changed") |
+
+A tool's **code** changing doesn't change its plan (the run key catches that:
+the step goes stale); its **types** changing does. First version: the
+catalog's whole version as the tool part (simple, re-plans more than needed);
+then each tool's own signature hash.
+
+**OM28: two exports** (proposed, from the owner's answer):
+
+| Export | Holds | For | Today |
+|---|---|---|---|
+| **the workflow file** (`.json`) | the recipe only: each step's name, canonical expression and notes, in order; sections; resource definitions (secrets by name); small load steps inline, big ones by path | sharing, version control, rebuilding the workflow from scratch: readable alone, runs nothing | not separate: today's `workflow.json` sits inside the session folder and also lists the store's outputs |
+| **the workflow session** (a folder) | everything: the workflow file, the ledgers (histories, runs, frame stacks), saved plans with their keys, the data manager's folder | picking up exactly where you left off, undo included | built in part: `saving.py` writes `workflow.json`, `report.json`, `tables/` |
+
+The recipe is never stored apart from the ledgers: **the workflow file is
+made from them** (the latest entry of each) when exported. Loading a workflow
+file makes fresh ledgers, one entry per step; loading a session restores
+them.
+
 ## 1. Two kinds of part: objects and services
 
 **Objects** decide *what* happens and keep the record. **Services** make it
@@ -1033,3 +1075,41 @@ cases with uncompressed TIFF images containing hyperspectral data."*
 | OQ1 | the owner's real sizes: cube dimensions, dtype, how many per step, how many steps |
 | OQ2 | Zarr (chunked, cloud-friendly) or `.npy` (simple) for big arrays core writes |
 | OQ3 | a tool that needs the whole cube in memory (not a memory map): fine if it fits the budget; refused or warned if not? |
+
+### 18.8 When a step lives in memory, and when on disk: three tiers
+
+*Owner, 2026-12-03: "at scale we might want to save to disk if the steps
+become too big; for small tables we can store in memory, but it's good to
+have a good boundary for when to do that"; "this would be for the best of
+the data manager."*
+
+**Measured** (`docs/design/grid-probes/disk_tiers.py`, 2026-12-03, a 26 GB
+machine; 10 float columns and 1 string column, Parquet):
+
+| Rows | In memory | Write | Read all | Read one page (1,000 rows) |
+|---|---|---|---|---|
+| 1,000 | 0.1 MB | 0.03 s | 0.04 s | 0.7 ms |
+| 100,000 | 9 MB | 0.03 s | 0.005 s | 3 ms |
+| 1,000,000 | 89 MB | 0.28 s | 0.05 s | 4 ms |
+| 10,000,000 | 890 MB | 2.7 s | 0.6 s | 3 ms |
+
+Below ~10 MB, writing costs more than it saves. Reading a page costs the same
+at any size, so a huge step can live on disk and still scroll at once.
+(Random numbers barely compress; real data is usually smaller on disk.)
+
+**The tiers, per frame:**
+
+| Tier | A frame is | Where it lives |
+|---|---|---|
+| **memory** | under `memory_only_below` (default ~10 MB) | memory only; written to disk only when the session is saved |
+| **memory, backed by disk** | from there up to `disk_above` × the memory budget (default 0.1) | in memory while shown or read, and written to disk in the background after its run, so it's dropped from memory with nothing left to write |
+| **disk** | over `disk_above` × the memory budget | written in chunks as the run makes it, never whole in memory; the sheet reads pages |
+
+The disk tier's boundary moves with the environment (§18.6): ~1.3 GB on this
+machine with half its memory as the budget; ~200 MB in a 4 GB container. A
+single big value has its own boundary (`inline`): it goes to disk as its own
+object, whatever its frame's tier.
+
+**Two new data manager parameters** (§18.5): `memory_only_below` (bytes) and
+`disk_above` (a share of the memory budget). Defaults to be re-measured with
+the probe on the machines that matter (MQ1).

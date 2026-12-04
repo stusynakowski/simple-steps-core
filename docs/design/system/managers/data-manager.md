@@ -10,7 +10,7 @@ in the workflow's folder and the slot points to it.
 | slots | per run, per column: each a small value, or a pointer to disk |
 | on disk | big values by content hash; columns of old frames moved out of memory; your files only referred to (path + hash) |
 | the counter | the size of everything in memory, per frame, step and workflow |
-| parameters | `memory`, `disk`, `depth`, `inline`, `measure` |
+| parameters | `memory`, `disk`, `depth`, `inline`, `measure`, `memory_only_below`, `disk_above` |
 
 **Never knows:** what a value means: steps, history, lineage.
 
@@ -27,6 +27,16 @@ in the workflow's folder and the slot points to it.
 | [run](../objects/run.md) records | ← | hold the addresses of their values |
 | the [sheet](../objects/sheet.md) | → | values for the cells shown |
 | the [workflow](../objects/workflow.md) | ← | its parameters, set on the workflow |
+
+## Three tiers, per frame (object-model.md §18.8, measured)
+
+| Tier | A frame is | Where it lives |
+|---|---|---|
+| **memory** | under `memory_only_below` (~10 MB) | memory only; to disk only on a session save |
+| **memory, backed by disk** | up to `disk_above` × the memory budget (0.1) | memory while used, written to disk in the background after its run: dropped from memory for free |
+| **disk** | above that | written in chunks as made, never whole in memory; read by page (~3 ms per 1,000 rows at any size) |
+
+Evidence: `docs/design/grid-probes/disk_tiers.py`.
 
 ## Rules
 

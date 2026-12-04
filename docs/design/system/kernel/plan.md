@@ -18,7 +18,7 @@ planned calls. Pure.
 
 ## Rules
 
-- The plan is never saved: made again when needed.
+- **The plan key** (OM26, proposed): a hash of the canonical text, the signatures of the tools used, and each input's plan key. A saved plan is reused while its key matches; otherwise it's made again, and said.
 - Certainty per fact: declared, observed, unknown (OM13).
 
 ## Today
