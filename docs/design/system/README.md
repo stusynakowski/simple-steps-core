@@ -74,6 +74,7 @@ outside the workflow, never recorded: references held in variables, blocks, expl
 | | [handle](kernel/handle.md) | the kernel as mediator: one entry point, the catalogue of messages |
 | **workflow managers** | [data manager](managers/data-manager.md) | values by address, memory and disk, budgets |
 | | [resource manager](managers/resource-manager.md) | live resources |
+| **keeping it apart** | [encapsulation](encapsulation.md) | the layers, the import ratchet, one interface per component, every syntax in parse, the gates |
 | **proposed rules** | [cell processing](cell-processing.md) | how a tool processes the cells it's given: element-wise by type, everything picked is passed, named or just values, Excel's strategy |
 | **a kind of action** | [exploring](exploring.md) | trying things outside the workflow, never recorded |
 | **the UI's API** | [interface](interface.md) | the public messages as JSON: the same API for the UI as for Python |
