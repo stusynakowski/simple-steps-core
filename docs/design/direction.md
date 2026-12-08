@@ -1,0 +1,134 @@
+# Direction: how 2.0 gets built from here
+
+*Owner, 2026-12-07. This is the one page to read before touching code. It
+fits in one sitting. Everything else under docs/ is reference, opened only
+when a piece below names it.*
+
+## 1. What we are building, in one breath
+
+Simple Steps is a spreadsheet for people who think in Python. A workflow is
+a list of steps; each step is a sheet. A step's formula is a Python function
+applied over cells of the sheets before it, and a cell can hold any Python
+value. The loop a user lives in: **write a step, see what it will make, run
+it, look, ask any cell why.** Change anything and the system says what's
+stale. Undo anything that changed a sheet.
+
+This repo is the engine. The claim it must keep: **everything the app can do
+to a workflow can be done in a plain Python terminal with only core
+installed.**
+
+## 2. The commitments (decided; don't reopen)
+
+| # | Commitment |
+|---|---|
+| 1 | One kernel per workflow. The kernel is the engine; the workflow is what it runs. `k = Kernel(catalog)`, `w = k.workflow` |
+| 2 | A step is an identity with a name as its label, an expression, notes and data. Everything refers to the identity; a rename changes a label |
+| 3 | Expression → ledger → sheet. The ledger is the step's record: history (append-only), runs by key, a pointer to the run the sheet shows. Undo moves the pointer |
+| 4 | The ledger holds references, never values. A data manager holds the values |
+| 5 | Three kinds of action: **change** (recorded, undoable), **access** (reads, never recorded), **exploring** (computes, records nothing) |
+| 6 | A sheet is a grid (the outline) plus a block (the contents). A tool sees the block; names cross only when a parameter asks for them |
+| 7 | One canonical form. Every shorthand opens into it in *parse*; nothing after parse sees a shorthand |
+| 8 | Never silent: every problem says where, why, and the fix when there is one |
+| 9 | The same objects serve Python and, later, the UI |
+
+The tree, once, for orientation. Do not redraw it anywhere else; link here.
+
+```
+Kernel (one per workflow)        services: parse · plan · run · save/load
+└── workflow  w
+    ├── ledger                   the workflow's own changes: add, remove, rename, move, sections, resources
+    ├── steps  w["f"]
+    │   ├── identity · name · notes
+    │   ├── expression           written · text (canonical) · said · tool · arguments · reads
+    │   ├── status               staged · completed · failed · stale · invalid, with why
+    │   └── data
+    │       ├── ledger           history · runs · pointer; tables: runs, read, columns, rows, calls, cells
+    │       └── sheet            what you see
+    ├── sections
+    └── data manager             values by id: memory, disk
+```
+
+## 3. How we work now
+
+**Code first, docs after.** A decision exists when a test shows it. Until
+then it's a proposal and lives in one place: [plan.md](expression-grammar/plan.md)'s parking lot.
+
+**The best code is no code.** Each piece wraps or renames what already works
+before it adds anything. Delete what a piece replaces in the same commit. No
+module, class or message type is added for a client that doesn't exist yet.
+
+**One piece at a time, each small.** A piece is: a probe line that fails,
+the smallest change that makes it pass, every check green, the docs touched
+only where the piece changed behaviour, one commit. If a piece needs more
+than about 300 lines of src, split it.
+
+**Questions to the owner, one at a time, as a running example.** Never a
+numbered list of terms. Show the session, show the two behaviours, ask which.
+If the owner hasn't answered, take the recommended option, mark it
+*provisional* in [decisions.md](expression-grammar/decisions.md), and keep
+building; the owner can overturn it when they see it run.
+
+**Context for the agent.** Read this page, then only what the piece names.
+Do not read docs/old. Do not read object-model.md, glossary.md or
+components.md unless a piece sends you to a section of one.
+
+**Not allowed without the owner asking:** a new design page; a new ID
+prefix (we use D-numbers only from here; OM, S, Q, O are being folded in);
+a new syntax; anything from phase 7 (time limits, threads, disk tiers,
+message catalogue); redrawing the tree.
+
+## 4. The gate: `scripts/reference_probe.py`
+
+[docs/reference.md](../reference.md) is the target API. The probe runs each
+of its names against the code and prints ✓ or ✗. **A piece is done when its
+lines flip to ✓ and nothing else flips back.** The reference gets no new
+rows until the probe is all ✓.
+
+Run before and after every piece:
+
+```bash
+.venv/bin/python scripts/reference_probe.py
+.venv/bin/python -m pytest
+```
+
+## 5. The pieces, in order
+
+Each is behaviour the owner has already decided (D39–D45, OM1–OM28). None
+waits on an unanswered question. Today's name is what the code has; the
+piece gives it the decided name and shape, by wrapping first.
+
+| # | Piece | Today | Gives | Done when |
+|---|---|---|---|---|
+| **0** | Point the agent here | CLAUDE.md names pages that no longer exist | CLAUDE.md and docs/design/README.md open with this page | a fresh session finds this page first |
+| **1** | `Step.status` | `.state` returns a `StepState` with `state`, `reason`, `problems`, `warnings` | `Status`: compares equal to its word; `.why`, `.problems`, `.warnings`. `.state` stays for one release with a deprecation | probe §Step: `f.status` lines ✓ |
+| **2** | `Step.expression` | `.recipe` returns `Recipe(step, expression, text, written, said, reads, section)` | `Expression` with `.written`, `.text`, `.said`, `.tool`, `.modifiers`, `.arguments`, `.reads`; printing shows `.text`. `.recipe` removed | `f.expression.*` ✓ |
+| **3** | `Step.name`, `Step.notes` | the name is the dict key; no notes | `.name`; `.notes` settable, recorded in the workflow's log as a change | those two ✓ |
+| **4** | `Step.data` as an object | `.data` is the DataFrame or None | `Data` with `.sheet` (the DataFrame, markers in it), `.block`, `.cell(r, c)` (value, state, why, call), `.where(state=…)`; narrowing carries through. Built on `view.py`, which already has the pieces | `f.data.*` ✓ except ledger and lineage |
+| **5** | `Data.ledger` tables | the log on the workflow, the store on the kernel, the plan in `_plans`, all filed by name | first, each step gets an identity and the log and store are filed by it, so a rename keeps the step's history and runs (D46); then `Ledger` with `runs`, `read`, `columns`, `rows`, `calls`, `cells`, `history` as DataFrames, read from where they are today. No storage move yet | `f.data.ledger.*` ✓; D46's session passes |
+| **6** | `Step.undo()` / `redo()` | every change is in the log, every run in the store, keyed | a pointer per step kept on the kernel; undo moves it to the previous frame (expression, run key); the sheet shows that run without re-running. D44's table says what each kind of undo restores | `f.undo()`, `f.redo()` ✓, plus a test per row of D44's undo table |
+| **7** | The workflow's side | `.log`, `run_all()`, `k.run_section`, `sections` as dict of lists | `w.history` (DataFrame), `w.run()`, `w.undo()`/`redo()` over the structural log, `w.notes`, `w.check(text)` (parse and plan, record nothing), `Section` objects with `.steps`, `.status`, `.run()`. `.log`, `run_all`, `k.run_section` removed | probe §Workflow ✓ |
+| **8** | Lineage on data | `trace` exists in `table.py` | `Data.came_from`, `Data.used_by`, `Cell.came_from`, `Cell.used_by` | the last ✗ lines |
+| **9** | The ledger as its own object | pieces 5–6 read from three places | one `Ledger` per step owns history, runs and pointer; the workflow's log and the kernel's store shrink to what isn't a step's. Tested alone with a fake kernel | behaviour unchanged, `test_boundaries.py` list shorter |
+| **10** | The data manager | values live in `Table` and the store | values by id behind one interface; the ledger holds ids. Memory only; disk is phase 7 | behaviour unchanged, one more pair off the ratchet |
+
+After 10, the probe is all ✓ and 2.0's Python API exists. Then, and only
+then, phase 6 (the app's interface) is planned from what exists.
+
+## 6. What to do with the design pages (piece 0, docs only)
+
+| Page | Becomes |
+|---|---|
+| [step.md](expression-grammar/step.md) | stays the model. Its §0 tree is replaced by a link to §2 above |
+| [decisions.md](expression-grammar/decisions.md) | the 28 answered OM items entered as D46 onward; the rest listed once as *open*, no recommendation text |
+| [object-model.md](expression-grammar/object-model.md), [glossary.md](expression-grammar/glossary.md), [components.md](expression-grammar/components.md) | moved to docs/old/new-core/. Their decided content is already in step.md and decisions.md after the row above |
+| [system/](system/) | kept as the target for pieces 9–10 and phase 6; its README's tree replaced by a link to §2 |
+| [reference.md](../reference.md), [guide.md](../guide.md) | a *built / target* column, generated by the probe, until it's all built |
+| [core-asks/016](core-asks/016-app-on-new-core.md) | unchanged: it's the app's contract |
+
+## 7. For the owner
+
+You don't need to know every detail in advance. You need to recognise the
+right behaviour when you see it run. So the agent's job is to show you a
+session, one piece at a time, and yours is to say yes, no, or "like this
+instead". Anything you don't have an answer for yet gets the recommended
+answer, marked provisional, and you'll see it run before it's final.
