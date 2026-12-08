@@ -630,7 +630,7 @@ class Step(Pick):
     """``w["f"]``: a step of its workflow (D31, D39; step.md), and a pick of
     it (D32): inside an expression, the reference to its cells; asked
     anything, the step. One member per concern, each read when asked:
-    ``.recipe`` what it is, ``.state`` what is known about it now, ``.data``
+    ``.recipe`` what it is, ``.status`` how it is now, ``.data``
     the values it made, ``.history`` what happened to it, and ``.run()``.
     Narrowed, ``w["f"][0:2]["x"]``, it is still the step, for those cells."""
 
@@ -638,14 +638,14 @@ class Step(Pick):
         """Run what it reads that isn't current, then it (unless its current
         output is kept already); its state after."""
         self.of.kernel._run(self.step)
-        return self.state
+        return self._view()
 
     def clear(self) -> Any:
         """Drop every output kept for it, and any refusal kept from running
         it; run nothing. It is staged again, its readers stale. The whole
         step's, whatever the selection."""
         self.of.kernel._clear(self.step)
-        return self.state
+        return self._view()
 
     def refresh(self) -> Any:
         """Clear it, then run it: the tool is called again even though nothing
@@ -666,8 +666,23 @@ class Step(Pick):
                       w._said(self.step), tuple(reader._reads(step)), w.section_of(self.step))
 
     @property
+    def status(self) -> Any:
+        """How the step is now (view.Status): one word that compares equal to
+        itself, with ``.why``, ``.problems`` and ``.warnings``."""
+        from .view import Status
+        return Status.of(self.of._reader(), self.step)
+
+    @property
     def state(self) -> Any:
-        """What is known about this selection now (view.State)."""
+        """Deprecated: ``.status`` for how the step is; its cells move to
+        ``.data`` (direction.md piece 4). What is known about this selection
+        now (view.State)."""
+        import warnings
+        warnings.warn("Step.state is deprecated: use .status (its cells move to .data)",
+                      DeprecationWarning, stacklevel=2)
+        return self._view()
+
+    def _view(self) -> Any:
         from .view import State
         return State(self.of._reader(), self)
 

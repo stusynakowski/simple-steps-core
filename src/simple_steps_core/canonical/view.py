@@ -54,6 +54,32 @@ def data(kernel: Any, pick: Any) -> pd.DataFrame | None:
     return table.data.loc[ids, list(names)].reset_index(drop=True)
 
 
+class Status(str):
+    """``w["f"].status``: how a step is, one word (staged, completed, failed,
+    stale, invalid) that compares equal to itself, with ``.why``,
+    ``.problems`` (why it can't run) and ``.warnings`` (what to look at)."""
+
+    step: str
+    why: str | None
+    problems: tuple
+    warnings: tuple
+
+    def __new__(cls, step: str, word: str, why: str | None = None,
+                problems: tuple = (), warnings: tuple = ()) -> "Status":
+        s = super().__new__(cls, word)
+        s.step, s.why, s.problems, s.warnings = step, why, tuple(problems), tuple(warnings)
+        return s
+
+    @classmethod
+    def of(cls, kernel: Any, step: str) -> "Status":
+        st = kernel._state(step)
+        return cls(step, st.state, st.reason, st.problems, st.warnings)
+
+    def __repr__(self) -> str:
+        head = f"{self.step}: {str(self)}" + (f" — {self.why}" if self.why else "")
+        return head + "".join(f"\n  {p}" for p in self.problems)
+
+
 class State:
     """``w["f"].state``: the step (``.step``, ``.why``, ``.problems``,
     ``.warnings``), its shape (``.columns``, ``.rows``), and its cells
