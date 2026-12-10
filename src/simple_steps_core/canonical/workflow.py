@@ -33,6 +33,7 @@ class _Step:
     waits_for: str | None = None               # not opened until this step has run (D17)
     source: str | None = None                  # a data step's values: "inline" (its text), a
                                                # file it was saved to, or None (only in memory: D16)
+    notes: str = ""                            # the owner's markdown; never part of a run key
 
 
 class Workflow:
@@ -342,6 +343,14 @@ class Workflow:
         """Every step, in order, on the workflow's own kernel."""
         for name in self.steps:
             self.kernel._run(name)
+
+    def _set_notes(self, name: str, text: str) -> None:
+        """Step *name*'s notes are *text*: a change, recorded; the sheet is
+        untouched, so the workflow's undo is what takes it back (D44)."""
+        if not isinstance(text, str):
+            raise TypeError(f"a step's notes are text (markdown), not {type(text).__name__}")
+        self._step(name).notes = text
+        self._record("notes", name, f"w[{name!r}].notes = {text!r}")
 
     def __setitem__(self, name: str, value: Any) -> None:
         """A step given: data (a DataFrame, a Table, one value), None (the
@@ -658,6 +667,18 @@ class Step(Pick):
         return self.run()
 
     @property
+    def name(self) -> str:
+        """The step's name: the label its identity goes by (D44); ``wf[name]``
+        in an expression, the key in the workflow. Changed by ``w.rename``."""
+        return self.step
+
+    @property
+    def notes(self) -> str:
+        """Your markdown about the step: saved with it, followed through a
+        rename, never part of what it runs. Setting it is a recorded change."""
+        return self.of._step(self.step).notes
+
+    @property
     def expression(self) -> Any:
         """What the step does (view.Expression): as written, its canonical
         text, what was said opening it, its tool, modifiers and arguments,
@@ -704,6 +725,18 @@ class Step(Pick):
         workflow's log) and each output kept for it (the kernel's store)."""
         from .view import history
         return history(self.of, self.step)
+
+
+def _step_setattr(self: Step, attr: str, value: Any, _frozen=Step.__setattr__) -> None:
+    """``w["f"].notes = …`` is a change to the step; every other attribute
+    of a step handle stays read-only (it's an address)."""
+    if attr == "notes":
+        self.of._set_notes(self.step, value)
+    else:
+        _frozen(self, attr, value)
+
+
+Step.__setattr__ = _step_setattr       # a frozen dataclass can't define its own
 
 
 def _foreign_pick(value: Any, workflow: Workflow, seen: int = 0) -> Pick | None:

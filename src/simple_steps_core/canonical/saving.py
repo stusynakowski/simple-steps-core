@@ -310,6 +310,8 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
     for name in kernel._step_names:
         s = kernel._steps[name]
         entry: dict[str, Any] = {"name": name, "table_id": s.table_id, "empty": s.empty}
+        if s.notes:
+            entry["notes"] = s.notes
         if s.data is not None and not s.empty:
             entry["data"] = keep(s.data, name, "its data")
             if entry["data"] is None:
@@ -424,7 +426,7 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
     from .kernel import _Step
     for entry in w["steps"]:
         name = entry["name"]
-        step = _Step(name, entry["table_id"])
+        step = _Step(name, entry["table_id"], notes=entry.get("notes", ""))
         if entry["empty"]:
             step.data, step.empty = Table.of(pd.DataFrame({name: ["empty"]}), id=entry["table_id"]), True
         elif entry.get("data"):

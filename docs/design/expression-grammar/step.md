@@ -417,8 +417,8 @@ target. The methods on each part: the next model (O8).
 
 | This model | Built today as |
 |---|---|
-| `w["f"].name` | `w["f"].step` |
-| `w["f"].notes` | — |
+| `w["f"].name` | built (piece 3); `w["f"].step` still answers: it's every pick's field |
+| `w["f"].notes` | built (piece 3): saved, follows a rename, a recorded change (`notes` in the log) |
 | `w["f"].expression` (`.written`, `.text`, `.said`, `.reads`, …) | built (direction.md piece 2): also `.tool`, `.modifiers`, `.arguments`; `.recipe` removed |
 | `w["f"].data.ledger.status` | `w["f"].status` (`.why`, `.problems`, `.warnings`; piece 1); `w["f"].state` deprecated |
 | `w["f"].data.ledger.state` | the exceptions in a run's table; `w["f"].state.grid` |
