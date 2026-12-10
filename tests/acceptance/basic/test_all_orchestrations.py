@@ -98,7 +98,7 @@ def test_text_and_saved_and_loaded_are_the_same(python, tmp_path):
     python.save(tmp_path)
     loaded = Kernel.load(tmp_path, tools=VERB_TOOLS)
     for n in STEPS:
-        assert text.workflow[n].recipe.text == python.workflow[n].recipe.text == loaded.workflow[n].recipe.text, n
+        assert text.workflow[n].expression.text == python.workflow[n].expression.text == loaded.workflow[n].expression.text, n
         assert shown(text.workflow[n].data) == shown(python.workflow[n].data) == shown(
             loaded.workflow[n].data), n
 

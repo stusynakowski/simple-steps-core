@@ -86,14 +86,14 @@ def x1() -> tuple[bool, str]:
     if not isinstance(made, Expression) and not hasattr(made, "tool"):
         return False, f"the function ran and returned {made!r}"
     k.workflow["f"] = made
-    return True, k.workflow["f"].recipe.text
+    return True, k.workflow["f"].expression.text
 
 
 def x2() -> tuple[bool, str]:
     """auto with a DataFrame parameter given by keyword is pipe."""
     k = kernel(p=pd.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]}))
     k.workflow["d"] = describe[mod.auto()](df=wf["p"])
-    text = k.workflow["d"].recipe.text or ""
+    text = k.workflow["d"].expression.text or ""
     return 'form="table"' in text, first_problem(k, "d") or text
 
 
@@ -103,7 +103,7 @@ def x3() -> tuple[bool, str]:
     k.workflow["m"] = mean[mod.auto()](wf["p"]["temp"])
     k.workflow["m"].run()
     values = k.workflow["m"].data["m"].tolist()
-    return values == [20.0], f"{values}  ({k.workflow['m'].recipe.text})"
+    return values == [20.0], f"{values}  ({k.workflow['m'].expression.text})"
 
 
 def x4() -> tuple[bool, str]:
@@ -276,7 +276,7 @@ def x22() -> tuple[bool, str]:
     """A pick assigned as a step is a linked copy, never the object stored in a cell."""
     k = kernel()
     k.workflow["g"] = k.workflow["p"]["temp"]
-    text = k.workflow["g"].recipe.text or ""
+    text = k.workflow["g"].expression.text or ""
     return text.startswith("core.take["), text or "no text: the object was stored in a cell"
 
 

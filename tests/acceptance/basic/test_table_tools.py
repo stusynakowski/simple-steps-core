@@ -87,7 +87,7 @@ def test_declared_whole_every_step_is_staged_then_completes(three):
 def test_python_and_text_are_the_same_workflow(three):
     python, text = three
     for n in STEPS:
-        assert python.workflow[n].recipe.text == text.workflow[n].recipe.text, n
+        assert python.workflow[n].expression.text == text.workflow[n].expression.text, n
         assert shown(python.workflow[n].data) == shown(text.workflow[n].data), n
 
 
@@ -97,7 +97,7 @@ def test_saved_and_loaded_it_is_the_same(three, tmp_path):
     loaded = Kernel.load(tmp_path, tools=TOOLS)
     assert loaded.workflow.steps == python.workflow.steps
     for n in STEPS:
-        assert loaded.workflow[n].recipe.text == python.workflow[n].recipe.text, n
+        assert loaded.workflow[n].expression.text == python.workflow[n].expression.text, n
         assert loaded.workflow[n].state.step == "completed", n
         assert shown(loaded.workflow[n].data) == shown(python.workflow[n].data), n
 

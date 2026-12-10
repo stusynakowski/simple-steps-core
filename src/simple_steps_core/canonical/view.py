@@ -54,6 +54,37 @@ def data(kernel: Any, pick: Any) -> pd.DataFrame | None:
     return table.data.loc[ids, list(names)].reset_index(drop=True)
 
 
+class Expression:
+    """``w["f"].expression``: what a step does. ``.written`` what you wrote,
+    ``.text`` the canonical form (what printing it shows), ``.said`` how one
+    became the other, ``.tool``, ``.modifiers``, ``.arguments`` (each
+    parameter and what it is given) and ``.reads`` (the steps it reads).
+    Assign it to copy it: ``w["g"] = w["f"].expression``."""
+
+    def __init__(self, step: str, canonical: Any, text: str | None, written: str | None,
+                 said: tuple[str, ...], reads: tuple[str, ...]) -> None:
+        self.step, self._canonical = step, canonical
+        self.text, self.written, self.said, self.reads = text, written, tuple(said), tuple(reads)
+
+    @property
+    def tool(self) -> Any:
+        return getattr(self._canonical, "tool", None)
+
+    @property
+    def modifiers(self) -> tuple:
+        return tuple(getattr(self._canonical, "modifiers", ()))
+
+    @property
+    def arguments(self) -> dict:
+        return dict(getattr(self._canonical, "bindings", ()))
+
+    def __str__(self) -> str:
+        return self.text or ""
+
+    def __repr__(self) -> str:
+        return self.text if self.text is not None else f"{self.step}: no expression (an empty step)"
+
+
 class Status(str):
     """``w["f"].status``: how a step is, one word (staged, completed, failed,
     stale, invalid) that compares equal to itself, with ``.why``,

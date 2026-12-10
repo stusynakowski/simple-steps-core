@@ -148,13 +148,13 @@ def _():
 
 
 # step.md §4: the step object
-@claim("step.md §4", "built", "today's members: .recipe (.expression .text .written .said .reads .section), .state, .data, .history, .run(), .clear(), .refresh()")
+@claim("step.md §4", "built", "today's members: .expression (.text .written .said .tool .modifiers .arguments .reads), .status, .data, .history, .run(), .clear(), .refresh()")
 def _():
     k, w = ws()
     w["f"] = to_f[mod.map()](wf["p"]["temp"])
-    r = w["f"].recipe
-    return all(hasattr(r, a) for a in ("expression", "text", "written", "said", "reads", "section")) and \
-        all(hasattr(w["f"], m) for m in ("state", "data", "history", "run", "clear", "refresh"))
+    e = w["f"].expression
+    return all(hasattr(e, a) for a in ("text", "written", "said", "tool", "modifiers", "arguments", "reads")) and \
+        all(hasattr(w["f"], m) for m in ("status", "data", "history", "run", "clear", "refresh"))
 
 
 @claim("step.md §4", "built", "the step name is w['f'].step today")
@@ -163,10 +163,10 @@ def _():
     return w["p"].step == "p"
 
 
-@claim("step.md §4", "target", "the model's parts: .name, .notes, .expression, .data.ledger, .data.sheet")
+@claim("step.md §4", "target", "the model's parts still to build: .name, .notes, .data.ledger, .data.sheet")
 def _():
     k, w = ws()
-    return any(hasattr(w["p"], m) for m in ("name", "notes")) or hasattr(type(w["p"]), "expression") \
+    return any(hasattr(w["p"], m) for m in ("name", "notes")) \
         or any(hasattr(w["p"].data, m) for m in ("ledger", "sheet"))
 
 
@@ -202,7 +202,7 @@ def _():
     w = Workflow(tools=TOOLS)
     w["p"] = pd.DataFrame({"temp": [1.0]})
     w["f"] = to_f[mod.map()](wf["p"]["temp"])
-    w["f"].state, w["f"].data, w["f"].recipe.text
+    w["f"].status, w["f"].data, w["f"].expression.text
     return w._kernels == [] and w._own is None
 
 
@@ -306,7 +306,7 @@ def _():
 def _():
     k, w = ws()
     w["g"] = w["p"][0:2]["temp"]
-    return w["g"].recipe.text.startswith("core.take[") and "linked copy" in w["g"].recipe.said[0]
+    return w["g"].expression.text.startswith("core.take[") and "linked copy" in w["g"].expression.said[0]
 
 
 @claim("step.md §8", "built", "saved: the canonical form on the step; as written and said in the log")
@@ -326,14 +326,14 @@ def _():
 def _():
     k, w = ws(p=pd.DataFrame({"temp": [1.0]}))
     w["f"] = to_f[mod.auto()](wf["p"])
-    return 'wf["p"]["temp"]' in w["f"].recipe.text
+    return 'wf["p"]["temp"]' in w["f"].expression.text
 
 
 @claim("step.md §8", "target", "fully explicit: a sort in a tool's brackets becomes a take step (X29)")
 def _():
     k, w = ws()
     w["f"] = to_f[mod.sort(by="temp"), mod.map()](wf["p"]["temp"])
-    return "f__p" in w.steps or "sort" in w["f"].recipe.text
+    return "f__p" in w.steps or "sort" in w["f"].expression.text
 
 
 # rules.md §0
@@ -341,14 +341,14 @@ def _():
 def _():
     k, w = ws()
     w["t"] = total[mod.map()](xs=wf["p"]["temp"])
-    return "each_row" in w["t"].recipe.text
+    return "each_row" in w["t"].expression.text
 
 
 @claim("rules.md §0", "built", "A: a table into one-value parameters: per row, by column name")
 def _():
     k, w = ws(p=pd.DataFrame({"a": [1.0], "b": [2.0]}))
     w["s"] = f2[mod.map()](wf["p"])
-    return w["s"].recipe.text.endswith('(a=wf["p"]["a"], b=wf["p"]["b"])')
+    return w["s"].expression.text.endswith('(a=wf["p"]["a"], b=wf["p"]["b"])')
 
 
 @claim("rules.md §0", "built", "positions fill in order; a table by position fills the rest by name; too many refused (R8)")
@@ -360,7 +360,7 @@ def _():
         too_many = False
     except ValueError as e:
         too_many = "R8" in str(e)
-    return w["s"].recipe.text.endswith('(a=wf["p"]["x"], b=wf["p"]["b"])') and too_many
+    return w["s"].expression.text.endswith('(a=wf["p"]["x"], b=wf["p"]["b"])') and too_many
 
 
 @claim("rules.md §0", "built", "③ per-row arguments from unrelated rows: refused")
@@ -395,7 +395,7 @@ def _():
 def _():
     k, w = ws()
     w["t"] = untyped[mod.map()](x=wf["p"]["temp"].tolist())
-    return 'nest("x", over="all")' in w["t"].recipe.text
+    return 'nest("x", over="all")' in w["t"].expression.text
 
 
 @claim("rules.md §0", "target", "a plain call reading the workflow is a step (X1)")
@@ -413,7 +413,7 @@ def _():
 def _():
     k, w = ws()
     w["t"] = total[mod.auto()](wf["p"]["temp"])
-    return "once" in w["t"].recipe.text
+    return "once" in w["t"].expression.text
 
 
 @claim("rules.md §0", "target", "a DataFrame parameter given by keyword: one call with the table (X2)")
@@ -433,7 +433,7 @@ def _():
 def _():
     k, w = ws(p=pd.DataFrame({"note": ["x y", "z"]}))
     w["s"] = words[mod.auto()](wf["p"]["note"])
-    return "unnest" not in w["s"].recipe.text
+    return "unnest" not in w["s"].expression.text
 
 
 @claim("rules.md §0", "target", "no type: refused, naming the readings")

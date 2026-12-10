@@ -350,6 +350,9 @@ class Workflow:
         (identity.md §2). Runs nothing."""
         if not isinstance(name, str) or not name.isidentifier():
             raise ValueError(f"a step's name is a Python name, not {name!r}")
+        from .view import Expression
+        if isinstance(value, Expression):          # a copy of another step's: its canonical text
+            value = value.text
         written = _written(value)
         value = self._resolve_resource_tool(value)
         foreign = _foreign_pick(value, self)
@@ -380,7 +383,7 @@ class Workflow:
             address = Pick(value.step, value.rows, value.columns)
             value = core.take[mod.calls.once()].declare(table=address)
             linked = (f"{name} ← the cells of {_pick_text(address)}: a linked copy (core.take), "
-                      f"following them; to copy its recipe instead: w[{address.step!r}].recipe.expression",)
+                      f"following them; to copy its expression instead: w[{address.step!r}].expression",)
         else:
             linked = ()
         if isinstance(value, Packed):
@@ -630,7 +633,7 @@ class Step(Pick):
     """``w["f"]``: a step of its workflow (D31, D39; step.md), and a pick of
     it (D32): inside an expression, the reference to its cells; asked
     anything, the step. One member per concern, each read when asked:
-    ``.recipe`` what it is, ``.status`` how it is now, ``.data``
+    ``.expression`` what it does, ``.status`` how it is now, ``.data``
     the values it made, ``.history`` what happened to it, and ``.run()``.
     Narrowed, ``w["f"][0:2]["x"]``, it is still the step, for those cells."""
 
@@ -655,15 +658,17 @@ class Step(Pick):
         return self.run()
 
     @property
-    def recipe(self) -> "Recipe":
-        """What the step is: its expression, its text, as written, what was
-        said opening it, the steps it reads, its section."""
+    def expression(self) -> Any:
+        """What the step does (view.Expression): as written, its canonical
+        text, what was said opening it, its tool, modifiers and arguments,
+        the steps it reads."""
+        from .view import Expression
         w, reader = self.of, self.of._reader()
         written = next((e.written for e in reversed(w.log) if e.step == self.step and e.written),
                        None)
         step = w._step(self.step)
-        return Recipe(self.step, reader._expression(self.step), reader._text(self.step), written,
-                      w._said(self.step), tuple(reader._reads(step)), w.section_of(self.step))
+        return Expression(self.step, reader._expression(self.step), reader._text(self.step),
+                          written, w._said(self.step), tuple(reader._reads(step)))
 
     @property
     def status(self) -> Any:
@@ -699,19 +704,6 @@ class Step(Pick):
         workflow's log) and each output kept for it (the kernel's store)."""
         from .view import history
         return history(self.of, self.step)
-
-
-@dataclass(frozen=True)
-class Recipe:
-    """``w["f"].recipe``: what a step is."""
-
-    step: str
-    expression: Any
-    text: str | None
-    written: str | None
-    said: tuple[str, ...]
-    reads: tuple[str, ...]
-    section: str | None
 
 
 def _foreign_pick(value: Any, workflow: Workflow, seen: int = 0) -> Pick | None:

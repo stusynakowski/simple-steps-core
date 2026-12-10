@@ -80,7 +80,7 @@ def test_a_step_runs_from_its_workflow():
     st = w["d"].run()                                     # p first, then d, on w's own kernel
     assert st.step == "completed" and w["d"].state.step == "completed"
     assert w["d"].data["d"].tolist() == [2, 4]
-    assert w["d"].recipe.text == 'double[mod.calls.each_row(), mod.output.place("row")](n=wf["p"])'
+    assert w["d"].expression.text == 'double[mod.calls.each_row(), mod.output.place("row")](n=wf["p"])'
     assert w.kernel is w.kernel                           # built once, on first use
     w.run_all()
     assert {w[s].state.step for s in w.steps} == {"completed"}
@@ -90,8 +90,8 @@ def test_the_handle_is_a_pick_of_its_own_workflow():
     w = make()
     w["e"] = double[mod.map()](w["d"])                    # the same as wf["d"]
     w["f"] = double[mod.map()](wf["d"])
-    assert w["e"].recipe.text.replace('"e"', '"f"') == w["f"].recipe.text.replace('"e"', '"f"')
-    assert 'wf["d"]' in w["e"].recipe.text
+    assert w["e"].expression.text.replace('"e"', '"f"') == w["f"].expression.text.replace('"e"', '"f"')
+    assert 'wf["d"]' in w["e"].expression.text
     w["e"].run()
     assert w["e"].data["e"].tolist() == [4, 8]
 
@@ -112,7 +112,7 @@ def test_the_staged_state_needs_no_kernel():
     w["d"] = double[mod.map()](wf["p"])
     w["bad"] = 'double[mod.calls.each_row(), mod.output.place("row")](n=wf["p"]["nope"])'
     assert tuple(c.name for c in w["d"].state.columns) == ("d",) and w["d"].state.problems == ()
-    assert w["d"].recipe.said and "by position" in w["d"].recipe.said[0]
+    assert w["d"].expression.said and "by position" in w["d"].expression.said[0]
     assert [p.condition for p in w["bad"].state.problems] == ["C2"]
     assert w._kernels == [] and w._own is None                      # nothing ran, no kernel made
 

@@ -64,7 +64,7 @@ def test_rename_rewrites_every_pick_that_reads_it():
     w["e"].run()
     w.rename("d", "dd")
     assert w.steps == ("p", "dd", "e")
-    assert 'wf["dd"]["dd"]' in w["e"].recipe.text
+    assert 'wf["dd"]["dd"]' in w["e"].expression.text
     assert w["e"].run().step == "completed" and w["e"].data["e"].tolist() == [4, 8]
     assert list(w["dd"].data.columns) == ["dd"]                 # its column is named after it
     with pytest.raises(ValueError, match="'e' already exists"):

@@ -159,8 +159,8 @@ def test_an_invalid_input_makes_its_reader_invalid_and_running_it_never_crashes(
 def test_a_pick_assigned_as_a_step_is_a_linked_copy():
     k, w = workflow()
     w["g"] = w["p"][0:2]["temp"]
-    assert w["g"].recipe.text.startswith("core.take[")
-    assert w["g"].recipe.said and "linked copy" in w["g"].recipe.said[0]
+    assert w["g"].expression.text.startswith("core.take[")
+    assert w["g"].expression.said and "linked copy" in w["g"].expression.said[0]
     w["g"].run()
     assert w["g"].data["temp"].tolist() == [10.0, 30.0]
     w["p"] = pd.DataFrame({"temp": [12.0, 30.0, 20.0], "city": ["a", "b", "a"]})
@@ -175,18 +175,28 @@ def test_a_step_is_asked_about_through_the_step_only():
         assert not hasattr(k, getter), f"the kernel still answers {getter}"
     for getter in ("text", "plan", "problems", "said"):
         assert not hasattr(w, getter), f"the workflow still answers {getter}"
-    for gone in ("text", "expression", "said", "table", "plan", "problems"):
+    for gone in ("text", "recipe", "said", "table", "plan", "problems"):
         assert not hasattr(w["f"], gone), f"the step answers {gone} outside its concerns"
 
 
-def test_recipe_is_what_the_step_is():
+def test_expression_is_what_the_step_does():
     k, w = workflow()
-    w.section("convert", first="p", last="f")
-    r = w["f"].recipe
-    assert r.text == 'to_f[mod.calls.each_row(), mod.output.place("row")](temp=wf["p"]["temp"])'
-    assert r.written == 'to_f[mod.map()](wf["p"]["temp"])'
-    assert r.said == ('temp ← wf["p"]["temp"], by position',)
-    assert r.reads == ("p",) and r.section == "convert" and r.step == "f"
+    e = w["f"].expression
+    assert e.text == 'to_f[mod.calls.each_row(), mod.output.place("row")](temp=wf["p"]["temp"])'
+    assert repr(e) == str(e) == e.text
+    assert e.written == 'to_f[mod.map()](wf["p"]["temp"])'
+    assert e.said == ('temp ← wf["p"]["temp"], by position',)
+    assert e.reads == ("p",) and e.tool.name == "to_f"
+    assert [m.word for m in e.modifiers] == ["each_row", "place"]
+    assert list(e.arguments) == ["temp"] and e.arguments["temp"].step == "p"
+
+
+def test_an_expression_assigned_is_copied():
+    k, w = workflow()
+    w["g"] = w["f"].expression
+    assert w["g"].expression.text == w["f"].expression.text
+    w["g"].run()
+    assert w["g"].status == "completed"
 
 
 def test_history_is_what_happened_to_the_step():

@@ -419,8 +419,8 @@ target. The methods on each part: the next model (O8).
 |---|---|
 | `w["f"].name` | `w["f"].step` |
 | `w["f"].notes` | — |
-| `w["f"].expression` (`.written`, `.text`, `.said`, `.reads`, …) | `w["f"].recipe` (`.expression`, `.text`, `.written`, `.said`, `.reads`, `.section`) |
-| `w["f"].data.ledger.status` | `w["f"].state` (`.step`, `.why`, `.problems`, `.warnings`) |
+| `w["f"].expression` (`.written`, `.text`, `.said`, `.reads`, …) | built (direction.md piece 2): also `.tool`, `.modifiers`, `.arguments`; `.recipe` removed |
+| `w["f"].data.ledger.status` | `w["f"].status` (`.why`, `.problems`, `.warnings`; piece 1); `w["f"].state` deprecated |
 | `w["f"].data.ledger.state` | the exceptions in a run's table; `w["f"].state.grid` |
 | the ledger's other tables | the plan, kept runs, lineage and the log exist; not as these tables |
 | `w["f"].data.sheet` | `w["f"].data` (a DataFrame of values only: no references or markers) |

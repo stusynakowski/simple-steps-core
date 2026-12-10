@@ -206,7 +206,7 @@ def model_workflow():
 def test_a_marked_method_is_a_tool_on_its_resource():
     k, w = model_workflow()
     w["a"] = res["llm"].ask[mod.map()](wf["p"])
-    assert w["a"].recipe.text == ('res["llm"].ask[mod.calls.each_row(), mod.output.place("row")]'
+    assert w["a"].expression.text == ('res["llm"].ask[mod.calls.each_row(), mod.output.place("row")]'
                            '(prompt=wf["p"])')
     assert w["a"].run().step == "completed"
     assert w["a"].data["a"].tolist() == ["hi@0.5", "yo@0.5"]
