@@ -14,6 +14,7 @@ import pytest
 
 import simple_steps_core as old
 from simple_steps_core.canonical.kernel import Kernel
+from simple_steps_core.canonical.markers import Gap
 from simple_steps_core.canonical.workflow import Workflow
 
 from .pipeline import TOOLS, build_table_tools
@@ -88,7 +89,7 @@ def test_python_and_text_are_the_same_workflow(three):
     python, text = three
     for n in STEPS:
         assert python.workflow[n].expression.text == text.workflow[n].expression.text, n
-        assert shown(python.workflow[n].data) == shown(text.workflow[n].data), n
+        assert shown(python.workflow[n].data.sheet) == shown(text.workflow[n].data.sheet), n
 
 
 def test_saved_and_loaded_it_is_the_same(three, tmp_path):
@@ -99,7 +100,7 @@ def test_saved_and_loaded_it_is_the_same(three, tmp_path):
     for n in STEPS:
         assert loaded.workflow[n].expression.text == python.workflow[n].expression.text, n
         assert loaded.workflow[n].state.step == "completed", n
-        assert shown(loaded.workflow[n].data) == shown(python.workflow[n].data), n
+        assert shown(loaded.workflow[n].data.sheet) == shown(python.workflow[n].data.sheet), n
 
 
 def test_each_step_means_what_the_app_s_formula_meant(three):
@@ -110,7 +111,8 @@ def test_each_step_means_what_the_app_s_formula_meant(three):
     for n in STEPS:
         k.workflow[n] = eval(ORIGINAL[n], dict(names))
         k.run(n)
-        mine, theirs = shown(python.workflow[n].data), shown(k.step(n).output.data)
+        sheet = python.workflow[n].data.sheet.map(lambda v: float("nan") if isinstance(v, Gap) else v)
+        mine, theirs = shown(sheet), shown(k.step(n).output.data)   # the old engine's NaN is a Gap
         if n in DIFFERENT:
             assert mine[0] == DIFFERENT[n] and [r[1:] for r in mine[1]] == [r[1:] for r in theirs[1]], n
         else:

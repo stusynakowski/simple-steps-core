@@ -79,7 +79,7 @@ def test_a_step_runs_from_its_workflow():
     w = make()
     st = w["d"].run()                                     # p first, then d, on w's own kernel
     assert st.step == "completed" and w["d"].state.step == "completed"
-    assert w["d"].data["d"].tolist() == [2, 4]
+    assert w["d"].data.sheet["d"].tolist() == [2, 4]
     assert w["d"].expression.text == 'double[mod.calls.each_row(), mod.output.place("row")](n=wf["p"])'
     assert w.kernel is w.kernel                           # built once, on first use
     w.run_all()
@@ -93,7 +93,7 @@ def test_the_handle_is_a_pick_of_its_own_workflow():
     assert w["e"].expression.text.replace('"e"', '"f"') == w["f"].expression.text.replace('"e"', '"f"')
     assert 'wf["d"]' in w["e"].expression.text
     w["e"].run()
-    assert w["e"].data["e"].tolist() == [4, 8]
+    assert w["e"].data.sheet["e"].tolist() == [4, 8]
 
 
 def test_workflows_are_isolated():

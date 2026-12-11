@@ -270,14 +270,14 @@ class Pick:
 
     def _not_values(self, *_: Any) -> Any:
         raise TypeError(f"{self!r} is an address, not its values: read them from its step, "
-                        f"w[{self.step!r}].data (a DataFrame), in a workflow")
+                        f"w[{self.step!r}].data.sheet (a DataFrame), in a workflow")
 
     __iter__ = __len__ = __contains__ = _not_values
 
     def _not_computed(self, *_: Any) -> Any:
         raise TypeError(f"{self!r} is an address: compute with a tool, "
                         f"tool[mod.map()](wf[{self.step!r}][…]), or on its values, "
-                        f"w[{self.step!r}].data; a row condition is written cols[\"x\"] > 3")
+                        f"w[{self.step!r}].data.sheet; a row condition is written cols[\"x\"] > 3")
 
     __lt__ = __le__ = __gt__ = __ge__ = _not_computed
     __add__ = __radd__ = __sub__ = __rsub__ = __mul__ = __rmul__ = _not_computed

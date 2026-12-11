@@ -423,7 +423,7 @@ target. The methods on each part: the next model (O8).
 | `w["f"].data.ledger.status` | `w["f"].status` (`.why`, `.problems`, `.warnings`; piece 1); `w["f"].state` deprecated |
 | `w["f"].data.ledger.state` | the exceptions in a run's table; `w["f"].state.grid` |
 | the ledger's other tables | the plan, kept runs, lineage and the log exist; not as these tables |
-| `w["f"].data.sheet` | `w["f"].data` (a DataFrame of values only: no references or markers) |
+| `w["f"].data.sheet` | built (piece 4): values and markers (`Pending`, `Failed`, `Blocked`, `Maybe`, `Gap`, `Unknown`); `.block`, `.cell(r, c)` with its call, `.where(state=…)`. No `Ref` yet: values are all in memory (piece 10) |
 | a step's history | `w["f"].history` |
 
 ## 5. The data: the ledger presents the sheet

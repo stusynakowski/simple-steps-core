@@ -8,6 +8,8 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
+from simple_steps_core.canonical.markers import Pending
+
 from simple_steps_core.canonical.kernel import Kernel
 from simple_steps_core.lang import mod, simple_step_tool, wf
 
@@ -49,7 +51,7 @@ def test_a_step_and_its_pick_are_equal_by_address():
 def test_narrowing_a_step_keeps_the_step():
     k, w = workflow()
     x = w["p"][0:2]["temp"]
-    assert x.data["temp"].tolist() == [10.0, 30.0]
+    assert x.data.sheet["temp"].tolist() == [10.0, 30.0]
     assert x.state.step == "completed"
 
 
@@ -70,12 +72,13 @@ def test_operators_on_a_pick_are_refused_naming_the_fix(op):
 
 
 # ── B. the step: .data and .state ───────────────────────────────────────────
-def test_data_is_the_values_of_the_selection_and_none_before_a_run():
+def test_data_is_the_values_of_the_selection_and_pending_before_a_run():
+    from simple_steps_core.canonical.markers import Pending
     k, w = workflow()
-    assert w["f"].data is None
+    assert w["f"].data.sheet["f"].tolist() == [Pending()] * 3
     w["f"].run()
-    assert w["f"].data["f"].tolist() == [50.0, 86.0, 68.0]
-    assert w["f"][1]["f"].data["f"].tolist() == [86.0]
+    assert w["f"].data.sheet["f"].tolist() == [50.0, 86.0, 68.0]
+    assert w["f"][1]["f"].data.sheet["f"].tolist() == [86.0]
 
 
 def test_the_handle_has_one_way_in():
@@ -122,7 +125,7 @@ def test_state_while_stale_shows_the_last_output_and_why():
     s = w["f"].state
     assert s.step == "stale" and s.why == "input 'p''s data changed"
     assert s.grid["f"].tolist() == ["known"] * 3
-    assert w["f"].data["f"].tolist() == [50.0, 86.0, 68.0]
+    assert w["f"].data.sheet["f"].tolist() == [50.0, 86.0, 68.0]
 
 
 def test_state_of_an_invalid_step_says_its_problems():
@@ -162,10 +165,10 @@ def test_a_pick_assigned_as_a_step_is_a_linked_copy():
     assert w["g"].expression.text.startswith("core.take[")
     assert w["g"].expression.said and "linked copy" in w["g"].expression.said[0]
     w["g"].run()
-    assert w["g"].data["temp"].tolist() == [10.0, 30.0]
+    assert w["g"].data.sheet["temp"].tolist() == [10.0, 30.0]
     w["p"] = pd.DataFrame({"temp": [12.0, 30.0, 20.0], "city": ["a", "b", "a"]})
     w["g"].run()
-    assert w["g"].data["temp"].tolist() == [12.0, 30.0]
+    assert w["g"].data.sheet["temp"].tolist() == [12.0, 30.0]
 
 
 # ── one way in (owner, 2026-12-01: "that is a problem, so we need to fix that") ──
@@ -235,7 +238,8 @@ def test_clear_drops_its_outputs_and_runs_nothing():
     k, w, calls = counting()
     w["f"].run()
     w["s"].clear()
-    assert w["s"].state.step == "staged" and w["s"].data is None
+    assert w["s"].status == "staged"
+    assert all(v == Pending() for v in w["s"].data.sheet["s"])
     assert [e.kind for e in w["s"].history] == ["set"]               # no outputs kept
     assert w["f"].state.step == "stale" and w["f"].state.why == "input 's' isn't current"
     assert calls == [1]
@@ -246,10 +250,10 @@ def test_refresh_calls_the_tool_again_though_nothing_in_its_recipe_changed():
     w["f"].run()
     assert w["s"].run().step == "completed" and calls == [1]       # current: not called again
     assert w["s"].refresh().step == "completed" and calls == [1, 1]
-    assert w["s"].data["s"].tolist() == [2.0]
+    assert w["s"].data.sheet["s"].tolist() == [2.0]
     assert w["f"].state.step == "stale"                             # its input's data changed
     assert w["f"].run().step == "completed"
-    assert w["f"].data["f"].tolist() == [35.6]
+    assert w["f"].data.sheet["f"].tolist() == [35.6]
 
 
 def test_clear_lifts_a_kept_refusal():

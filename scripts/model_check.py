@@ -163,10 +163,10 @@ def _():
     return w["p"].step == "p"
 
 
-@claim("step.md §4", "target", "the model's parts still to build: .data.ledger, .data.sheet")
+@claim("step.md §4", "target", "the model's parts still to build: .data.ledger")
 def _():
     k, w = ws()
-    return any(hasattr(w["p"].data, m) for m in ("ledger", "sheet"))
+    return hasattr(w["p"].data, "ledger")
 
 
 @claim("step.md §4", "built", "one way in: the kernel and the workflow answer nothing about one step")
@@ -180,7 +180,7 @@ def _():
 def _():
     k, w = ws()
     x = w["p"][0:2]["temp"]
-    return x == wf["p"][0:2]["temp"] and x.data["temp"].tolist() == [10.0, 30.0]
+    return x == wf["p"][0:2]["temp"] and x.data.sheet["temp"].tolist() == [10.0, 30.0]
 
 
 @claim("step.md §4", "built", "never used as values: iterating, len, in, arithmetic refused naming the fix")
@@ -219,7 +219,7 @@ def _():
 def _():
     k, w = ws()
     w["e"] = None
-    return w["e"].state.step == "staged" and w["e"].data.values.tolist() == [["empty"]]
+    return w["e"].state.step == "staged" and w["e"].data.sheet.values.tolist() == [["empty"]]
 
 
 @claim("step.md §5", "built", "2 a data step: completed; invalid (RW1) while only in memory (over ~1,000 cells)")
@@ -385,8 +385,8 @@ def _():
     w["m"] = to_f[mod.map()](temp=wf["p"]["temp"].sum())
     for n in ("a", "g", "t", "r", "m"):
         w[n].run()
-    return (w["a"].data["a"].tolist() == [60.0] and len(w["g"].data) == 2 and
-            w["t"].data["t"].tolist() == [30.0, 30.0, 30.0] and w["r"].data["r"].tolist() == [10.0, 40.0, 50.0]
+    return (w["a"].data.sheet["a"].tolist() == [60.0] and len(w["g"].data.sheet) == 2 and
+            w["t"].data.sheet["t"].tolist() == [30.0, 30.0, 30.0] and w["r"].data.sheet["r"].tolist() == [10.0, 40.0, 50.0]
             and "m__temp" in w.steps)
 
 
@@ -464,7 +464,7 @@ def _():
     w["one"].run(), w["rng"].run()
     w.edit("p", lambda t: t.reorder([2, 0, 1]))
     w["one"].run(), w["rng"].run()
-    return w["one"].data["one"].tolist() == ["b"] and w["rng"].data["rng"].tolist() == ["a", "b"]
+    return w["one"].data.sheet["one"].tolist() == ["b"] and w["rng"].data.sheet["rng"].tolist() == ["a", "b"]
 
 
 def main() -> int:

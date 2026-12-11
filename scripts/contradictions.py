@@ -102,7 +102,7 @@ def x3() -> tuple[bool, str]:
     k = kernel()
     k.workflow["m"] = mean[mod.auto()](wf["p"]["temp"])
     k.workflow["m"].run()
-    values = k.workflow["m"].data["m"].tolist()
+    values = k.workflow["m"].data.sheet["m"].tolist()
     return values == [20.0], f"{values}  ({k.workflow['m'].expression.text})"
 
 
@@ -184,11 +184,11 @@ def x11() -> tuple[bool, str]:
 
 
 def x12() -> tuple[bool, str]:
-    """One way in: a step's values are w[…].data (a DataFrame); the handle has no .table."""
+    """One way in: a step's values are w[…].data.sheet (a DataFrame); the handle has no .table."""
     k = kernel()
     h = k.workflow["p"]
-    return type(h.data).__name__ == "DataFrame" and not hasattr(h, "table"), \
-        f"w['p'].data → {type(h.data).__name__}; .table there: {hasattr(h, 'table')}"
+    return type(h.data.sheet).__name__ == "DataFrame" and not hasattr(h, "table"), \
+        f"w['p'].data.sheet → {type(h.data.sheet).__name__}; .table there: {hasattr(h, 'table')}"
 
 
 def x15() -> tuple[bool, str]:

@@ -1,5 +1,5 @@
-"""What a step's handle shows (step.md): ``w["f"].data``, the values of its
-selection, and ``w["f"].state``, one view of what is known about it, read
+"""What a step's handle shows (step.md): ``w["f"].data``, what its
+selection holds, and ``w["f"].state``, one view of what is known about it, read
 off the workflow and its kernel each time it's asked, never kept.
 
 Before a run, the state is the plan (columns and types from the tools, row
@@ -20,13 +20,31 @@ from .types import Column, Rows, schema_of
 
 
 @dataclass(frozen=True)
+class Call:
+    """The call that made a cell: the tool, what it read (each input cell as
+    ``step[row].column`` and its value), its outcome and why."""
+
+    tool: str | None
+    read: tuple[tuple[str, Any], ...]
+    outcome: str
+    why: str | None = None
+
+    def __repr__(self) -> str:
+        args = ", ".join(f"{c}={v!r}" for c, v in self.read)
+        return f"{self.tool or '?'}({args}) → {self.outcome}" + (f": {self.why}" if self.why else "")
+
+
+@dataclass(frozen=True)
 class Cell:
-    """One cell's state: what it is, why, and the input cells it came from,
-    each as ``step[row].column``."""
+    """One cell: its state, why, the input cells it came from (each as
+    ``step[row].column``); from ``f.data.cell``, its value (a marker when
+    it has none to show) and the call that made it."""
 
     state: str
     why: str | None
     came_from: tuple[str, ...]
+    value: Any = None
+    call: Call | None = None
 
 
 def selection(kernel: Any, pick: Any) -> tuple[Table | None, list[int], tuple[str, ...]]:
@@ -46,12 +64,92 @@ def selection(kernel: Any, pick: Any) -> tuple[Table | None, list[int], tuple[st
     return table, ids, tuple(_names(pick, table))
 
 
-def data(kernel: Any, pick: Any) -> pd.DataFrame | None:
-    """The values a pick holds now: rows numbered from 0, no ids."""
-    table, ids, names = selection(kernel, pick)
-    if table is None:
-        return None
-    return table.data.loc[ids, list(names)].reset_index(drop=True)
+class Data:
+    """``w["f"].data``: what a step made, for the handle's selection.
+    ``.sheet`` what you see (values, a marker where a cell has none),
+    ``.block`` the cells alone, ``.cell(row, column)`` one cell,
+    ``.where(state=…)`` the rows holding cells in a state. Narrowed as the
+    step narrows (``d[0:2]``, ``d["f"]``); read off the kernel each time."""
+
+    def __init__(self, step: Any) -> None:
+        self._step = step
+
+    def _view(self) -> "State":
+        return State(self._step.of._reader(), self._step)
+
+    @property
+    def sheet(self) -> pd.DataFrame:
+        """Each cell its value, or its marker (markers.py): the output's (the
+        last one, while stale); before any output, ``Pending`` cells when the
+        rows are known in advance, else no rows. ``.attrs["columns"]``: each
+        column's type and how sure."""
+        from .markers import Pending, marker
+        v = self._view()
+        if v._has_output:
+            t = v._table
+            out = t.data.loc[v._ids, list(v._names)].reset_index(drop=True)
+            for n in v._names:
+                c = t.column_id(n)
+                states = [t.state(CellId(t.id, r, c)) for r in v._ids]
+                if any(st.state != "known" for st in states):
+                    col = out[n].astype(object)
+                    for i, st in enumerate(states):
+                        if st.state != "known":
+                            col.iloc[i] = marker(st.state, st.reason)
+                    out[n] = col
+        else:
+            rows = v._planned_positions()
+            names = [c.name for c in v.columns]
+            out = pd.DataFrame({n: [Pending()] * len(rows or ()) for n in names}, dtype=object)
+        out.attrs["columns"] = v.columns
+        return out
+
+    @property
+    def block(self) -> Any:
+        """The cells alone, as a 2-D array: no row labels, no column names;
+        a cell with no value holds its marker."""
+        return self.sheet.to_numpy(dtype=object)
+
+    def cell(self, row: int, column: str) -> Cell:
+        """One cell of the selection, *row* numbered within it."""
+        v = self._view()
+        sheet = self.sheet
+        if column not in sheet.columns or not 0 <= row < len(sheet):
+            raise KeyError(f"no cell ({row}, {column!r}) in {self._step.step!r}: it has "
+                           f"{len(sheet)} rows and columns {list(sheet.columns)}")
+        value = sheet[column].iloc[row]
+        if not v._has_output:
+            return Cell("pending", None, (), value, None)
+        t = v._table
+        cid = CellId(t.id, v._ids[row], t.column_id(column))
+        st = t.state(cid)
+        read = tuple(v._input(c) for c in t.came_from(cid))
+        expression = v._kernel._expression(self._step.step)
+        tool = getattr(getattr(expression, "tool", None), "name", None)
+        call = Call(tool, read, st.state, st.reason)
+        return Cell(st.state, st.reason, tuple(c for c, _ in read), value, call)
+
+    def where(self, state: str) -> "Data":
+        """The rows of the selection holding a cell in *state*, as data."""
+        v = self._view()
+        grid = v.grid
+        if grid is None:
+            positions: list[int] = []
+        else:
+            hits = [i for i in range(len(grid)) if (grid.iloc[i] == state).any()]
+            if v._has_output:
+                positions = [v._table.row_number(v._ids[i]) for i in hits]
+            else:
+                rows = v._planned_positions() or []
+                positions = [rows[i] for i in hits]
+        p = self._step
+        return Data(type(p)(p.step, tuple(positions), p.columns, p.of))
+
+    def __getitem__(self, part: Any) -> "Data":
+        return Data(self._step[part])
+
+    def __repr__(self) -> str:
+        return f"{self._step.step}\n{self.sheet.to_string()}"
 
 
 class Expression:
@@ -163,20 +261,28 @@ class State:
             ids = {n: t.column_id(n) for n in self._names}
             return pd.DataFrame({n: [t.state(CellId(t.id, r, c)).state for r in self._ids]
                                  for n, c in ids.items()})
+        rows = self._planned_positions()
+        if rows is None:
+            return None
+        return pd.DataFrame({c.name: ["pending"] * len(rows) for c in self.columns})
+
+    def _planned_positions(self) -> list[int] | None:
+        """Before any output, the row numbers the selection will hold, when
+        the rows are known in advance; else None."""
+        if self.step == "invalid":
+            return None
         n = self._planned_rows()
         if n is None:
             return None
         rows = list(range(n))
         taken = self._pick.rows
         if isinstance(taken, int):
-            rows = [rows[taken]]
-        elif isinstance(taken, tuple):
-            rows = [rows[i] for i in taken]
-        elif isinstance(taken, slice):
-            rows = rows[taken]
-        elif taken is not None:                     # a condition: decided by the data
-            return None
-        return pd.DataFrame({c.name: ["pending"] * len(rows) for c in self.columns})
+            return [rows[taken]]
+        if isinstance(taken, tuple):
+            return [rows[i] for i in taken]
+        if isinstance(taken, slice):
+            return rows[taken]
+        return None if taken is not None else rows   # a condition: decided by the data
 
     @property
     def counts(self) -> dict[str, dict[str, int]]:
@@ -234,13 +340,21 @@ class State:
 
     def _shown(self, cell: CellId) -> str:
         """An input cell as ``step[row].column``, its row as numbered now."""
+        return self._input(cell)[0]
+
+    def _input(self, cell: CellId) -> tuple[str, Any]:
+        """An input cell as ``step[row].column``, and its value now."""
         k = self._kernel
         for name in k._step_names:
             t = k._table(name)
             if t is not None and t.id == cell.table:
                 number = t.row_number(cell.row)
-                return f"{name}[{number}].{t.name_of(cell.column)}"
-        return f"{cell.table}[?]"
+                column = t.name_of(cell.column)
+                value = t.data.at[cell.row, column]
+                if hasattr(value, "item") and getattr(value, "ndim", None) == 0:
+                    value = value.item()                 # a numpy scalar, as Python's
+                return f"{name}[{number}].{column}", value
+        return f"{cell.table}[?]", None
 
 
 @dataclass(frozen=True)

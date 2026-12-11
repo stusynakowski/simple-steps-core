@@ -77,7 +77,7 @@ def test_changing_a_setting_makes_its_readers_stale_not_a_new_secret(monkeypatch
     w.define("s", Scaler, factor=3.0, api_key=env("SCALER_KEY"))
     assert w["q"].state.step == "stale"
     w["q"].run()
-    assert w["q"].data["q"].tolist() == [3.0, 6.0]
+    assert w["q"].data.sheet["q"].tolist() == [3.0, 6.0]
 
 
 def test_what_cant_be_built_is_refused_by_name(monkeypatch):
@@ -127,7 +127,7 @@ def test_a_ready_made_resource_is_used_without_defining_it(monkeypatch):
     BUILT.clear()
     w = reading_study(deployment())
     w["q"].run()
-    assert w["q"].data["q"].tolist() == [10.0] and len(BUILT) == 1
+    assert w["q"].data.sheet["q"].tolist() == [10.0] and len(BUILT) == 1
     other = Kernel(w)
     other._run("q")
     assert len(BUILT) == 2                                                   # per kernel, by default
@@ -170,7 +170,7 @@ def test_unlocked_settings_set_by_a_workflow_are_saved_the_ready_made_never(monk
     w.define("pair", offset=4.0)
     assert w["q"].state.step == "stale"
     w["q"].run()
-    assert w["q"].data["q"].tolist() == [5.0]
+    assert w["q"].data.sheet["q"].tolist() == [5.0]
     w.kernel.save(tmp_path)
     again = Kernel.load(tmp_path, tools=[scale], resources=[Pair], loaded=loaded)
     assert again._state("q").state == "completed"
@@ -209,7 +209,7 @@ def test_a_marked_method_is_a_tool_on_its_resource():
     assert w["a"].expression.text == ('res["llm"].ask[mod.calls.each_row(), mod.output.place("row")]'
                            '(prompt=wf["p"])')
     assert w["a"].run().step == "completed"
-    assert w["a"].data["a"].tolist() == ["hi@0.5", "yo@0.5"]
+    assert w["a"].data.sheet["a"].tolist() == ["hi@0.5", "yo@0.5"]
     assert Model(2.0).ask("plain") == "plain@2.0"                    # the class works as before
 
 
@@ -220,7 +220,7 @@ def test_its_text_reads_back_and_its_resource_counts_for_staleness():
     w.define("llm", Model, temperature=0.9)
     assert w["a"].state.step == "stale"
     w["a"].run()
-    assert w["a"].data["a"].tolist() == ["hi@0.9", "yo@0.9"]
+    assert w["a"].data.sheet["a"].tolist() == ["hi@0.9", "yo@0.9"]
 
 
 def test_what_isnt_a_tool_on_it_is_refused_naming_its_tools():

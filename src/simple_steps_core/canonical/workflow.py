@@ -714,10 +714,10 @@ class Step(Pick):
 
     @property
     def data(self) -> Any:
-        """The values of this selection now (a DataFrame), the last output's
-        while stale; None before any output."""
-        from .view import data
-        return data(self.of._reader(), self)
+        """What the step made, for this selection (view.Data): ``.sheet``,
+        ``.block``, ``.cell(row, column)``, ``.where(state=…)``."""
+        from .view import Data
+        return Data(self)
 
     @property
     def history(self) -> tuple:
