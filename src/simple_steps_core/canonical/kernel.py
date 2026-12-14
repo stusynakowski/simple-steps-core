@@ -80,6 +80,7 @@ class Store(Protocol):
     def latest(self, identity: str) -> Record | None: ...
     def all(self) -> Iterable[Record]: ...              # every output kept, in the order put
     def drop(self, identity: str) -> None: ...          # every output kept for a step, gone
+    def forget(self, serials: set[int]) -> None: ...    # those runs, gone (undo's limit)
 
 
 class MemoryStore:
@@ -104,6 +105,18 @@ class MemoryStore:
 
     def all(self) -> list[Record]:
         return [r for records in self._by_step.values() for r in records]
+
+    def forget(self, serials: set[int]) -> None:
+        """The runs with these serials, gone; a key keeps its latest other run."""
+        for identity, records in list(self._by_step.items()):
+            self._by_step[identity] = [r for r in records if r.serial not in serials]
+        for key, r in list(self._by_key.items()):
+            if r.serial in serials:
+                rest = [x for x in self.all() if x.run_key == key and not x.cancelled]
+                if rest:
+                    self._by_key[key] = rest[-1]
+                else:
+                    del self._by_key[key]
 
     def drop(self, identity: str) -> None:
         for r in self._by_step.pop(identity, []):
@@ -164,7 +177,7 @@ class Kernel:
     def __init__(self, workflow: Workflow | None = None, *, tools: Iterable[Any] = (),
                  resources: Iterable[type] = (), loaded: Any = None,
                  live: Mapping[str, Any] | None = None, store: Store | None = None,
-                 attach: bool = True) -> None:
+                 attach: bool = True, undo_limit: int = 100) -> None:
         """``Kernel(tools=[…], resources=[types], loaded={…})``: the parent,
         its workflow created with it, ``k.workflow`` (owner, 2026-12-01,
         D37). ``Kernel(workflow=w)``: another kernel running a workflow that
@@ -198,6 +211,11 @@ class Kernel:
         self._refused: dict[str, tuple[tuple[Problem, ...], tuple[str, ...], str]] = {}
         # undo (D44, piece 6): each step's chain of changes to its sheet, and the runs it
         # doesn't show (undone or cleared: hidden, kept until housekeeping), by identity
+        if not (isinstance(undo_limit, int) and undo_limit >= 0):
+            raise ValueError(f"undo_limit is how many changes each step can undo: a whole "
+                             f"number, 0 or more, not {undo_limit!r}")
+        #: how many changes each step can undo (D49): the oldest falls off, as in a spreadsheet
+        self.undo_limit = undo_limit
         self._serial = 0
         self._hidden: dict[str, set[int]] = {}
         self._chain: dict[str, list[tuple[str, Any, Any]]] = {}
@@ -843,6 +861,23 @@ class Kernel:
             del chain[len(chain) - undone:]
             self._undone[identity] = 0
         chain.append((kind, before, self._sheet(name)))
+        if len(chain) > self.undo_limit:                 # the oldest falls off (D49)
+            del chain[:len(chain) - self.undo_limit]
+            self._forget_unreachable(identity)
+
+    def _forget_unreachable(self, identity: str) -> None:
+        """A step's hidden runs no change left in its chain can show again:
+        deleted. What it shows now is never hidden, so never deleted."""
+        hidden = self._hidden.get(identity)
+        if not hidden:
+            return
+        sheets = [s for _, before, after in self._chain.get(identity, []) for s in (before, after)]
+        gone = {r.serial for r in self.store.all()
+                if r.identity == identity and r.serial in hidden
+                and not any(r.serial <= upto and r.serial not in was for _, was, upto in sheets)}
+        if gone:
+            self.store.forget(gone)
+            hidden -= gone
 
     def _restore(self, name: str, sheet: tuple) -> None:
         fields, hidden, upto = sheet

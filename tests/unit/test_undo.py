@@ -121,3 +121,34 @@ def test_data_edited_is_undone_with_its_run():
     p.undo()
     assert p.data.sheet["temp"].tolist() == p_before
     assert f.status == "failed"                               # what it read is back: current again
+
+
+def test_the_undo_limit():
+    import pytest
+    CALLS.clear()
+    k = Kernel(Catalog(tools=[to_f]), undo_limit=2)
+    w = k.workflow
+    w["p"] = pd.DataFrame({"temp": [10.0, 20.0]})
+    w["f"] = A
+    f = w["f"]
+    f.run()                                     # run 1
+    f.clear()                                   # run 1 hidden
+    f.run()                                     # the same work: run 1 shown again (2 changes kept)
+    assert len(k.store.all()) == 1
+    f.refresh()                                 # run 2; the oldest change (the first run) falls off
+    f.clear()                                   # run 2 hidden; then the clear's chain is full
+    f.refresh()                                 # run 3: run 1 can't be shown again by any change left
+    serials = sorted(r.serial for r in k.store.all())
+    assert len(serials) == 2                    # run 1 deleted; runs 2 and 3 kept
+    f.undo(); f.undo()
+    assert f.undo() == f.status                 # past the limit: nothing happens (D56)
+    with pytest.raises(ValueError, match="undo_limit"):
+        Kernel(Catalog(tools=[to_f]), undo_limit=-1)
+
+
+def test_the_default_limit_is_100():
+    k, w, f = session()
+    assert k.undo_limit == 100
+    for _ in range(105):
+        f.clear()
+    assert len(k._chain[f.identity]) == 100

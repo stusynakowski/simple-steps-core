@@ -112,7 +112,7 @@ piece gives it the decided name and shape, by wrapping first.
 | **10** | The data manager | values live in `Table` and the store | values by id behind one interface; the ledger holds ids. Memory only; disk is phase 7 | behaviour unchanged, one more pair off the ratchet |
 
 Decided since this list was written (decisions.md D49–D52), and where each lands:
-D49, the history's memory budget and refusing to undo to a dropped run, in piece 6;
+D49, undo keeping the last 100 changes per step (`undo_limit`), in piece 6;
 D50, `w.run()` carrying on and listing why, in piece 7; D51 (a reference by position
 means the positions now), D52 (a refusal always keeps the step, `invalid`) and D53 (a
 drop stored as a drop), each a piece of its own after 8, shown to the owner first;
