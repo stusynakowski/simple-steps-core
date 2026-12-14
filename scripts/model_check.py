@@ -163,10 +163,12 @@ def _():
     return w["p"].step == "p"
 
 
-@claim("step.md §4", "target", "the model's parts still to build: .data.ledger")
+@claim("step.md §4", "built", "the model's parts: .name, .notes, .expression, .data.sheet, .data.ledger")
 def _():
     k, w = ws()
-    return hasattr(w["p"].data, "ledger")
+    p = w["p"]
+    return all(hasattr(p, m) for m in ("name", "notes", "identity", "expression")) \
+        and all(hasattr(p.data, m) for m in ("sheet", "ledger"))
 
 
 @claim("step.md §4", "built", "one way in: the kernel and the workflow answer nothing about one step")

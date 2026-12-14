@@ -340,7 +340,7 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
             if folder is None:
                 continue                         # not kept: the step re-runs (promise 4)
             records.append({"run_key": r.run_key, "identity": r.identity, "version": r.version,
-                            "copy_of": r.copy_of,
+                            "copy_of": r.copy_of, "at": r.at, "took": r.took,
                             "spec_id": r.spec_id, "tool": r.tool,
                             "inputs": _plain(r.inputs), "output": folder, "warnings": list(r.warnings),
                             "problems": [[p.condition, p.message, p.fix] for p in r.problems],
@@ -462,6 +462,6 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
         store.put(Record(r["run_key"], identity, r["spec_id"], r["tool"], _tuples(r["inputs"]),
                          table(r["output"]), tuple(r["warnings"]),
                          tuple(Problem(*p) for p in r["problems"]), r["cancelled"], r.get("version", 0),
-                         r.get("copy_of")))
+                         r.get("copy_of"), r.get("at"), r.get("took")))
     k.store = store
     return k

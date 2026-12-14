@@ -105,6 +105,11 @@ class Data:
         return out
 
     @property
+    def ledger(self) -> "Ledger":
+        """Everything about this data, as tables (view.Ledger)."""
+        return Ledger(self)
+
+    @property
     def block(self) -> Any:
         """The cells alone, as a 2-D array: no row labels, no column names;
         a cell with no value holds its marker."""
@@ -150,6 +155,195 @@ class Data:
 
     def __repr__(self) -> str:
         return f"{self._step.step}\n{self.sheet.to_string()}"
+
+
+class Ledger:
+    """``w["f"].data.ledger``: everything about a step's data, as tables
+    (reference.md §Ledger), each a DataFrame, narrowed as the data is. Read
+    from where each thing is kept today: the workflow's log, the kernel's
+    runs and the output's cells (direction.md piece 5; one object owning
+    them is piece 9)."""
+
+    def __init__(self, data: "Data") -> None:
+        self._data = data
+
+    # ── where it reads from ─────────────────────────────────────────────────
+    @property
+    def _name(self) -> str:
+        return self._data._step.step
+
+    @property
+    def _kernel(self) -> Any:
+        return self._data._step.of._reader()
+
+    def _records(self) -> list:
+        """This step's runs, by its identity, a rename's copy folded into the
+        run it was filed from (D46), in the order they were made."""
+        identity = self._data._step.of._step(self._name).identity
+        return [r for r in self._kernel.store.all() if r.identity == identity and r.copy_of is None]
+
+    def _shown(self) -> Any:
+        """The run the step shows now, if any (a rename's copy is shown as
+        the run it was filed from)."""
+        current = self._kernel._current(self._name) \
+            if self._kernel._steps[self._name].expression is not None else None
+        return current
+
+    def _is_current(self, r: Any, shown: Any) -> bool:
+        return shown is not None and (r.run_key == shown.run_key or r.run_key == shown.copy_of)
+
+    # ── the tables ──────────────────────────────────────────────────────────
+    @property
+    def runs(self) -> pd.DataFrame:
+        """One row per run, and the staged plan when nothing current is shown:
+        run, current, stale because, when, took, rows, known, failed, blocked."""
+        import datetime
+        k, name, shown = self._kernel, self._name, self._shown()
+        records = self._records()
+        rows = []
+        for i, r in enumerate(records):
+            states = Counter(s.state for s in r.output.states.values())
+            cells = len(r.output) * len(r.output.names)
+            current = self._is_current(r, shown)
+            if current:
+                because = None
+            elif i == len(records) - 1:
+                because = "the last run was cancelled" if r.cancelled else k._why_stale(name, r)
+            else:
+                because = "a later run replaced it"
+            rows.append((r.run_key[:12], current, because,
+                         None if r.at is None else datetime.datetime.fromtimestamp(r.at),
+                         r.took, len(r.output),
+                         cells - sum(n for s, n in states.items() if s != "known"),
+                         states.get("failed", 0), states.get("blocked", 0)))
+        if shown is None:
+            status = Status.of(k, name)
+            rows.append(("plan", False, status.why if status == "stale" else None,
+                         None, None, None, None, None, None))
+        out = pd.DataFrame(rows, columns=["run", "current", "stale because", "when", "took",
+                                          "rows", "known", "failed", "blocked"])
+        return out.astype({c: "Int64" for c in ("rows", "known", "failed", "blocked")})
+
+    @property
+    def read(self) -> pd.DataFrame:
+        """One row per step a run read: run, step, version, changed since
+        (whether that step's data is different now)."""
+        k = self._kernel
+        now = dict(k._input_versions(self._name) or ()) \
+            if k._steps[self._name].expression is not None else {}
+        rows = [(r.run_key[:12], s, v[:12], (now[s] != v) if s in now else None)
+                for r in self._records() for s, v in r.inputs]
+        return pd.DataFrame(rows, columns=["run", "step", "version", "changed since"])
+
+    @property
+    def columns(self) -> pd.DataFrame:
+        """One row per column: column, type, certainty (declared, observed,
+        unknown), why, made (by the step, or kept from an input), from (the
+        input columns its cells came from)."""
+        v = self._data._view()
+        t = v._table if v._has_output else None
+        rows = []
+        for c in v.columns:
+            sources: list[str] = []
+            if t is not None and c.name in t.names:
+                cid = t.column_id(c.name)
+                seen = set()
+                for r in v._ids:
+                    for src in t.came_from(CellId(t.id, r, cid)):
+                        label = v._input(src)[0]
+                        step_col = label.split("[")[0] + "." + label.rsplit(".", 1)[-1]
+                        if step_col not in seen:
+                            seen.add(step_col)
+                            sources.append(step_col)
+            made = None if t is None else (
+                "kept" if sources and all(s.rsplit(".", 1)[-1] == c.name for s in sources)
+                and c.name != self._name else "made")
+            rows.append((c.name, getattr(c.type, "__name__", None if c.type is None else str(c.type)),
+                         c.certainty, "not known until it runs" if c.type is None else None,
+                         made, tuple(sources)))
+        return pd.DataFrame(rows, columns=["column", "type", "certainty", "why", "made", "from"])
+
+    @property
+    def rows(self) -> pd.DataFrame:
+        """One row per row of the selection: row, exists (yes, maybe), from
+        (the input rows its cells came from)."""
+        v = self._data._view()
+        if not v._has_output:
+            planned = v._planned_positions() or []
+            return pd.DataFrame([(i, "yes", ()) for i in range(len(planned))],
+                                columns=["row", "exists", "from"])
+        t, out = v._table, []
+        for i, r in enumerate(v._ids):
+            states, sources = [], []
+            for n in v._names:
+                cid = CellId(t.id, r, t.column_id(n))
+                states.append(t.state(cid).state)
+                for src in t.came_from(cid):
+                    row = v._input(src)[0].rsplit(".", 1)[0]
+                    if row not in sources:
+                        sources.append(row)
+            out.append((i, "maybe" if "maybe" in states else "yes", tuple(sources)))
+        return pd.DataFrame(out, columns=["row", "exists", "from"])
+
+    @property
+    def calls(self) -> pd.DataFrame:
+        """One row per call of the tool, in the selection: call, reads (the
+        input cells), outcome, why. A step called once per row has a call
+        per row; a step called once, one. Attempts and time per call aren't
+        recorded yet (None)."""
+        v = self._data._view()
+        if not v._has_output:
+            return pd.DataFrame([], columns=["call", "reads", "outcome", "why", "attempts", "took"])
+        e = self._kernel._expression(self._name)
+        once = e is None or any(m.cls == "calls" and m.word != "each_row" for m in e.modifiers)
+        t, groups = v._table, []
+        for i, r in enumerate(v._ids):
+            cells = [CellId(t.id, r, t.column_id(n)) for n in v._names]
+            groups.append((i, cells))
+        if once:
+            groups = [(0, [c for _, cs in groups for c in cs])]
+        rank = {"failed": 4, "blocked": 3, "maybe": 2, "pending": 1, "known": 0, "absent": 0}
+        out = []
+        for i, cells in groups:
+            states = [t.state(c) for c in cells]
+            worst = max(states, key=lambda s: rank.get(s.state, 5), default=None)
+            reads: list[str] = []
+            for c in cells:
+                for src in t.came_from(c):
+                    label = v._input(src)[0]
+                    if label not in reads:
+                        reads.append(label)
+            outcome = None if worst is None else ("ok" if worst.state in ("known", "absent")
+                                                  else worst.state)
+            out.append((i, tuple(reads), outcome, None if worst is None else worst.reason,
+                        None, None))
+        return pd.DataFrame(out, columns=["call", "reads", "outcome", "why", "attempts", "took"])
+
+    @property
+    def cells(self) -> pd.DataFrame:
+        """One row per cell of the selection that isn't simply known: row,
+        column, state, why."""
+        grid = self._data._view().grid
+        out = []
+        if grid is not None:
+            for c in grid.columns:
+                for i, s in enumerate(grid[c].tolist()):
+                    if s != "known":
+                        out.append((i, c, s, self._data.cell(i, c).why))
+        return pd.DataFrame(out, columns=["row", "column", "state", "why"])
+
+    @property
+    def history(self) -> pd.DataFrame:
+        """What happened to the step, in order (``f.history`` as a table):
+        kind, version, detail, run, current."""
+        events = history(self._data._step.of, self._name)
+        out = pd.DataFrame([(e.kind, e.version, e.detail, e.run_key, e.current) for e in events],
+                           columns=["kind", "version", "detail", "run", "current"])
+        return out.astype({"version": "Int64"})
+
+    def __repr__(self) -> str:
+        return (f"{self._name}'s ledger: runs, read, columns, rows, calls, cells, history "
+                f"(each a DataFrame)")
 
 
 class Expression:
@@ -348,8 +542,10 @@ class State:
         for name in k._step_names:
             t = k._table(name)
             if t is not None and t.id == cell.table:
-                number = t.row_number(cell.row)
                 column = t.name_of(cell.column)
+                if cell.row not in t.data.index:          # a stale output's input row, gone since
+                    return f"{name}[gone].{column}", None
+                number = t.row_number(cell.row)
                 value = t.data.at[cell.row, column]
                 if hasattr(value, "item") and getattr(value, "ndim", None) == 0:
                     value = value.item()                 # a numpy scalar, as Python's

@@ -67,6 +67,8 @@ class Record:
     cancelled: bool = False
     version: int = 0                           # the workflow's version when it was made
     copy_of: str | None = None                 # a rename's copy (D46): the run key it was filed from
+    at: float | None = None                    # when it ran (seconds since the epoch)
+    took: float | None = None                  # how long it ran, in seconds
 
 
 class Store(Protocol):
@@ -533,6 +535,8 @@ class Kernel:
                 return StepState(name, "invalid", problems=(Problem(
                     "RN3", f"res[{r!r}] couldn't be built: {why}",
                     "check its settings: w.define(…)"),))
+        import time
+        started = time.time()
         result = run(e, inputs, name, resources={**self.resources, **live}, on_event=on_event,
                      cancel=cancel, table_id=step.table_id,
                      previous=previous.output if previous is not None else None)
@@ -544,7 +548,7 @@ class Kernel:
         self.store.put(Record(self._run_key(name), step.identity, self._spec_id(name),
                               tool_code(e.tool), self._input_versions(name), result.output,
                               result.warnings, result.problems, result.cancelled,
-                              self.workflow.version))
+                              self.workflow.version, at=started, took=time.time() - started))
         self._changed(name)
         if result.cancelled:
             return StepState(name, "stale", "the last run was cancelled", warnings=result.warnings)
