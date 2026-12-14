@@ -8,7 +8,7 @@ their numbers (D1, D2, …) are separate from these.*
 What each decision built is in [plan.md](plan.md); the model they add up to is
 [step.md](step.md); the conventions [rules.md](rules.md) §0.
 
-## The decisions (D0–D56)
+## The decisions (D0–D57)
 
 *First made on the app's asks (016,
 [core-asks/016-app-on-new-core.md](../core-asks/016-app-on-new-core.md)), then
@@ -72,6 +72,7 @@ through the cleanup and the model, 2026-12-01.*
 | D54 | **How a reference arrives, said on the reference** (owner, 2026-12-13: "those work"; closes step.md O4) | `.tolist()` (built) the column as one list, one call; `.to_dict()` each row as a dict, one call per row; `.to_frame()` the table as a DataFrame, one call; `.each()` each cell on its own, one call per cell. Each opens into the canonical form, nothing else (commitment 7). plan.md piece 4, after 8 |
 | D55 | **A refusal lists its fixes lightest first** (owner, 2026-12-13: "yes"; closes step.md O5) | pick less; name the parameter (when there are two); say how it arrives (D54); type the parameter; write how it's called; write the canonical form, as [rules.md](rules.md) §0.E orders them. The first fix shown is the smallest change to what was written. With D54 |
 | D56 | **Undo with nothing to undo does nothing, quietly; notes are the workflow's to undo** (owner, 2026-12-13: "do so quietly"; notes: "yes" to `w.undo()` only, piece 3) | `f.undo()` / `f.redo()` with nothing left returns the status as it is, no error. A step's first set is the workflow's (it made the step): `w.undo()`. A notes change doesn't change the sheet, so `f.undo()` passes over it; `w.undo()` takes it back (piece 7). Built (piece 6a): runs undone or cleared are hidden, kept, and shown again by redo, or by `f.run()` for the same work, never re-run; `f.refresh()` is one change |
+| D57 | **`w.undo()` is the workflow's own actions only** (owner, 2026-12-14: "both of your recommended decisions") | `w.undo()` / `w.redo()` take back adding, inserting, removing, renaming or moving a step, notes (the workflow's and each step's), sections and resources; never a step's own changes (a set, a run, a clear: `f.undo()`), whichever came last. Undoing a step's add while other steps now read it does nothing, quietly, and the action stays to undo once they're undone (D56). A removed step comes back with its identity, its place, its section and its runs, nothing re-run; a rename undone renames back, its runs kept (D46). The last 100 actions (the kernel's `undo_limit`, D49). Built (piece 7b) |
 | D13 | **The app's examples are core's acceptance tests** (owner: "start with the basic python examples… the workflow should be just the minimum script… one line defines the necessary step") | `tests/acceptance/<example>/`: the tools, the saved workflow in the new syntax, its Python twin (one line per step, nothing redundant), run three ways that must agree (Python, text, saved and loaded; the API's `handle` when it exists) and against the old engine running the app's formula |
 
 ## Carried from the old engine

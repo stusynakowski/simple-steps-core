@@ -64,6 +64,10 @@ class Workflow:
         self._next_table = 0
         self._next_identity = 0
         self._notes = ""
+        # w.undo() (D44, D57): the workflow's own actions, each with how to undo and redo it
+        self._wchain: list[tuple[str, str, Callable[[], bool], Callable[[], bool]]] = []
+        self._wundone = 0
+        self._replaying = False
         self._kernels: list[Any] = []              # the kernels running it, told of each change
         self._own: Any = None                      # its own kernel, built on first use (D31)
         self._viewer: Any = None                   # plans from the types alone: the staged state (D34)
@@ -99,6 +103,20 @@ class Workflow:
         url="…", api_key=env("DB_KEY"))``, read in a step as ``res["db"]``.
         Its settings are checked against the type's; the live object is
         built by a kernel when a step first needs it."""
+        was = ({**self._specs}, {k: dict(v) for k, v in self._changes.items()})
+        self._define(name, rtype, **settings)
+        now = ({**self._specs}, {k: dict(v) for k, v in self._changes.items()})
+        self._did("define", name, lambda: self._back(lambda: self._resources_as(*was)),
+                  lambda: self._back(lambda: self._resources_as(*now)))
+
+    def _resources_as(self, specs: dict, changes: dict) -> None:
+        self._specs, self._changes = dict(specs), {k: dict(v) for k, v in changes.items()}
+        if self.steps:
+            self._tell(self.steps[0])
+        for k in self._kernels:
+            k._live.clear()
+
+    def _define(self, name: str, rtype: Any = None, **settings: Any) -> None:
         from .resources import Env, spec_of, type_of_resource
         if not (isinstance(name, str) and name.isidentifier()):
             raise ValueError(f"a resource's name is a Python name, not {name!r}")
@@ -202,6 +220,7 @@ class Workflow:
         if later:
             raise ValueError(f"cannot insert {name!r} at position {index}: it reads {later[0]!r}, "
                              f"which would come after it")
+        shape = self._structure()
         self._kind = "insert"
         try:
             self[name] = value
@@ -212,11 +231,13 @@ class Workflow:
         self._steps = {n: self._steps[n] for n in names}
         self._join_if_inside(name)
         self._tell(names[0])
+        self._did_structure("insert", name, shape)
 
     def move(self, name: str, index: int) -> None:
         """Step *name* to position *index*, never before a step it reads,
         never after one that reads it."""
         self._step(name)
+        shape = self._structure()
         names = list(self._steps)
         if not -len(names) <= index < len(names):
             raise IndexError(f"no position {index}: the workflow has {len(names)} steps")
@@ -235,6 +256,7 @@ class Workflow:
             self._join_if_inside(name)
         self._tell(names[0])
         self._record("move", name, f"w.move({name!r}, {index})")
+        self._did_structure("move", name, shape)
 
     def remove(self, name: str, *, force: bool = False) -> None:
         """Step *name* removed; refused while other steps read it, naming
@@ -246,6 +268,7 @@ class Workflow:
             raise ValueError(f"cannot remove {name!r}: {', '.join(map(repr, readers))} "
                              f"read{'s' if len(readers) == 1 else ''} it. Remove or rename "
                              f"{'it' if len(readers) == 1 else 'them'} first, or force=True")
+        shape = self._structure()
         first = next(iter(self._steps))
         identity = self._steps[name].identity       # its log and runs stay filed under it
         del self._steps[name]
@@ -256,6 +279,7 @@ class Workflow:
             k._plans = {}
         self._record("remove", name, f"w.remove({name!r}{', force=True' if force else ''})", said,
                      identity=identity)
+        self._did_structure("remove", name, shape)
 
     def __delitem__(self, name: str) -> None:
         self.remove(name)
@@ -286,6 +310,8 @@ class Workflow:
         for k, record in kept:
             k._renamed(old, new, record)
         self._record("rename", new, f"w.rename({old!r}, {new!r})")
+        self._did("rename", new, lambda: self._back(lambda: self.rename(new, old)),
+                  lambda: self._back(lambda: self.rename(old, new)))
 
     # ── sections (sections.md; the app's M6) ────────────────────────────────
     @property
@@ -309,23 +335,29 @@ class Workflow:
             other = self.section_of(m)
             if other is not None and other != name:
                 raise ValueError(f"{m!r} is already in section {other!r}; a step is in one section")
+        shape = self._structure()
         self._sections[name] = members
         self._record("section", name, f"w.section({name!r}, first={first!r}, last={last!r})")
+        self._did_structure("section", name, shape)
 
     def unsection(self, name: str) -> None:
         """Section *name* removed; its steps stay."""
         if name not in self._sections:
             raise KeyError(f"no section {name!r}: the sections are {', '.join(self._sections) or 'none'}")
+        shape = self._structure()
         del self._sections[name]
         self._record("unsection", name, f"w.unsection({name!r})")
+        self._did_structure("unsection", name, shape)
 
     def rename_section(self, old: str, new: str) -> None:
         if old not in self._sections:
             raise KeyError(f"no section {old!r}")
         if new in self._sections:
             raise ValueError(f"section {new!r} already exists")
+        shape = self._structure()
         self._sections = {(new if s == old else s): ms for s, ms in self._sections.items()}
         self._record("rename_section", new, f"w.rename_section({old!r}, {new!r})")
+        self._did_structure("rename_section", new, shape)
 
     def section_of(self, step: str) -> str | None:
         return next((s for s, ms in self._sections.items() if step in ms), None)
@@ -385,8 +417,10 @@ class Workflow:
     def notes(self, text: str) -> None:
         if not isinstance(text, str):
             raise TypeError(f"a workflow's notes are text (markdown), not {type(text).__name__}")
-        self._notes = text
+        was, self._notes = self._notes, text
         self._record("notes", "", f"w.notes = {text!r}")
+        self._did("notes", "", lambda: self._back(lambda: setattr(self, "_notes", was)),
+                  lambda: self._back(lambda: setattr(self, "_notes", text)))
 
     def check(self, expression: Any) -> Any:
         """What assigning *expression* would give, without assigning it:
@@ -397,7 +431,7 @@ class Workflow:
         while name in self._steps:
             name += "_"
         saved = (list(self._log), self.version, self._next_table, self._next_identity,
-                 {n: list(m) for n, m in self._sections.items()})
+                 {n: list(m) for n, m in self._sections.items()}, list(self._wchain), self._wundone)
         try:
             self[name] = expression
             step = self[name]
@@ -409,7 +443,8 @@ class Workflow:
                 for k in self._kernels:
                     k._chain.pop(identity, None)
                     k._plans = {}
-            self._log, self.version, self._next_table, self._next_identity, self._sections = saved
+            (self._log, self.version, self._next_table, self._next_identity, self._sections,
+             self._wchain, self._wundone) = saved
             if self._steps:
                 self._tell(next(iter(self._steps)))
 
@@ -418,8 +453,11 @@ class Workflow:
         untouched, so the workflow's undo is what takes it back (D44)."""
         if not isinstance(text, str):
             raise TypeError(f"a step's notes are text (markdown), not {type(text).__name__}")
-        self._step(name).notes = text
+        step = self._step(name)
+        was, step.notes = step.notes, text
         self._record("notes", name, f"w[{name!r}].notes = {text!r}")
+        self._did("notes", name, lambda: self._back(lambda: setattr(step, "notes", was)),
+                  lambda: self._back(lambda: setattr(step, "notes", text)))
 
     def __setitem__(self, name: str, value: Any) -> None:
         """A step given: data (a DataFrame, a Table, one value), None (the
@@ -437,7 +475,10 @@ class Workflow:
         if foreign is not None:                    # workflows are isolated (owner, 2026-12-01, D32)
             raise ValueError(f"{name!r} reads step {foreign.step!r} of another workflow: workflows are "
                              f"isolated; read this workflow's own, wf[{foreign.step!r}]")
-        # a step that exists: its sheet changes, so its undo can take it back (D44)
+        # a step that exists: its sheet changes, so its undo can take it back (D44);
+        # a new one: the workflow's action, w.undo() takes it back (D57)
+        added = None if name in self._steps or getattr(self, "_kind", None) == "insert" \
+            else self._structure()
         before = [(k, k._sheet(name)) for k in self._kernels] if name in self._steps else []
         self._tell(name)
         try:
@@ -447,6 +488,8 @@ class Workflow:
         self._record(getattr(self, "_kind", "set"), name, written)
         for k, sheet in before:
             k._sheet_changed(name, "set", sheet)
+        if added is not None:
+            self._did_structure("add", name, added)
 
     def _set(self, name: str, value: Any) -> None:
         import pandas as pd
@@ -636,9 +679,86 @@ class Workflow:
                 self._by = before
         return client()
 
+    # ── the workflow's undo (D44, D57) ──────────────────────────────────────
+    def undo(self) -> None:
+        """The workflow's latest action not yet undone, taken back: adding,
+        inserting, removing, renaming or moving a step; notes; sections;
+        resources. Never a step's own changes (``f.undo()``). Nothing
+        happens when there is none, or when it would take away a step
+        other steps now read: undo them first (D56, D57)."""
+        if self._wundone >= len(self._wchain):
+            return
+        kind, label, back, _ = self._wchain[len(self._wchain) - 1 - self._wundone]
+        if back():
+            self._wundone += 1
+            self._record("undo", label, f"w.undo()  # {kind}")
+
+    def redo(self) -> None:
+        """The latest action undone, done again, until a new action; nothing
+        happens when there is none."""
+        if not self._wundone:
+            return
+        kind, label, _, again = self._wchain[len(self._wchain) - self._wundone]
+        if again():
+            self._wundone -= 1
+            self._record("redo", label, f"w.redo()  # {kind}")
+
+    def _did(self, kind: str, label: str, back: Callable[[], bool],
+             again: Callable[[], bool]) -> None:
+        """An action of the workflow's, kept with how to undo and redo it; a
+        new one ends redo; the oldest falls off past the kernel's undo_limit."""
+        if self._replaying:
+            return
+        if self._wundone:
+            del self._wchain[len(self._wchain) - self._wundone:]
+            self._wundone = 0
+        self._wchain.append((kind, label, back, again))
+        limit = self._kernels[0].undo_limit if self._kernels else 100
+        if len(self._wchain) > limit:
+            del self._wchain[:len(self._wchain) - limit]
+
+    def _back(self, act: Callable[[], Any]) -> bool:
+        """*act* done as an undo or redo: recorded once, by the caller."""
+        self._replaying = True
+        try:
+            act()
+        finally:
+            self._replaying = False
+        return True
+
+    def _structure(self) -> tuple:
+        """Which steps there are, in order, and the sections: the step
+        objects themselves, so restoring never touches what they hold."""
+        return tuple(self._steps.items()), {s: list(ms) for s, ms in self._sections.items()}
+
+    def _did_structure(self, kind: str, label: str, before: tuple) -> None:
+        after = self._structure()
+        self._did(kind, label, lambda: self._restore_structure(before),
+                  lambda: self._restore_structure(after))
+
+    def _restore_structure(self, target: tuple) -> bool:
+        """The steps and sections as *target* had them; nothing (False) when
+        that would take away a step a remaining step reads (D57)."""
+        order, sections = target
+        keep = dict(order)
+        gone = [n for n in self._steps if n not in keep]
+        for n, st in keep.items():
+            if n in self._steps and any(g in _steps_read(st) for g in gone):
+                return False
+        for n, st in order:
+            st.name = n
+        self._steps, self._sections = keep, {s: list(ms) for s, ms in sections.items()}
+        for k in self._kernels:
+            k._plans = {}
+        if self._steps:
+            self._tell(next(iter(self._steps)))
+        return True
+
     def _record(self, kind: str, name: str, written: str | None, said: tuple = (),
                 identity: str | None = None) -> None:
         import time
+        if self._replaying:                          # an undo or redo records itself, once
+            return
         self.version += 1
         staged = name in self._steps
         self._log.append(LogEntry(
