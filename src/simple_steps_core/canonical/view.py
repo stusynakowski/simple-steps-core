@@ -577,7 +577,7 @@ def history(workflow: Any, name: str) -> tuple[Event, ...]:
     identity = workflow._step(name).identity
     events = [((e.version, 0), Event(e.kind, e.version,
                                      e.written if e.kind in _ACTIONS else (e.canonical or e.written or "")))
-              for e in workflow.log if e.identity == identity]
+              for e in workflow._log if e.identity == identity]
     own = workflow._own
     if own is not None:
         key = own._run_key(name) if own._steps[name].expression is not None else None
@@ -600,3 +600,73 @@ def history(workflow: Any, name: str) -> tuple[Event, ...]:
                 reused.run_key[:12], True)))
     out = [e for _, e in sorted(events, key=lambda kv: kv[0])]
     return tuple(out)
+
+
+def workflow_history(workflow: Any) -> pd.DataFrame:
+    """``w.history``: every change and every run, in order, as a table."""
+    import datetime
+    named = {s.identity: n for n, s in workflow._steps.items()}
+    rows = []
+    for e in workflow._log:
+        detail = e.written if e.kind in _ACTIONS else (e.canonical or e.written or "")
+        rows.append(((e.version, 0), (e.version, e.kind, named.get(e.identity, e.step) or None,
+                                      detail, e.written, e.said, e.by,
+                                      datetime.datetime.fromtimestamp(e.at), None, None)))
+    own = workflow._own
+    if own is not None:
+        shown = {}
+        for n, st in workflow._steps.items():
+            cur = own._current(n) if st.expression is not None else None
+            if cur is not None:
+                shown[st.identity] = {cur.run_key, cur.copy_of}
+        for i, r in enumerate(own.store.all()):
+            if r.copy_of is not None:
+                continue
+            read = ", ".join(f"{s}@{v[:8]}" for s, v in r.inputs)
+            rows.append(((r.version, 1, i), (
+                None, "output", named.get(r.identity, r.identity),
+                f"{len(r.output)} rows; read {read or 'nothing'}"
+                + (" (cancelled)" if r.cancelled else ""), None, (), None,
+                None if r.at is None else datetime.datetime.fromtimestamp(r.at),
+                r.run_key[:12], r.run_key in shown.get(r.identity, ()))))
+    out = pd.DataFrame([row for _, row in sorted(rows, key=lambda kv: kv[0])],
+                       columns=["version", "kind", "step", "detail", "written", "said", "by",
+                                "when", "run", "current"])
+    return out.astype({"version": "Int64"})
+
+
+class Ran:
+    """What ``w.run()`` came to: each step's status, in order; a summary,
+    and why for each that didn't complete (D50)."""
+
+    def __init__(self, statuses: tuple) -> None:
+        self.statuses = statuses
+
+    def __getitem__(self, name: str) -> "Status":
+        for s in self.statuses:
+            if s.step == name:
+                return s
+        raise KeyError(f"no step {name!r} ran: the steps are {', '.join(s.step for s in self.statuses)}")
+
+    @property
+    def not_completed(self) -> tuple:
+        return tuple(s for s in self.statuses if s != "completed")
+
+    def __repr__(self) -> str:
+        counts = Counter(str(s) for s in self.statuses)
+        head = " · ".join(f"{n} {word}" for word, n in counts.items())
+        return head + "".join(f"\n  {s.step}: {s}" + (f" — {s.why}" if s.why else "")
+                              for s in self.not_completed)
+
+
+@dataclass(frozen=True)
+class Check:
+    """``w.check(expression)``: what assigning it would give, nothing
+    assigned: its expression, status and staged sheet."""
+
+    expression: Any
+    status: Any
+    sheet: pd.DataFrame
+
+    def __repr__(self) -> str:
+        return f"{self.expression!r}\n{self.status!r}"

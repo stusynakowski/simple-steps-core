@@ -82,7 +82,7 @@ def test_a_step_runs_from_its_workflow():
     assert w["d"].data.sheet["d"].tolist() == [2, 4]
     assert w["d"].expression.text == 'double[mod.calls.each_row(), mod.output.place("row")](n=wf["p"])'
     assert w.kernel is w.kernel                           # built once, on first use
-    w.run_all()
+    w.run()
     assert {w[s].state.step for s in w.steps} == {"completed"}
 
 
@@ -123,8 +123,8 @@ def test_every_change_is_logged_with_who():
     with w.as_client("ann · tab 2"):
         w["d"] = 'double[mod.map()](wf["p"])'
     w.edit("p", lambda t: t.set_value(0, "n", 5))
-    assert w.version == 3 and [e.version for e in w.log] == [1, 2, 3]
-    p, d, e = w.log
+    assert w.version == 3 and [e.version for e in w.log_since(0)] == [1, 2, 3]
+    p, d, e = w.log_since(0)
     assert (p.kind, p.step, p.by) == ("set", "p", "python")
     assert (d.kind, d.step, d.by, d.written) == ("set", "d", "ann · tab 2", 'double[mod.map()](wf["p"])')
     assert d.canonical.startswith("double[mod.calls.each_row()") and d.said and d.problems == ()
@@ -140,5 +140,5 @@ def test_the_log_is_saved_with_the_workflow(tmp_path):
     w.kernel.save(tmp_path)
     back = Kernel.load(tmp_path, tools=[double]).workflow
     assert back.version == w.version
-    assert [(e.version, e.kind, e.step, e.by, e.written, e.canonical) for e in back.log] == \
-           [(e.version, e.kind, e.step, e.by, e.written, e.canonical) for e in w.log]
+    assert [(e.version, e.kind, e.step, e.by, e.written, e.canonical) for e in back.log_since(0)] == \
+           [(e.version, e.kind, e.step, e.by, e.written, e.canonical) for e in w.log_since(0)]

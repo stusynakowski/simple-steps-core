@@ -34,7 +34,7 @@ def test_name_and_notes():
     before = w.version
     f.notes = "Converts the ward's readings."
     assert w["f"].notes == "Converts the ward's readings."
-    last = w.log[-1]
+    last = w.log_since(0)[-1]
     assert (last.kind, last.step, last.version) == ("notes", "f", before + 1)
 
 

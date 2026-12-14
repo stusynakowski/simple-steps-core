@@ -363,7 +363,8 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
                          "canonical": e.canonical, "said": list(e.said),
                          "problems": [list(p) for p in e.problems], "by": e.by, "at": e.at,
                          "identity": e.identity}
-                        for e in kernel.workflow.log]}
+                        for e in kernel.workflow._log],
+                "notes": kernel.workflow.notes}
     (root / "workflow.json").write_text(json.dumps(workflow, indent=1))
     (root / "report.json").write_text(json.dumps(report, indent=1))
     # a data step that couldn't be kept: its table saved with those cells invalid
@@ -416,6 +417,7 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
     for name, changes in w.get("changes", {}).items():  # a workflow's changes to ready-made ones
         k.workflow._changes[name] = changes
     k.workflow._sections = {s: list(ms) for s, ms in w.get("sections", {}).items()}
+    k.workflow._notes = w.get("notes", "")
     from .workflow import LogEntry
     k.workflow._log = [LogEntry(e["version"], e["kind"], e["step"], e["written"], e["canonical"],
                                 tuple(e["said"]), tuple(tuple(p) for p in e["problems"]), e["by"], e["at"],

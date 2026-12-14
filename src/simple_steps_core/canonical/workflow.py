@@ -63,6 +63,7 @@ class Workflow:
         self._steps: dict[str, _Step] = {}
         self._next_table = 0
         self._next_identity = 0
+        self._notes = ""
         self._kernels: list[Any] = []              # the kernels running it, told of each change
         self._own: Any = None                      # its own kernel, built on first use (D31)
         self._viewer: Any = None                   # plans from the types alone: the staged state (D34)
@@ -347,10 +348,70 @@ class Workflow:
             if before is not None and before == after:
                 self._sections[before].append(step)
 
-    def run_all(self) -> None:
-        """Every step, in order, on the workflow's own kernel."""
+    def run(self) -> Any:
+        """Every step, in order, on the workflow's own kernel; carries on past
+        a failure (D50): a step reading a failed one runs on the cells that
+        worked, one reading an invalid one can't run. What came of each,
+        and why for each that didn't complete (view.Ran)."""
+        from .view import Ran, Status
         for name in self.steps:
             self.kernel._run(name)
+        reader = self._reader()
+        return Ran(tuple(Status.of(reader, n) for n in self.steps))
+
+    def at(self, position: int) -> "Step":
+        """The step at *position* in the workflow's order: ``w.at(0)``."""
+        names = self.steps
+        if not isinstance(position, int) or not -len(names) <= position < len(names):
+            raise IndexError(f"no step at {position!r}: the workflow has {len(names)} "
+                             f"step{'s' if len(names) != 1 else ''}, {', '.join(names) or 'none'}")
+        return self[names[position]]
+
+    @property
+    def history(self) -> Any:
+        """What happened to the workflow, in order (a DataFrame): every change
+        (to a step, or to the workflow itself) and every run, each with the
+        step's name now (its identity's), what was written, what was said,
+        who, when; a run, its key and whether a step shows it now."""
+        from .view import workflow_history
+        return workflow_history(self)
+
+    @property
+    def notes(self) -> str:
+        """The workflow's own markdown: saved with it; setting it is a change."""
+        return self._notes
+
+    @notes.setter
+    def notes(self, text: str) -> None:
+        if not isinstance(text, str):
+            raise TypeError(f"a workflow's notes are text (markdown), not {type(text).__name__}")
+        self._notes = text
+        self._record("notes", "", f"w.notes = {text!r}")
+
+    def check(self, expression: Any) -> Any:
+        """What assigning *expression* would give, without assigning it:
+        ``.expression``, ``.status`` and ``.sheet`` (its staged sheet), read
+        as a step after the last. Nothing is recorded, nothing runs."""
+        from .view import Check
+        name = "_check"
+        while name in self._steps:
+            name += "_"
+        saved = (list(self._log), self.version, self._next_table, self._next_identity,
+                 {n: list(m) for n, m in self._sections.items()})
+        try:
+            self[name] = expression
+            step = self[name]
+            return Check(step.expression, step.status, step.data.sheet)
+        finally:
+            if name in self._steps:
+                identity = self._steps[name].identity
+                del self._steps[name]
+                for k in self._kernels:
+                    k._chain.pop(identity, None)
+                    k._plans = {}
+            self._log, self.version, self._next_table, self._next_identity, self._sections = saved
+            if self._steps:
+                self._tell(next(iter(self._steps)))
 
     def _set_notes(self, name: str, text: str) -> None:
         """Step *name*'s notes are *text*: a change, recorded; the sheet is
@@ -556,11 +617,7 @@ class Workflow:
             return None if step.source is None else to_text(_load(path=step.source))
         return None if step.expression is None else to_text(step.expression)
 
-    # ── the log (D35, D36) ───────────────────────────────────────────────────
-    @property
-    def log(self) -> tuple["LogEntry", ...]:
-        return tuple(self._log)
-
+    # ── the log (D35, D36): read as w.history ────────────────────────────────
     def log_since(self, version: int) -> tuple["LogEntry", ...]:
         """The changes after *version*: what a client catches up on."""
         return tuple(e for e in self._log if e.version > version)
@@ -724,7 +781,7 @@ class Step(Pick):
         the steps it reads."""
         from .view import Expression
         w, reader = self.of, self.of._reader()
-        written = next((e.written for e in reversed(w.log) if e.step == self.step and e.written),
+        written = next((e.written for e in reversed(w._log) if e.step == self.step and e.written),
                        None)
         step = w._step(self.step)
         return Expression(self.step, reader._expression(self.step), reader._text(self.step),

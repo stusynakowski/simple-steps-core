@@ -129,15 +129,17 @@ def _():
     k, w = ws()
     with w.as_client("ann"):
         w["f"] = to_f[mod.map()](wf["p"]["temp"])
-    e = w.log[-1]
+    e = w.log_since(0)[-1]
     return (e.written, e.by) == ('to_f[mod.map()](wf["p"]["temp"])', "ann") and e.canonical.startswith(
         "to_f[mod.calls.each_row()") and e.said and e.at is not None
 
 
-@claim("step.md §3", "target", "w.check(expr): the canonical form without assigning")
+@claim("step.md §3", "built", "w.check(expr): the canonical form without assigning")
 def _():
     k, w = ws()
-    return hasattr(w, "check")
+    version, steps = w.version, w.steps
+    c = w.check(to_f[mod.map()](wf["p"]["temp"]))
+    return c.expression.text.startswith("to_f[mod.calls.each_row()") and (w.version, w.steps) == (version, steps)
 
 
 @claim("step.md §3", "built", "a step reads only steps before it")

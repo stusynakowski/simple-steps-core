@@ -81,3 +81,15 @@ def test_identities_are_saved(tmp_path):
     assert [e.kind for e in loaded["g"].history] == ["set", "output", "rename"]
     loaded["h"] = 'to_f[mod.map()](temp=wf["p"]["temp"])'
     assert loaded["h"].identity == "s3"                         # never reused after loading
+
+
+def test_a_rename_keeps_the_runs_of_a_step_reading_a_step():
+    k, w = session()
+    w["g"] = 'to_f[mod.map()](temp=wf["p"]["temp"])'
+    w.run()
+    w["h"] = 'to_f[mod.map()](temp=wf["f"]["f"])'
+    w["h"].run()
+    before = w["h"].data.sheet["h"].tolist()
+    w.rename("h", "j")
+    assert w["j"].status == w["f"].status == "failed"            # reads a step: still kept
+    assert w["j"].data.sheet["j"].tolist() == before

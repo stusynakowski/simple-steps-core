@@ -792,9 +792,9 @@ class Kernel:
         filed again under its new run key, its column renamed; nothing runs."""
         if record is None:
             return
-        step = self._steps[new]
-        if step.expression is not None and not step.held:
-            self._hold(step)                              # its key reads what it holds: held again
+        for st in self._steps.values():                   # a key reads what a step holds: every
+            if st.expression is not None and not st.held:  # step is held again (a rename cleared them)
+                self._hold(st)
         key = self._run_key(new)
         if key is None:
             return

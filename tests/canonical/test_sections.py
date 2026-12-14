@@ -49,7 +49,7 @@ def test_a_section_is_consecutive_steps_one_section_each():
     w.rename_section("clean", "tidy")
     w.unsection("tidy")
     assert w.sections == {} and w.steps == ("p", "a", "b", "c", "d")
-    assert [e.kind for e in w.log[-4:]] == ["section", "section", "rename_section", "unsection"]
+    assert w.history["kind"].tolist()[-4:] == ["section", "section", "rename_section", "unsection"]
 
 
 def test_kept_valid_through_every_edit():
@@ -78,7 +78,7 @@ def test_removing_its_last_step_removes_it_and_says_so():
     w["a"] = pd.DataFrame({"n": [2]})
     w.section("one", first="a", last="a")
     w.remove("a")
-    assert w.sections == {} and any("section 'one'" in s for s in w.log[-1].said)
+    assert w.sections == {} and any("section 'one'" in s for s in w.history.iloc[-1]["said"])
 
 
 def test_run_section_runs_only_its_steps_and_uses_what_s_there():

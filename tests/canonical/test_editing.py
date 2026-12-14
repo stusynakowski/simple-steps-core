@@ -33,7 +33,7 @@ def test_insert_at_a_position_never_before_what_it_reads():
         w.insert(0, "x", double[mod.map()](wf["p"]))
     with pytest.raises(ValueError, match="'d' already exists"):
         w.insert(0, "d", pd.DataFrame({"n": [1]}))
-    assert w.log[-1].kind == "insert" and w.log[-1].step == "q"
+    assert w.history.iloc[-1]["kind"] == "insert" and w.history.iloc[-1]["step"] == "q"
 
 
 def test_move_never_puts_a_step_before_what_it_reads():
@@ -43,7 +43,7 @@ def test_move_never_puts_a_step_before_what_it_reads():
     assert w.steps == ("z", "p", "d", "e")
     with pytest.raises(ValueError, match="cannot move 'e' to position 1: 'e' reads 'd'"):
         w.move("e", 1)
-    assert w.log[-1].kind == "move"
+    assert w.history.iloc[-1]["kind"] == "move"
 
 
 def test_remove_refuses_while_read_and_forced_its_readers_say_so():
@@ -56,7 +56,7 @@ def test_remove_refuses_while_read_and_forced_its_readers_say_so():
     w.remove("d", force=True)
     assert w.steps == ("p", "e") and k._state("e").state == "invalid"
     assert "'d'" in str(k._state("e").problems[0])
-    assert [e.kind for e in w.log[-3:]] == ["remove", "set", "remove"]
+    assert w.history["kind"].tolist()[-3:] == ["remove", "set", "remove"]
 
 
 def test_rename_rewrites_every_pick_that_reads_it():
@@ -69,7 +69,8 @@ def test_rename_rewrites_every_pick_that_reads_it():
     assert list(w["dd"].data.sheet.columns) == ["dd"]                 # its column is named after it
     with pytest.raises(ValueError, match="'e' already exists"):
         w.rename("p", "e")
-    assert w.log[-1].kind == "rename" and w.log[-1].step == "dd"
+    changes = w.history[w.history["kind"] != "output"]                 # the runs since aside
+    assert changes.iloc[-1]["kind"] == "rename" and changes.iloc[-1]["step"] == "dd"
 
 
 import sys  # noqa: E402
