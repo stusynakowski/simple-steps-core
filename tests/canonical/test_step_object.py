@@ -208,7 +208,7 @@ def test_history_is_what_happened_to_the_step():
     w["f"] = to_f[mod.map()](wf["p"][0:2]["temp"])
     w["f"].run()
     h = w["f"].history
-    assert [e.kind for e in h] == ["set", "set", "output", "output"]
+    assert [e.kind for e in h] == ["set", "output", "set", "output"]        # in order (5a)
     assert [e.current for e in h if e.kind == "output"] == [False, True]
 
 

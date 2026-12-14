@@ -309,7 +309,8 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
     steps = []
     for name in kernel._step_names:
         s = kernel._steps[name]
-        entry: dict[str, Any] = {"name": name, "table_id": s.table_id, "empty": s.empty}
+        entry: dict[str, Any] = {"name": name, "identity": s.identity, "table_id": s.table_id,
+                                 "empty": s.empty}
         if s.notes:
             entry["notes"] = s.notes
         if s.data is not None and not s.empty:
@@ -331,13 +332,16 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
                              for where, h in s.held.items()]
         steps.append(entry)
     records = []
+    named = {s.identity: n for n, s in kernel._steps.items()}
     for r in kernel.store.all():
-        name = r.step
+        name = named.get(r.identity, r.identity)      # a removed step's runs: by its identity
         if True:
             folder = keep(r.output, name, "an output")
             if folder is None:
                 continue                         # not kept: the step re-runs (promise 4)
-            records.append({"run_key": r.run_key, "step": r.step, "spec_id": r.spec_id, "tool": r.tool,
+            records.append({"run_key": r.run_key, "identity": r.identity, "version": r.version,
+                            "copy_of": r.copy_of,
+                            "spec_id": r.spec_id, "tool": r.tool,
                             "inputs": _plain(r.inputs), "output": folder, "warnings": list(r.warnings),
                             "problems": [[p.condition, p.message, p.fix] for p in r.problems],
                             "cancelled": r.cancelled})
@@ -345,7 +349,8 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
     specs = [{"name": sp.name, "type": sp.type_name,       # a secret by its name only (D6, D30)
               "settings": {k: ({"env": v.name} if isinstance(v, Env) else v) for k, v in sp.settings}}
              for sp in kernel.workflow._specs.values()]
-    workflow = {"format": FORMAT, "next_table": kernel._next_table, "steps": steps, "records": records,
+    workflow = {"format": FORMAT, "next_table": kernel._next_table,
+                "next_identity": kernel.workflow._next_identity, "steps": steps, "records": records,
                 "resources": sorted(kernel.resources), "specs": specs,
                 "changes": kernel.workflow._changes,
                 "sections": kernel.workflow.sections,
@@ -353,7 +358,8 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
                 "version": kernel.workflow.version,
                 "log": [{"version": e.version, "kind": e.kind, "step": e.step, "written": e.written,
                          "canonical": e.canonical, "said": list(e.said),
-                         "problems": [list(p) for p in e.problems], "by": e.by, "at": e.at}
+                         "problems": [list(p) for p in e.problems], "by": e.by, "at": e.at,
+                         "identity": e.identity}
                         for e in kernel.workflow.log]}
     (root / "workflow.json").write_text(json.dumps(workflow, indent=1))
     (root / "report.json").write_text(json.dumps(report, indent=1))
@@ -409,7 +415,8 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
     k.workflow._sections = {s: list(ms) for s, ms in w.get("sections", {}).items()}
     from .workflow import LogEntry
     k.workflow._log = [LogEntry(e["version"], e["kind"], e["step"], e["written"], e["canonical"],
-                                tuple(e["said"]), tuple(tuple(p) for p in e["problems"]), e["by"], e["at"])
+                                tuple(e["said"]), tuple(tuple(p) for p in e["problems"]), e["by"], e["at"],
+                                e.get("identity"))
                        for e in w.get("log", ())]
     k.workflow.version = w.get("version", 0)
     for sp in w.get("specs", ()):                       # rebuilt from the spec when first needed (D26)
@@ -426,7 +433,11 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
     from .kernel import _Step
     for entry in w["steps"]:
         name = entry["name"]
-        step = _Step(name, entry["table_id"], notes=entry.get("notes", ""))
+        if entry.get("identity"):
+            step = _Step(name, entry["table_id"], notes=entry.get("notes", ""), identity=entry["identity"])
+        else:                                             # saved before identities: one now
+            step = k.workflow._new_step(name)
+            step.table_id, step.notes = entry["table_id"], entry.get("notes", "")
         if entry["empty"]:
             step.data, step.empty = Table.of(pd.DataFrame({name: ["empty"]}), id=entry["table_id"]), True
         elif entry.get("data"):
@@ -443,10 +454,14 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
                                                  _tuples(column_ids), replaced, _tuples(cond) or ())
         k._steps[name] = step
     k._next_table = w["next_table"]
+    k.workflow._next_identity = max(w.get("next_identity", 0), k.workflow._next_identity)
+    identity_of = {n: s.identity for n, s in k._steps.items()}
     store = MemoryStore()
     for r in w["records"]:
-        store.put(Record(r["run_key"], r["step"], r["spec_id"], r["tool"], _tuples(r["inputs"]),
+        identity = r.get("identity") or identity_of.get(r.get("step"), r.get("step"))
+        store.put(Record(r["run_key"], identity, r["spec_id"], r["tool"], _tuples(r["inputs"]),
                          table(r["output"]), tuple(r["warnings"]),
-                         tuple(Problem(*p) for p in r["problems"]), r["cancelled"]))
+                         tuple(Problem(*p) for p in r["problems"]), r["cancelled"], r.get("version", 0),
+                         r.get("copy_of")))
     k.store = store
     return k

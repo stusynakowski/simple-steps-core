@@ -370,17 +370,37 @@ class Event:
     current: bool = False
 
 
+#: changes shown as the call that made them, not the step's text then
+_ACTIONS = ("rename", "remove", "move", "notes")
+
+
 def history(workflow: Any, name: str) -> tuple[Event, ...]:
-    """A step's edits, then the outputs its kernel keeps for it."""
-    out = [Event(e.kind, e.version, e.canonical or e.written or "") for e in workflow.log
-           if e.step == name]
+    """What happened to a step, in order: each change to it and each output
+    its kernel keeps for it, by its identity, so under every name it had
+    (D44, D46). An output comes after the change it was made at."""
+    identity = workflow._step(name).identity
+    events = [((e.version, 0), Event(e.kind, e.version,
+                                     e.written if e.kind in _ACTIONS else (e.canonical or e.written or "")))
+              for e in workflow.log if e.identity == identity]
     own = workflow._own
     if own is not None:
         key = own._run_key(name) if own._steps[name].expression is not None else None
-        for r in own.store.all():
-            if r.step == name:
+        records = [r for r in own.store.all() if r.identity == identity]
+        # a rename's copy is the run it was filed from, under its new name: one output
+        shows = {r.copy_of for r in records if r.copy_of is not None and r.run_key == key}
+        for i, r in enumerate(records):
+            if r.copy_of is None:
                 read = ", ".join(f"{s}@{v[:8]}" for s, v in r.inputs)
-                out.append(Event("output", None, f"{len(r.output)} rows; read {read or 'nothing'}"
-                                 + (" (cancelled)" if r.cancelled else ""), r.run_key[:12],
-                                 r.run_key == key))
+                events.append(((r.version, 1, i), Event(
+                    "output", None, f"{len(r.output)} rows; read {read or 'nothing'}"
+                    + (" (cancelled)" if r.cancelled else ""), r.run_key[:12],
+                    r.run_key == key or r.run_key in shows)))
+        reused = own._current(name) if key is not None else None
+        if reused is not None and reused.identity != identity:   # the same work, done by another step
+            read = ", ".join(f"{s}@{v[:8]}" for s, v in reused.inputs)
+            events.append(((workflow.version, 2), Event(
+                "output", None, f"{len(reused.output)} rows; read {read or 'nothing'} "
+                f"(reused: made by {reused.identity}, the same expression and inputs)",
+                reused.run_key[:12], True)))
+    out = [e for _, e in sorted(events, key=lambda kv: kv[0])]
     return tuple(out)

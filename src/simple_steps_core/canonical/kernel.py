@@ -57,7 +57,7 @@ class Record:
     the key was made of (so a stale step can say why)."""
 
     run_key: str
-    step: str
+    identity: str                              # the step's (D44), not its name: kept through a rename
     spec_id: str
     tool: str                                  # the tool's code, hashed
     inputs: tuple[tuple[str, str], ...]        # (step, data version) of each read
@@ -65,6 +65,8 @@ class Record:
     warnings: tuple[str, ...] = ()
     problems: tuple[Problem, ...] = ()
     cancelled: bool = False
+    version: int = 0                           # the workflow's version when it was made
+    copy_of: str | None = None                 # a rename's copy (D46): the run key it was filed from
 
 
 class Store(Protocol):
@@ -72,9 +74,9 @@ class Store(Protocol):
 
     def get(self, run_key: str) -> Record | None: ...
     def put(self, record: Record) -> None: ...
-    def latest(self, step: str) -> Record | None: ...
+    def latest(self, identity: str) -> Record | None: ...
     def all(self) -> Iterable[Record]: ...              # every output kept, in the order put
-    def drop(self, step: str) -> None: ...              # every output kept for a step, gone
+    def drop(self, identity: str) -> None: ...          # every output kept for a step, gone
 
 
 class MemoryStore:
@@ -91,17 +93,17 @@ class MemoryStore:
     def put(self, record: Record) -> None:
         if not record.cancelled:
             self._by_key[record.run_key] = record
-        self._by_step.setdefault(record.step, []).append(record)
+        self._by_step.setdefault(record.identity, []).append(record)
 
-    def latest(self, step: str) -> Record | None:
-        found = self._by_step.get(step)
+    def latest(self, identity: str) -> Record | None:
+        found = self._by_step.get(identity)
         return found[-1] if found else None
 
     def all(self) -> list[Record]:
         return [r for records in self._by_step.values() for r in records]
 
-    def drop(self, step: str) -> None:
-        for r in self._by_step.pop(step, []):
+    def drop(self, identity: str) -> None:
+        for r in self._by_step.pop(identity, []):
             if self._by_key.get(r.run_key) is r:
                 del self._by_key[r.run_key]
 
@@ -311,7 +313,7 @@ class Kernel:
         step = self._step(name)
         if step.data is not None:
             return step.data
-        record = self._current(name) or self.store.latest(name)
+        record = self._current(name) or self.store.latest(step.identity)
         return record.output if record is not None else None
 
     def _expression(self, name: str) -> Expression | None:
@@ -431,7 +433,7 @@ class Kernel:
                 reason = f"{len(blocked)} {of} blocked: {why}"
             return StepState(name, "failed" if reason else "completed", reason,
                              warnings=current.warnings, problems=current.problems)
-        latest = self.store.latest(name)
+        latest = self.store.latest(self._steps[name].identity)
         if latest is None:
             return StepState(name, "staged", warnings=pl.warnings)
         return StepState(name, "stale", self._why_stale(name, latest), warnings=pl.warnings)
@@ -446,7 +448,7 @@ class Kernel:
         if step.data is not None and not step.empty:
             raise ValueError(f"{name!r} is a data step: its values are its recipe, there is nothing "
                              f"to clear; assign new data instead, w[{name!r}] = …")
-        self.store.drop(name)
+        self.store.drop(step.identity)
         self._refused = {k: v for k, v in self._refused.items() if v[2] != name}
         self._changed(name)
 
@@ -522,7 +524,7 @@ class Kernel:
         context = {s: self._table(s) for s in self._earlier(name)
                    if s not in inputs and not self._steps[s].empty and self._table(s) is not None}
         inputs = {**context, **inputs}
-        previous = self.store.latest(name)
+        previous = self.store.latest(step.identity)
         live = {}
         for r in _resources_read(e):                      # built now, on first use (D6, G5)
             try:
@@ -539,9 +541,10 @@ class Kernel:
             if key is not None:
                 self._refused[key] = (tuple(result.problems), tuple(result.warnings), name)
             return StepState(name, "invalid", problems=result.problems, warnings=result.warnings)
-        self.store.put(Record(self._run_key(name), name, self._spec_id(name),
+        self.store.put(Record(self._run_key(name), step.identity, self._spec_id(name),
                               tool_code(e.tool), self._input_versions(name), result.output,
-                              result.warnings, result.problems, result.cancelled))
+                              result.warnings, result.problems, result.cancelled,
+                              self.workflow.version))
         self._changed(name)
         if result.cancelled:
             return StepState(name, "stale", "the last run was cancelled", warnings=result.warnings)
@@ -718,7 +721,7 @@ class Kernel:
                 continue
             current = self._current(s)
             if current is None and getattr(self, "_as_read", False):
-                latest = self.store.latest(s)              # as it is, stale (D7): the version read
+                latest = self.store.latest(st.identity)    # as it is, stale (D7): the version read
                 if latest is not None:
                     out.append((s, data_version(latest.output)))
                     continue
@@ -730,6 +733,26 @@ class Kernel:
     def _run_key(self, name: str) -> str | None:
         versions = self._input_versions(name)
         return None if versions is None else _sha(self._spec_id(name), versions)
+
+    def _renamed(self, old: str, new: str, record: Record | None) -> None:
+        """Step *old* is now *new* (D46): what it showed, current then, is
+        filed again under its new run key, its column renamed; nothing runs."""
+        if record is None:
+            return
+        step = self._steps[new]
+        if step.expression is not None and not step.held:
+            self._hold(step)                              # its key reads what it holds: held again
+        key = self._run_key(new)
+        if key is None:
+            return
+        out = record.output
+        if old in out.names and new not in out.names:
+            out = out.rename_column(old, new)
+        self.store.put(replace(record, run_key=key, spec_id=self._spec_id(new),
+                               inputs=self._input_versions(new), output=out,
+                               version=self.workflow.version + 1,
+                               copy_of=record.copy_of or record.run_key))
+        self._changed(new)
 
     def _current(self, name: str) -> Record | None:
         step = self._steps[name]

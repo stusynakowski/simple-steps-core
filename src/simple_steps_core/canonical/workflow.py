@@ -34,6 +34,8 @@ class _Step:
     source: str | None = None                  # a data step's values: "inline" (its text), a
                                                # file it was saved to, or None (only in memory: D16)
     notes: str = ""                            # the owner's markdown; never part of a run key
+    identity: str = ""                         # the step itself (D44): given once, never reused;
+                                               # its name is a label. Its log and runs are filed by it
 
 
 class Workflow:
@@ -60,6 +62,7 @@ class Workflow:
         self._changes: dict[str, dict[str, Any]] = {}
         self._steps: dict[str, _Step] = {}
         self._next_table = 0
+        self._next_identity = 0
         self._kernels: list[Any] = []              # the kernels running it, told of each change
         self._own: Any = None                      # its own kernel, built on first use (D31)
         self._viewer: Any = None                   # plans from the types alone: the staged state (D34)
@@ -243,13 +246,15 @@ class Workflow:
                              f"read{'s' if len(readers) == 1 else ''} it. Remove or rename "
                              f"{'it' if len(readers) == 1 else 'them'} first, or force=True")
         first = next(iter(self._steps))
+        identity = self._steps[name].identity       # its log and runs stay filed under it
         del self._steps[name]
         said = self._leave_section(name)
         if self._steps:
             self._tell(first)
         for k in self._kernels:
             k._plans = {}
-        self._record("remove", name, f"w.remove({name!r}{', force=True' if force else ''})", said)
+        self._record("remove", name, f"w.remove({name!r}{', force=True' if force else ''})", said,
+                     identity=identity)
 
     def __delitem__(self, name: str) -> None:
         self.remove(name)
@@ -264,6 +269,7 @@ class Workflow:
             raise ValueError(f"a step's name is a Python name, not {new!r}")
         if new in self._steps:
             raise ValueError(f"{new!r} already exists")
+        kept = [(k, k._current(old)) for k in self._kernels]    # what it shows: kept through (D46)
         for st in self._steps.values():
             if st.expression is not None:
                 st.expression = _renamed(st.expression, old, new)
@@ -276,6 +282,8 @@ class Workflow:
         self._steps = {(new if n == old else n): st for n, st in self._steps.items()}
         self._sections = {s: [new if m == old else m for m in ms] for s, ms in self._sections.items()}
         self._tell(next(iter(self._steps)))
+        for k, record in kept:
+            k._renamed(old, new, record)
         self._record("rename", new, f"w.rename({old!r}, {new!r})")
 
     # ── sections (sections.md; the app's M6) ────────────────────────────────
@@ -402,7 +410,7 @@ class Workflow:
             schemas = self._schemas_before(name)
             opened = open_(value, schemas, name)
             if opened.expression is None and opened.waits_for is not None:
-                step = self._steps.get(name) or _Step(name, self._table_id())
+                step = self._steps.get(name) or self._new_step(name)
                 step.data, step.empty, step.expression, step.held = None, False, None, {}
                 step.provisional, step.waits_for, step.said = value, opened.waits_for, opened.said
                 self._steps[name] = step
@@ -422,7 +430,7 @@ class Workflow:
             said = opened.said
         else:
             said, provisional = linked, None
-        step = self._steps.get(name) or _Step(name, self._table_id())
+        step = self._steps.get(name) or self._new_step(name)
         step.said = tuple(said)
         step.provisional, step.waits_for = provisional, None
         inline = _inline_data(value)
@@ -477,6 +485,11 @@ class Workflow:
     def _table_id(self) -> str:
         self._next_table += 1
         return f"t{self._next_table}"
+
+    def _new_step(self, name: str) -> _Step:
+        """A new step: a new identity, even under a name used before (D44)."""
+        self._next_identity += 1
+        return _Step(name, self._table_id(), identity=f"s{self._next_identity}")
 
     def _step(self, name: str) -> _Step:
         if name not in self._steps:
@@ -562,7 +575,8 @@ class Workflow:
                 self._by = before
         return client()
 
-    def _record(self, kind: str, name: str, written: str | None, said: tuple = ()) -> None:
+    def _record(self, kind: str, name: str, written: str | None, said: tuple = (),
+                identity: str | None = None) -> None:
         import time
         self.version += 1
         staged = name in self._steps
@@ -571,7 +585,8 @@ class Workflow:
             self._text(name) if staged else None,
             (self._said(name) if staged else ()) + tuple(said),
             tuple((p.condition, p.message, p.fix) for p in self._problems(name)) if staged else (),
-            self._by, time.time()))
+            self._by, time.time(),
+            identity or (self._steps[name].identity if staged else None)))
 
     def _hold(self, step: _Step) -> None:
         for k in self._kernels[:1]:
@@ -671,6 +686,12 @@ class Step(Pick):
         """The step's name: the label its identity goes by (D44); ``wf[name]``
         in an expression, the key in the workflow. Changed by ``w.rename``."""
         return self.step
+
+    @property
+    def identity(self) -> str:
+        """The step itself (D44): given when it was added, never reused, the
+        same through every rename. Its history and runs are filed by it."""
+        return self.of._step(self.step).identity
 
     @property
     def notes(self) -> str:
@@ -780,6 +801,7 @@ class LogEntry:
     problems: tuple[tuple, ...]
     by: str
     at: float
+    identity: str | None = None                # the step's (D44); None for the workflow's own
 
 
 def _written(value: Any) -> str | None:
