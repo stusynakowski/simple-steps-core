@@ -684,9 +684,6 @@ step is staged), and the cleanup items closed: X9, X10, X12, X17–X25.
 
 | # | Question | Recommended |
 |---|---|---|
-| O3 | `drop` stored as a drop ("all but `k`" when columns are added), or as today's kept columns? | as a drop |
-| O4 | the selection methods' names in expressions: `.to_dict()`, `.to_frame()`, `.each()` | as named |
-| O5 | a refusal lists the lightest fix first: a selection method, then a type, then a verb | yes |
 | O8 | The methods model: what you call on each part (selecting, `where`, choosing a run, pinning, comparing, opening a cell, `w.check`) | the next model, after this one |
 
-O2 (the path to the values) is closed by D43: the values are in `w["f"].data.sheet`. O1 is closed by D51 (positions now), O6 by D49 (a memory budget), O7 by D52 (always `invalid`).
+O2 (the path to the values) is closed by D43: the values are in `w["f"].data.sheet`. O1 is closed by D51 (positions now), O6 by D49 (a memory budget), O7 by D52 (always `invalid`). O3 by D53 (a drop is stored as a drop), O4 by D54 (`.to_dict()`, `.to_frame()`, `.each()`), O5 by D55 (lightest fix first).

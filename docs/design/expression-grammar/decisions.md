@@ -8,7 +8,7 @@ their numbers (D1, D2, …) are separate from these.*
 What each decision built is in [plan.md](plan.md); the model they add up to is
 [step.md](step.md); the conventions [rules.md](rules.md) §0.
 
-## The decisions (D0–D52)
+## The decisions (D0–D55)
 
 *First made on the app's asks (016,
 [core-asks/016-app-on-new-core.md](../core-asks/016-app-on-new-core.md)), then
@@ -68,6 +68,9 @@ through the cleanup and the model, 2026-12-01.*
 | D50 | **`w.run()` carries on past a failure, and lists why** (owner, 2026-12-13: "carry on is fine but list why") | every step that can run, runs; a step that reads a failed or invalid one is blocked, not run; the result lists each step that didn't complete, with why (its status's why, or the step it was blocked by). Piece 7 |
 | D51 | **A reference by row number, list or range means those positions now** (owner, 2026-12-13: "whatever it is now, in its current state. I wouldn't follow"; repeats 2026-12-01: "whatever the current data is"; closes step.md O1) | `wf["p"][3]`, `[[0, 2]]` and `[0:3]` read whatever rows are at those positions when the step runs; a row inserted, removed or sorted above changes which row that is, and the step goes stale. **Retires W2** (a pick follows its rows) for the new core. A piece of its own, shown first: what a saved pick holds changes |
 | D52 | **A refusal always keeps the step, `invalid`** (owner, 2026-12-13: "invalid is fine"; closes step.md O7) | an expression core can't accept is assigned anyway and kept as an `invalid` step, with the problem and its fix, as a spreadsheet keeps a formula showing `#NAME?`; including those found opening a shorthand (R5, R6, R8), which raise at assignment today. Only Python's own errors (a syntax error in Python code) raise. A piece of its own, shown first |
+| D53 | **A drop is stored as a drop** (owner, 2026-12-13: "Option A"; closes step.md O3) | `mod.drop(columns=["k"])(wf["p"])` is saved as "all but `k`": a column added to `p` later arrives in the drop's output. Today it is saved as the columns kept then (`core.take(table=wf["p"][["a", "b"]])`), so a new column never arrives. A piece of its own after 8, with D51 and D52 |
+| D54 | **How a reference arrives, said on the reference** (owner, 2026-12-13: "those work"; closes step.md O4) | `.tolist()` (built) the column as one list, one call; `.to_dict()` each row as a dict, one call per row; `.to_frame()` the table as a DataFrame, one call; `.each()` each cell on its own, one call per cell. Each opens into the canonical form, nothing else (commitment 7). plan.md piece 4, after 8 |
+| D55 | **A refusal lists its fixes lightest first** (owner, 2026-12-13: "yes"; closes step.md O5) | pick less; name the parameter (when there are two); say how it arrives (D54); type the parameter; write how it's called; write the canonical form, as [rules.md](rules.md) §0.E orders them. The first fix shown is the smallest change to what was written. With D54 |
 | D13 | **The app's examples are core's acceptance tests** (owner: "start with the basic python examples… the workflow should be just the minimum script… one line defines the necessary step") | `tests/acceptance/<example>/`: the tools, the saved workflow in the new syntax, its Python twin (one line per step, nothing redundant), run three ways that must agree (Python, text, saved and loaded; the API's `handle` when it exists) and against the old engine running the app's formula |
 
 ## Carried from the old engine
