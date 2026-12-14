@@ -210,7 +210,7 @@ one:
 | a run, a refresh | the run presented before it (the new run stays kept; redo shows it again) |
 | a clear | the runs it dropped: a clear only hides them, and they're dropped for good by housekeeping later; once dropped, the plan, until a run |
 
-Notes are undone the same way, though they don't change the sheet. Whether
+Notes don't change the sheet: `w.undo()` takes a notes change back, not `f.undo()` (D56). With nothing to undo, nothing happens (D56). Whether
 what the sheet shows is current or stale is still worked out each time, from
 what its run read. `w.undo()` and `w.redo()` do the same for the workflow's
 actions; a step's undo never touches the workflow's structure, nor the

@@ -340,7 +340,7 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
             if folder is None:
                 continue                         # not kept: the step re-runs (promise 4)
             records.append({"run_key": r.run_key, "identity": r.identity, "version": r.version,
-                            "copy_of": r.copy_of, "at": r.at, "took": r.took,
+                            "copy_of": r.copy_of, "at": r.at, "took": r.took, "serial": r.serial,
                             "spec_id": r.spec_id, "tool": r.tool,
                             "inputs": _plain(r.inputs), "output": folder, "warnings": list(r.warnings),
                             "problems": [[p.condition, p.message, p.fix] for p in r.problems],
@@ -351,6 +351,9 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
              for sp in kernel.workflow._specs.values()]
     workflow = {"format": FORMAT, "next_table": kernel._next_table,
                 "next_identity": kernel.workflow._next_identity, "steps": steps, "records": records,
+                # the runs each step hides (undone or cleared), by identity; the undo chain
+                # itself is the session's, not saved
+                "hidden": {i: sorted(s) for i, s in kernel._hidden.items() if s},
                 "resources": sorted(kernel.resources), "specs": specs,
                 "changes": kernel.workflow._changes,
                 "sections": kernel.workflow.sections,
@@ -462,6 +465,8 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
         store.put(Record(r["run_key"], identity, r["spec_id"], r["tool"], _tuples(r["inputs"]),
                          table(r["output"]), tuple(r["warnings"]),
                          tuple(Problem(*p) for p in r["problems"]), r["cancelled"], r.get("version", 0),
-                         r.get("copy_of"), r.get("at"), r.get("took")))
+                         r.get("copy_of"), r.get("at"), r.get("took"), r.get("serial", 0)))
     k.store = store
+    k._serial = max((r.serial for r in store.all()), default=0)
+    k._hidden = {i: set(s) for i, s in w.get("hidden", {}).items()}
     return k

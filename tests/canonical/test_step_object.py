@@ -234,13 +234,15 @@ def test_run_returns_the_steps_state():
     assert s.step == "completed" and s.grid["f"].tolist() == ["known"] * 3
 
 
-def test_clear_drops_its_outputs_and_runs_nothing():
+def test_clear_hides_its_outputs_and_runs_nothing():
     k, w, calls = counting()
     w["f"].run()
     w["s"].clear()
     assert w["s"].status == "staged"
     assert all(v == Pending() for v in w["s"].data.sheet["s"])
-    assert [e.kind for e in w["s"].history] == ["set"]               # no outputs kept
+    # hidden, not dropped (D44): its history still has the run, and the clear
+    assert [e.kind for e in w["s"].history] == ["set", "output", "clear"]
+    assert not w["s"].data.ledger.runs["current"].any()
     assert w["f"].state.step == "stale" and w["f"].state.why == "input 's' isn't current"
     assert calls == [1]
 

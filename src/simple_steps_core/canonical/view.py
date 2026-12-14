@@ -567,7 +567,7 @@ class Event:
 
 
 #: changes shown as the call that made them, not the step's text then
-_ACTIONS = ("rename", "remove", "move", "notes")
+_ACTIONS = ("rename", "remove", "move", "notes", "undo", "redo", "clear", "refresh")
 
 
 def history(workflow: Any, name: str) -> tuple[Event, ...]:

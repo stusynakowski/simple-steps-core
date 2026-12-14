@@ -68,6 +68,7 @@ class Record:
     version: int = 0                           # the workflow's version when it was made
     copy_of: str | None = None                 # a rename's copy (D46): the run key it was filed from
     at: float | None = None                    # when it ran (seconds since the epoch)
+    serial: int = 0                            # its place in the order runs were kept (the kernel's)
     took: float | None = None                  # how long it ran, in seconds
 
 
@@ -195,6 +196,12 @@ class Kernel:
         # a refusal found by running, by the run key it was found for: the step stays
         # invalid until something it depends on changes that key (cleanup.md X9)
         self._refused: dict[str, tuple[tuple[Problem, ...], tuple[str, ...], str]] = {}
+        # undo (D44, piece 6): each step's chain of changes to its sheet, and the runs it
+        # doesn't show (undone or cleared: hidden, kept until housekeeping), by identity
+        self._serial = 0
+        self._hidden: dict[str, set[int]] = {}
+        self._chain: dict[str, list[tuple[str, Any, Any]]] = {}
+        self._undone: dict[str, int] = {}
 
     # ── resources: built from the workflow's specs, on first use ───────────
     def resource(self, name: str) -> Any:
@@ -315,7 +322,7 @@ class Kernel:
         step = self._step(name)
         if step.data is not None:
             return step.data
-        record = self._current(name) or self.store.latest(step.identity)
+        record = self._current(name) or self._latest(step.identity)
         return record.output if record is not None else None
 
     def _expression(self, name: str) -> Expression | None:
@@ -414,7 +421,7 @@ class Kernel:
         if key is not None and key in self._refused:
             problems, warnings, _ = self._refused[key]
             return StepState(name, "invalid", problems=problems, warnings=warnings)
-        current = self.store.get(key) if key is not None else None
+        current = self._current(name) if key is not None else None
         if current is not None:
             # read off its cells (cleanup.md X10, Q3): a cell that failed, or is blocked
             # because an input cell failed, makes the step failed; the commonest reason said
@@ -435,13 +442,13 @@ class Kernel:
                 reason = f"{len(blocked)} {of} blocked: {why}"
             return StepState(name, "failed" if reason else "completed", reason,
                              warnings=current.warnings, problems=current.problems)
-        latest = self.store.latest(self._steps[name].identity)
+        latest = self._latest(self._steps[name].identity)
         if latest is None:
             return StepState(name, "staged", warnings=pl.warnings)
         return StepState(name, "stale", self._why_stale(name, latest), warnings=pl.warnings)
 
     # ── running ─────────────────────────────────────────────────────────────
-    def _clear(self, name: str) -> None:
+    def _clear(self, name: str, record: bool = True) -> None:
         """Every output kept for step *name*, and any refusal kept from running
         it, dropped (step.md): nothing runs; the step is staged again and its
         readers stale. A data step's values are its recipe: there is nothing
@@ -450,9 +457,16 @@ class Kernel:
         if step.data is not None and not step.empty:
             raise ValueError(f"{name!r} is a data step: its values are its recipe, there is nothing "
                              f"to clear; assign new data instead, w[{name!r}] = …")
-        self.store.drop(step.identity)
+        before = self._sheet(name)
+        shown = self._current(name) if step.expression is not None else None
+        self._hidden.setdefault(step.identity, set()).update(
+            {r.serial for r in self.store.all() if r.identity == step.identity}
+            | ({shown.serial} if shown is not None else set()))   # hidden, not dropped (D44)
         self._refused = {k: v for k, v in self._refused.items() if v[2] != name}
         self._changed(name)
+        if record:
+            self._sheet_changed(name, "clear", before)
+            self.workflow._record("clear", name, f"w[{name!r}].clear()")
 
     def run_section(self, name: str) -> dict[str, StepState]:
         """Section *name*'s steps, in order, and only them (the app's C54):
@@ -479,7 +493,8 @@ class Kernel:
                 "ends_with": members[-1]}
 
     def _run(self, name: str, *, on_event: Callable[[Event], None] | None = None,
-            cancel: Cancel | None = None, only: frozenset | None = None) -> StepState:
+            cancel: Cancel | None = None, only: frozenset | None = None,
+            fresh: str | None = None) -> StepState:
         """Make *name* current: first whatever it reads that isn't, then it,
         unless the store already holds its output (model.md §8.1)."""
         step = self._step(name)
@@ -503,22 +518,35 @@ class Kernel:
                 up = self._run(upstream, only=only)
                 if up.state not in ("completed", "failed"):
                     return StepState(name, "stale", f"its input {upstream!r} is {up.state}")
+        again = dict(reuse=False, record=False) if fresh == name else {}   # a refresh: called again
         if said:
-            st = self._run_once(name, on_event=on_event, cancel=cancel)
+            st = self._run_once(name, on_event=on_event, cancel=cancel, **again)
             return dataclasses.replace(st, warnings=tuple(st.warnings) + tuple(said))
-        return self._run_once(name, on_event=on_event, cancel=cancel)
+        return self._run_once(name, on_event=on_event, cancel=cancel, **again)
 
     def _run_once(self, name: str, *, on_event: Callable[[Event], None] | None = None,
-                  cancel: Cancel | None = None) -> StepState:
+                  cancel: Cancel | None = None, reuse: bool = True,
+                  record: bool = True) -> StepState:
         """Run *name* itself, its inputs as they are now."""
         step = self._step(name)
         st = self._state(name)
         if getattr(self, "_as_read", False) and st.state == "stale":
             key = self._run_key(name)                      # as read: done already under this key?
-            if key is not None and self.store.get(key) is not None:
+            if key is not None and self._current(name) is not None:
                 return st
         elif st.state != "stale" and st.state != "staged":
             return st
+        if reuse:                                          # a run undone or cleared for this very
+            key = self._run_key(name)                      # work: shown again, not run again
+            hidden = self._hidden.get(step.identity, set())
+            found = [r for r in self.store.all() if r.run_key == key and r.serial in hidden
+                     and not r.cancelled] if key is not None and hidden else []
+            if found:
+                before = self._sheet(name)
+                hidden.discard(found[-1].serial)
+                self._changed(name)
+                self._sheet_changed(name, "run", before)
+                return self._state(name)
         e, _ = self._resolved(step)
         inputs = {s: self._table(s) for s in self._reads(step)}
         # every earlier table, so a row condition can trace lineage through steps it
@@ -526,7 +554,7 @@ class Kernel:
         context = {s: self._table(s) for s in self._earlier(name)
                    if s not in inputs and not self._steps[s].empty and self._table(s) is not None}
         inputs = {**context, **inputs}
-        previous = self.store.latest(step.identity)
+        previous = self._latest(step.identity)
         live = {}
         for r in _resources_read(e):                      # built now, on first use (D6, G5)
             try:
@@ -545,11 +573,14 @@ class Kernel:
             if key is not None:
                 self._refused[key] = (tuple(result.problems), tuple(result.warnings), name)
             return StepState(name, "invalid", problems=result.problems, warnings=result.warnings)
-        self.store.put(Record(self._run_key(name), step.identity, self._spec_id(name),
+        before = self._sheet(name)
+        self._put(Record(self._run_key(name), step.identity, self._spec_id(name),
                               tool_code(e.tool), self._input_versions(name), result.output,
                               result.warnings, result.problems, result.cancelled,
                               self.workflow.version, at=started, took=time.time() - started))
         self._changed(name)
+        if record:
+            self._sheet_changed(name, "run", before)
         if result.cancelled:
             return StepState(name, "stale", "the last run was cancelled", warnings=result.warnings)
         return self._state(name)
@@ -725,7 +756,7 @@ class Kernel:
                 continue
             current = self._current(s)
             if current is None and getattr(self, "_as_read", False):
-                latest = self.store.latest(st.identity)    # as it is, stale (D7): the version read
+                latest = self._latest(st.identity)         # as it is, stale (D7): the version read
                 if latest is not None:
                     out.append((s, data_version(latest.output)))
                     continue
@@ -752,18 +783,110 @@ class Kernel:
         out = record.output
         if old in out.names and new not in out.names:
             out = out.rename_column(old, new)
-        self.store.put(replace(record, run_key=key, spec_id=self._spec_id(new),
+        self._put(replace(record, run_key=key, spec_id=self._spec_id(new),
                                inputs=self._input_versions(new), output=out,
                                version=self.workflow.version + 1,
                                copy_of=record.copy_of or record.run_key))
         self._changed(new)
 
     def _current(self, name: str) -> Record | None:
+        """The kept run for what the step is and reads now, unless it was
+        undone or cleared (hidden): what the sheet shows, current."""
         step = self._steps[name]
         if step.expression is None:
             return None
         key = self._run_key(name)
-        return self.store.get(key) if key is not None else None
+        if key is None:
+            return None
+        found = self.store.get(key)
+        hidden = self._hidden.get(step.identity)
+        if found is None or not hidden or found.serial not in hidden:
+            return found
+        older = [r for r in self.store.all() if r.run_key == key and not r.cancelled
+                 and r.serial not in hidden]
+        return older[-1] if older else None
+
+    def _latest(self, identity: str) -> Record | None:
+        """A step's latest run it doesn't hide: what its sheet shows while stale."""
+        found = self.store.latest(identity)
+        hidden = self._hidden.get(identity)
+        if found is None or not hidden or found.serial not in hidden:
+            return found
+        shown = [r for r in self.store.all() if r.identity == identity and r.serial not in hidden]
+        return shown[-1] if shown else None
+
+    def _put(self, record: Record) -> Record:
+        self._serial += 1
+        record = replace(record, serial=self._serial)
+        self.store.put(record)
+        return record
+
+    # ── undo and redo (D44, D56; direction.md piece 6) ──────────────────────
+    _SHEET = ("expression", "provisional", "waits_for", "said", "held", "data", "empty",
+              "source", "table_id")
+
+    def _sheet(self, name: str) -> tuple:
+        """What a step's sheet rests on now: its fields, the runs it hides,
+        and the last run kept by then (a later one is hidden on restoring)."""
+        step = self._steps[name]
+        fields = {f: getattr(step, f) for f in self._SHEET}
+        fields["held"] = dict(step.held)
+        return fields, frozenset(self._hidden.get(step.identity, ())), self._serial
+
+    def _sheet_changed(self, name: str, kind: str, before: tuple) -> None:
+        """A change to step *name*'s sheet: kept in its chain, with what its
+        sheet rested on before and after; a new change ends any redo."""
+        identity = self._steps[name].identity
+        chain = self._chain.setdefault(identity, [])
+        undone = self._undone.get(identity, 0)
+        if undone:
+            del chain[len(chain) - undone:]
+            self._undone[identity] = 0
+        chain.append((kind, before, self._sheet(name)))
+
+    def _restore(self, name: str, sheet: tuple) -> None:
+        fields, hidden, upto = sheet
+        step = self._steps[name]
+        for f, v in fields.items():
+            setattr(step, f, dict(v) if f == "held" else v)
+        later = {r.serial for r in self.store.all() if r.serial > upto}
+        self._hidden[step.identity] = set(hidden) | later
+        self.workflow._tell(name)
+
+    def _undo(self, name: str) -> bool:
+        """Step *name*'s sheet as it was before its latest change not yet
+        undone; nothing (quietly, D56) when there is none. Whether it did."""
+        identity = self._steps[name].identity
+        chain, undone = self._chain.get(identity, []), self._undone.get(identity, 0)
+        if undone >= len(chain):
+            return False
+        kind, before, _ = chain[len(chain) - 1 - undone]
+        self._restore(name, before)
+        self._undone[identity] = undone + 1
+        self.workflow._record("undo", name, f"w[{name!r}].undo()  # {kind}")
+        return True
+
+    def _redo(self, name: str) -> bool:
+        """The latest change undone, applied again; nothing (quietly) when
+        there is none, or a new change came since."""
+        identity = self._steps[name].identity
+        chain, undone = self._chain.get(identity, []), self._undone.get(identity, 0)
+        if not undone:
+            return False
+        kind, _, after = chain[len(chain) - undone]
+        self._restore(name, after)
+        self._undone[identity] = undone - 1
+        self.workflow._record("redo", name, f"w[{name!r}].redo()  # {kind}")
+        return True
+
+    def _refresh(self, name: str) -> StepState:
+        """Clear, then run, the tool called again: one change (D44)."""
+        before = self._sheet(name)
+        self._clear(name, record=False)
+        st = self._run(name, fresh=name)
+        self._sheet_changed(name, "refresh", before)
+        self.workflow._record("refresh", name, f"w[{name!r}].refresh()")
+        return st
 
     def _why_stale(self, name: str, latest: Record) -> str:
         step = self._step(name)

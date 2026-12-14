@@ -376,12 +376,16 @@ class Workflow:
         if foreign is not None:                    # workflows are isolated (owner, 2026-12-01, D32)
             raise ValueError(f"{name!r} reads step {foreign.step!r} of another workflow: workflows are "
                              f"isolated; read this workflow's own, wf[{foreign.step!r}]")
+        # a step that exists: its sheet changes, so its undo can take it back (D44)
+        before = [(k, k._sheet(name)) for k in self._kernels] if name in self._steps else []
         self._tell(name)
         try:
             self._set(name, value)
         finally:
             self._tell(name)
         self._record(getattr(self, "_kind", "set"), name, written)
+        for k, sheet in before:
+            k._sheet_changed(name, "set", sheet)
 
     def _set(self, name: str, value: Any) -> None:
         import pandas as pd
@@ -668,9 +672,9 @@ class Step(Pick):
         return self._view()
 
     def clear(self) -> Any:
-        """Drop every output kept for it, and any refusal kept from running
-        it; run nothing. It is staged again, its readers stale. The whole
-        step's, whatever the selection."""
+        """Hide every output kept for it, and drop any refusal kept from
+        running it; run nothing. It is staged again, its readers stale; undo
+        shows what it hid (D44). The whole step's, whatever the selection."""
         self.of.kernel._clear(self.step)
         return self._view()
 
@@ -678,8 +682,22 @@ class Step(Pick):
         """Clear it, then run it: the tool is called again even though nothing
         in its recipe changed (a source whose world changed: a database, an
         API, a file replaced in place; a tool that isn't deterministic)."""
-        self.of.kernel._clear(self.step)
-        return self.run()
+        self.of.kernel._refresh(self.step)
+        return self._view()
+
+    def undo(self) -> Any:
+        """The sheet as it was before its latest change not yet undone (D44):
+        an expression set, data edited, a run, a refresh, a clear. A run
+        undone stays kept: redo shows it again, nothing re-run. With nothing
+        to undo, nothing happens (D56). Its status after."""
+        self.of.kernel._undo(self.step)
+        return self.status
+
+    def redo(self) -> Any:
+        """The latest change undone, applied again, until a new change; with
+        nothing to redo, nothing happens. Its status after."""
+        self.of.kernel._redo(self.step)
+        return self.status
 
     @property
     def name(self) -> str:
