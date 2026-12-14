@@ -684,12 +684,9 @@ step is staged), and the cleanup items closed: X9, X10, X12, X17–X25.
 
 | # | Question | Recommended |
 |---|---|---|
-| O1 | A reference by row number or list: whatever is at those positions now (one rule for every reference), or follow its rows (today, W2, TK6)? | "whatever the current data is" (owner, 2026-12-01), for every reference |
 | O3 | `drop` stored as a drop ("all but `k`" when columns are added), or as today's kept columns? | as a drop |
 | O4 | the selection methods' names in expressions: `.to_dict()`, `.to_frame()`, `.each()` | as named |
 | O5 | a refusal lists the lightest fix first: a selection method, then a type, then a verb | yes |
-| O6 | the history's memory limit: a count of entries, or bytes? | a kernel setting |
-| O7 | A refusal is two things today: some make the step `invalid` with the problem on it; others, found opening a shorthand (R5, R6, R8), raise an error at assignment and no step is made. One way? | always kept on the step as `invalid`, with the problem and its fix, as Excel keeps a formula showing `#NAME?`; only Python's own errors raise |
 | O8 | The methods model: what you call on each part (selecting, `where`, choosing a run, pinning, comparing, opening a cell, `w.check`) | the next model, after this one |
 
-O2 (the path to the values) is closed by D43: the values are in `w["f"].data.sheet`.
+O2 (the path to the values) is closed by D43: the values are in `w["f"].data.sheet`. O1 is closed by D51 (positions now), O6 by D49 (a memory budget), O7 by D52 (always `invalid`).

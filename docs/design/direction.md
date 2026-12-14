@@ -111,8 +111,15 @@ piece gives it the decided name and shape, by wrapping first.
 | **9** | The ledger as its own object | pieces 5–6 read from three places | one `Ledger` per step owns history, runs and pointer; the workflow's log and the kernel's store shrink to what isn't a step's. Tested alone with a fake kernel | behaviour unchanged, `test_boundaries.py` list shorter |
 | **10** | The data manager | values live in `Table` and the store | values by id behind one interface; the ledger holds ids. Memory only; disk is phase 7 | behaviour unchanged, one more pair off the ratchet |
 
+Decided since this list was written (decisions.md D49–D52), and where each lands:
+D49, the history's memory budget and refusing to undo to a dropped run, in piece 6;
+D50, `w.run()` carrying on and listing why, in piece 7; D51 (a reference by position
+means the positions now) and D52 (a refusal always keeps the step, `invalid`), each a
+piece of its own after 8, shown to the owner first.
+
 After 10, the probe is all ✓ and 2.0's Python API exists. Then, and only
-then, phase 6 (the app's interface) is planned from what exists.
+then, phase 6 (the app's interface) is planned from what exists. The app moves over then, not
+earlier (D48).
 
 ## 6. What to do with the design pages (piece 0, docs only)
 
