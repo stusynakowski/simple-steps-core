@@ -13,7 +13,7 @@ from hypothesis import strategies as st
 from simple_steps_core.canonical.kernel import Kernel
 
 from simple_steps_core.canonical.workflow import Workflow
-from simple_steps_core.canonical.kernel import MemoryStore
+from simple_steps_core.canonical.store import MemoryStore
 from simple_steps_core.canonical.run import Cancel
 
 sys.path.insert(0, str(Path(__file__).parent))

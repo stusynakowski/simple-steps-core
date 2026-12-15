@@ -405,7 +405,8 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
     """The kernel saved in the folder *path*: its tools from *tools* (the
     catalog: nothing is imported), its resources from *resources*. Runs
     nothing."""
-    from .kernel import Kernel, MemoryStore, Record
+    from .kernel import Kernel
+    from .store import MemoryStore, Record
     from .text import from_text
     root = Path(path)
     w = json.loads((root / "workflow.json").read_text())
