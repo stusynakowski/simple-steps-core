@@ -546,6 +546,10 @@ def _bind(w: Written, schemas: Mapping[str, Schema], said: list, problems: list,
             # after it fill: summarize(wf["notes"], res["llm"]) gives llm the resource
             later = len(w.positional) - i - 1
             free = [p for p in queue if p.name not in bound]
+            if later and later >= len(free):                 # nothing left for this table
+                problems.append(Problem("R8", f"{tool.name} takes {len(params)} parameters, and more "
+                                              f"are given by position"))
+                return bound
             rest, kept = (free[:len(free) - later], free[len(free) - later:]) if later else (free, [])
             if _by_name(value, rest, bound, schemas, said, problems) and flags is not None:
                 flags["provisional"] = True                          # R1, R2, R5, R6
