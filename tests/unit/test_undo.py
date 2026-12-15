@@ -151,4 +151,4 @@ def test_the_default_limit_is_100():
     assert k.undo_limit == 100
     for _ in range(105):
         f.clear()
-    assert len(k._chain[f.identity]) == 100
+    assert len(k._chains[f.identity]) == 100

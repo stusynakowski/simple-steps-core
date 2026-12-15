@@ -42,6 +42,7 @@ import pandas as pd
 
 from .components import Expression, Group, Literal, Modifier, Pick, Tool, mod
 from .conditions import Problem
+from .ledger import Chain
 from .plan import Plan, plan
 from .run import Cancel, Event, run
 from .table import Held, Table, hold, resolve
@@ -218,8 +219,7 @@ class Kernel:
         self.undo_limit = undo_limit
         self._serial = 0
         self._hidden: dict[str, set[int]] = {}
-        self._chain: dict[str, list[tuple[str, Any, Any]]] = {}
-        self._undone: dict[str, int] = {}
+        self._chains: dict[str, Chain] = {}         # (kind, before, after) per change
 
     # ── resources: built from the workflow's specs, on first use ───────────
     def resource(self, name: str) -> Any:
@@ -842,14 +842,8 @@ class Kernel:
         """A change to step *name*'s sheet: kept in its chain, with what its
         sheet rested on before and after; a new change ends any redo."""
         identity = self._steps[name].identity
-        chain = self._chain.setdefault(identity, [])
-        undone = self._undone.get(identity, 0)
-        if undone:
-            del chain[len(chain) - undone:]
-            self._undone[identity] = 0
-        chain.append((kind, before, self._sheet(name)))
-        if len(chain) > self.undo_limit:                 # the oldest falls off (D49)
-            del chain[:len(chain) - self.undo_limit]
+        chain = self._chains.setdefault(identity, Chain())
+        if chain.add((kind, before, self._sheet(name)), self.undo_limit):
             self._forget_unreachable(identity)
 
     def _forget_unreachable(self, identity: str) -> None:
@@ -858,7 +852,7 @@ class Kernel:
         hidden = self._hidden.get(identity)
         if not hidden:
             return
-        sheets = [s for _, before, after in self._chain.get(identity, []) for s in (before, after)]
+        sheets = [s for _, before, after in self._chains.get(identity, ()) for s in (before, after)]
         gone = {r.serial for r in self.store.all()
                 if r.identity == identity and r.serial in hidden
                 and not any(r.serial <= upto and r.serial not in was for _, was, upto in sheets)}
@@ -878,28 +872,22 @@ class Kernel:
     def _undo(self, name: str) -> bool:
         """Step *name*'s sheet as it was before its latest change not yet
         undone; nothing (quietly, D56) when there is none. Whether it did."""
-        identity = self._steps[name].identity
-        chain, undone = self._chain.get(identity, []), self._undone.get(identity, 0)
-        if undone >= len(chain):
-            return False
-        kind, before, _ = chain[len(chain) - 1 - undone]
-        self._restore(name, before)
-        self._undone[identity] = undone + 1
-        self.workflow._record("undo", name, f"w[{name!r}].undo()  # {kind}")
-        return True
+        def back(change: tuple) -> bool:
+            kind, before, _ = change
+            self._restore(name, before)
+            self.workflow._record("undo", name, f"w[{name!r}].undo()  # {kind}")
+            return True
+        return self._chains.setdefault(self._steps[name].identity, Chain()).undo(back)
 
     def _redo(self, name: str) -> bool:
         """The latest change undone, applied again; nothing (quietly) when
         there is none, or a new change came since."""
-        identity = self._steps[name].identity
-        chain, undone = self._chain.get(identity, []), self._undone.get(identity, 0)
-        if not undone:
-            return False
-        kind, _, after = chain[len(chain) - undone]
-        self._restore(name, after)
-        self._undone[identity] = undone - 1
-        self.workflow._record("redo", name, f"w[{name!r}].redo()  # {kind}")
-        return True
+        def again(change: tuple) -> bool:
+            kind, _, after = change
+            self._restore(name, after)
+            self.workflow._record("redo", name, f"w[{name!r}].redo()  # {kind}")
+            return True
+        return self._chains.setdefault(self._steps[name].identity, Chain()).redo(again)
 
     def _refresh(self, name: str) -> StepState:
         """Clear, then run, the tool called again: one change (D44)."""

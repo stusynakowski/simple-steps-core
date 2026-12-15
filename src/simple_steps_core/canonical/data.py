@@ -212,8 +212,8 @@ class Data:
 
     @property
     def ledger(self) -> Any:
-        """Everything about this data, as tables (view.Ledger)."""
-        from .view import Ledger
+        """Everything about this data, as tables (ledger.Ledger)."""
+        from .ledger import Ledger
         return Ledger(self)
 
     @property

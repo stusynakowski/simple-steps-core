@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Callable, Iterable
 
 from .components import Expression, Literal, Pick, Tool, core, mod
 from .conditions import Problem
+from .ledger import Chain
 
 if TYPE_CHECKING:                       # annotations only: the workflow imports no pandas
     from .table import Held, Table
@@ -65,8 +66,7 @@ class Workflow:
         self._next_identity = 0
         self._notes = ""
         # w.undo() (D44, D57): the workflow's own actions, each with how to undo and redo it
-        self._wchain: list[tuple[str, str, Callable[[], bool], Callable[[], bool]]] = []
-        self._wundone = 0
+        self._chain = Chain()                      # (kind, label, back, again) per action
         self._replaying = False
         self._kernels: list[Any] = []              # the kernels running it, told of each change
         self._own: Any = None                      # its own kernel, built on first use (D31)
@@ -411,7 +411,7 @@ class Workflow:
         (to a step, or to the workflow itself) and every run, each with the
         step's name now (its identity's), what was written, what was said,
         who, when; a run, its key and whether a step shows it now."""
-        from .view import workflow_history
+        from .ledger import workflow_history
         return workflow_history(self)
 
     @property
@@ -437,7 +437,7 @@ class Workflow:
         while name in self._steps:
             name += "_"
         saved = (list(self._log), self.version, self._next_table, self._next_identity,
-                 {n: list(m) for n, m in self._sections.items()}, list(self._wchain), self._wundone)
+                 {n: list(m) for n, m in self._sections.items()}, self._chain.copy())
         try:
             self[name] = expression
             step = self[name]
@@ -447,10 +447,10 @@ class Workflow:
                 identity = self._steps[name].identity
                 del self._steps[name]
                 for k in self._kernels:
-                    k._chain.pop(identity, None)
+                    k._chains.pop(identity, None)
                     k._plans = {}
             (self._log, self.version, self._next_table, self._next_identity, self._sections,
-             self._wchain, self._wundone) = saved
+             self._chain) = saved
             if self._steps:
                 self._tell(next(iter(self._steps)))
 
@@ -692,22 +692,24 @@ class Workflow:
         resources. Never a step's own changes (``f.undo()``). Nothing
         happens when there is none, or when it would take away a step
         other steps now read: undo them first (D56, D57)."""
-        if self._wundone >= len(self._wchain):
-            return
-        kind, label, back, _ = self._wchain[len(self._wchain) - 1 - self._wundone]
-        if back():
-            self._wundone += 1
+        def apply(action: tuple) -> bool:
+            kind, label, back, _ = action
+            if not back():
+                return False
             self._record("undo", label, f"w.undo()  # {kind}")
+            return True
+        self._chain.undo(apply)
 
     def redo(self) -> None:
         """The latest action undone, done again, until a new action; nothing
         happens when there is none."""
-        if not self._wundone:
-            return
-        kind, label, _, again = self._wchain[len(self._wchain) - self._wundone]
-        if again():
-            self._wundone -= 1
+        def apply(action: tuple) -> bool:
+            kind, label, _, again = action
+            if not again():
+                return False
             self._record("redo", label, f"w.redo()  # {kind}")
+            return True
+        self._chain.redo(apply)
 
     def _did(self, kind: str, label: str, back: Callable[[], bool],
              again: Callable[[], bool]) -> None:
@@ -715,13 +717,8 @@ class Workflow:
         new one ends redo; the oldest falls off past the kernel's undo_limit."""
         if self._replaying:
             return
-        if self._wundone:
-            del self._wchain[len(self._wchain) - self._wundone:]
-            self._wundone = 0
-        self._wchain.append((kind, label, back, again))
-        limit = self._kernels[0].undo_limit if self._kernels else 100
-        if len(self._wchain) > limit:
-            del self._wchain[:len(self._wchain) - limit]
+        self._chain.add((kind, label, back, again),
+                        self._kernels[0].undo_limit if self._kernels else 100)
 
     def _back(self, act: Callable[[], Any]) -> bool:
         """*act* done as an undo or redo: recorded once, by the caller."""
@@ -945,7 +942,7 @@ class Step(Pick):
     def history(self) -> tuple:
         """What happened to this step, in order: each change to it (the
         workflow's log) and each output kept for it (the kernel's store)."""
-        from .view import history
+        from .ledger import history
         return history(self.of, self.step)
 
 
