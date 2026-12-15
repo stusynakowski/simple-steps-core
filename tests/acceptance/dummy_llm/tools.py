@@ -107,7 +107,7 @@ class TinyLLM(FakeLLM):
     """A smaller FakeLLM — fits anywhere a FakeLLM is asked for."""
 
 
-@simple_step_tool(extras={"simple_steps.ui": {"category": "Dummy LLM"}})
+@simple_step_tool(category="Dummy LLM")
 def enrich(city: str, db: FakeDB) -> str:
     """unbound: the region for a city, read from the database.
 
@@ -118,7 +118,7 @@ def enrich(city: str, db: FakeDB) -> str:
     return db.lookup(city) or "unknown"
 
 
-@simple_step_tool(extras={"simple_steps.ui": {"category": "Dummy LLM"}})
+@simple_step_tool(category="Dummy LLM")
 def summarize(text: str, llm: LLM) -> str:
     """unbound: one line from the model — any LLM, fake or real.
 

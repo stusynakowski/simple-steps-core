@@ -123,7 +123,8 @@ examples ported with their extras, skipped without them.
 
 After 10, the probe is all ✓ and 2.0's Python API exists. Then, and only
 then, phase 6 (the app's interface) is planned from what exists. The app moves over then, not
-earlier (D48).
+earlier (D48). Phase 6 includes the UI's extras: what `ui=`, `panel=` and
+`category=` (D64), carried and unchecked until then, do in the app.
 
 ## 6. What to do with the design pages (piece 0, docs only)
 

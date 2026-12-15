@@ -721,19 +721,21 @@ class Expression:
 # ── declaring a tool (owner, 2026-12-01: D4, D5; the app's M2) ──────────────
 def simple_step_tool(fn: Callable | None = None, *, name: str | None = None,
                      ui: typing.Mapping[str, Any] | None = None, panel: Callable | None = None,
-                     extras: typing.Mapping[str, Any] | None = None,
+                     extras: typing.Mapping[str, Any] | None = None, category: str | None = None,
                      run_at_declaration: bool = False) -> Any:
     """``@simple_step_tool``: a function as a tool, described in full from
     its types and docstring. ``name=`` its name in a step's text (the
     function's by default); ``ui=`` the app's notes (``extras["simple_steps.ui"]``)
-    and ``panel=`` a panel: placeholders for now, carried and not checked
+    and ``panel=`` a panel, and ``category=`` where the app lists it (D64):
+    placeholders for now, carried and not checked, never part of a run key
     (ui-components.md); ``extras=`` anything else, under a namespace."""
     def declare(f: Callable) -> Tool:
         if isinstance(f, Tool):
             f = f.fn
         carried = dict(extras or {})
-        if ui is not None:
-            carried["simple_steps.ui"] = {**dict(carried.get("simple_steps.ui", {})), **dict(ui)}
+        given = {**dict(ui or {}), **({"category": category} if category is not None else {})}
+        if given:
+            carried["simple_steps.ui"] = {**dict(carried.get("simple_steps.ui", {})), **given}
         _check_extras(carried)
         t = Tool.of(f, name)
         return Tool(t.name, t.parameters, t.returns, t.fn, open=t.open, doc=t.doc,
