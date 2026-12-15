@@ -29,7 +29,8 @@ and the two owner questions below.
 3. **The grammar items**: X1 (plain calls), plan.md pieces 2–3 (shape × type,
    X2–X8), D52 (every refusal kept as `invalid`), D53 (drop as a drop), D54/D55
    (`.to_dict()`, `.to_frame()`, `.each()`; fixes lightest first), piece 7
-   (unknowns shown), piece 10 (re-run only failed cells), labeling (D66).
+   (unknowns shown), piece 10 (re-run only failed cells), naming and labelling
+   outputs (D66, D67: `mod.name(...)`, `mod.label(...)`).
 4. **Tidy**: the 3 handover ✗, 1.x leftovers in the docs.
 
 Then phases 6–9 (plan.md): **6** the app's interface, the UI's extras and the
@@ -38,8 +39,6 @@ agent (an optional `simple_steps_core.agent`, its model a resource) →
 cancel, progress; **8** the gate for the switch; **9** 2.0.0.
 
 **Open for the owner** (show each as a running session):
-- Labeling (D66): its name (`mod.label`?) and whether it replaces a column of
-  the same name (recommended: replace, said).
 - An int column with a gap reads as floats (`[1, null, 3]` → `1.0, nan, 3.0`):
   pass whole floats to an `int` parameter as ints and a gap as `None`?
   (recommended: yes; tests/acceptance/mistakes `nullable_column` waits on it).
