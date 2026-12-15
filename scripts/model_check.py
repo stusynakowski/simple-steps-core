@@ -91,7 +91,7 @@ def ws(**frames: pd.DataFrame):
 
 
 def refused(w, name: str) -> str | None:
-    pr = w[name].state.problems
+    pr = w[name].status.problems
     return pr[0].condition if pr else None
 
 
@@ -209,13 +209,13 @@ def _():
     return w._kernels == [] and w._own is None
 
 
-@claim("step.md §4", "built", "run() runs inputs first and gives the state; clear() and refresh()")
+@claim("step.md §4", "built", "run() runs inputs first and gives the status; clear() and refresh()")
 def _():
     k, w = ws()
     w["f"] = to_f[mod.map()](wf["p"]["temp"])
     s = w["f"].run()
     c = w["f"].clear()
-    return s.step == "completed" and c.step == "staged" and w["f"].refresh().step == "completed"
+    return s == "completed" and c == "staged" and w["f"].refresh() == "completed"
 
 
 # step.md §5: how status is decided
@@ -223,13 +223,13 @@ def _():
 def _():
     k, w = ws()
     w["e"] = None
-    return w["e"].state.step == "staged" and w["e"].data.sheet.values.tolist() == [["empty"]]
+    return w["e"].status == "staged" and w["e"].data.sheet.values.tolist() == [["empty"]]
 
 
 @claim("step.md §5", "built", "2 a data step: completed; invalid (RW1) while only in memory (over ~1,000 cells)")
 def _():
     k, w = ws(big=pd.DataFrame({"t": range(2000)}), small=pd.DataFrame({"t": [1.0]}))
-    return w["small"].state.step == "completed" and w["big"].state.step == "invalid" and \
+    return w["small"].status == "completed" and w["big"].status == "invalid" and \
         refused(w, "big") == "RW1"
 
 
@@ -238,7 +238,7 @@ def _():
     k, w = ws(big=pd.DataFrame({"temp": [float(i) for i in range(2000)]}))
     w["f"] = to_f[mod.map()](wf["big"]["temp"])
     w["l"] = label[mod.map()](f=wf["f"]["f"])
-    return refused(w, "l") == "RI1" and w["l"].state.why == "input 'f' is invalid"
+    return refused(w, "l") == "RI1" and w["l"].status.why == "input 'f' is invalid"
 
 
 @claim("step.md §5", "built", "5 a refusal found by running is kept (JN9)")
@@ -246,7 +246,7 @@ def _():
     k, w = ws(q=pd.DataFrame({"city": ["a", "b"], "pop": [1, 2]}))
     w["j"] = join(wf["p"], wf["q"], on="city")
     w["j"].run()
-    return w["j"].state.step == "invalid" and refused(w, "j") == "JN9"
+    return w["j"].status == "invalid" and refused(w, "j") == "JN9"
 
 
 @claim("step.md §5", "built", "6 blocked cells make the step failed, saying why")
@@ -255,7 +255,7 @@ def _():
     w["b"] = boom[mod.map()](wf["p"]["temp"])
     w["l"] = label[mod.map()](f=wf["b"]["b"])
     w["l"].run()
-    return w["l"].state.step == "failed" and w["l"].state.why == "1 of 3 cells blocked: input 'b' failed (f)"
+    return w["l"].status == "failed" and w["l"].status.why == "1 of 3 cells blocked: input 'b' failed (f)"
 
 
 @claim("step.md §5", "built", "7 stale, and why")
@@ -264,7 +264,7 @@ def _():
     w["f"] = to_f[mod.map()](wf["p"]["temp"])
     w["f"].run()
     w["p"] = pd.DataFrame({"temp": [11.0, 30.0, 20.0], "city": ["a", "b", "a"]})
-    return w["f"].state.step == "stale" and w["f"].state.why == "input 'p''s data changed"
+    return w["f"].status == "stale" and w["f"].status.why == "input 'p''s data changed"
 
 
 # step.md §6: the output
@@ -272,14 +272,14 @@ def _():
 def _():
     k, w = ws()
     w["f"] = to_f[mod.map()](wf["p"]["temp"])
-    return w["f"].state.grid["f"].tolist() == ["pending"] * 3
+    return w["f"].data.ledger.cells["state"].tolist() == ["pending"] * 3
 
 
 @claim("step.md §6", "target", "staged with bounded rows: '?' rows drawn (today: no grid)")
 def _():
     k, w = ws()
     w["k"] = label[mod.filter()](f=wf["p"]["temp"])
-    return w["k"].state.grid is not None
+    return not w["k"].data.sheet.empty
 
 
 @claim("step.md §6", "built", "clear() puts back the planned grid")
@@ -288,7 +288,7 @@ def _():
     w["f"] = to_f[mod.map()](wf["p"]["temp"])
     w["f"].run()
     w["f"].clear()
-    return w["f"].state.grid["f"].tolist() == ["pending"] * 3
+    return w["f"].data.ledger.cells["state"].tolist() == ["pending"] * 3
 
 
 @claim("step.md §6", "built", "a value that can't be saved is reported, and refreshed after loading")

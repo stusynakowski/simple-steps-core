@@ -197,7 +197,7 @@ def test_combines_in_a_kernel_follow_their_inputs():
     k.workflow["s"] = 'core.append[mod.calls.once()](tables=[wf["a"], wf["b"]])'
     k.workflow.edit("a", lambda t: t.rename_column("x", "label"))
     assert k._text("s") == 'core.append[mod.calls.once()](tables=[wf["a"], wf["b"]])'
-    assert k._run("s").state == "completed" and "label" in k._table("s").names
+    assert k._run("s") == "completed" and "label" in k._table("s").names
 
 
 # ── the property: every combine is its plan ─────────────────────────────────

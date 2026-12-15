@@ -87,7 +87,7 @@ def test_a_condition_follows_a_renamed_column():
     k.workflow["s"] = 'to_f[mod.calls.each_row()](temp_c=wf["p"][cols["age"] > 60]["t"])'
     k.workflow.edit("p", lambda t: t.rename_column("age", "years"))
     assert k._text("s") == 'to_f[mod.calls.each_row()](temp_c=wf["p"][cols["years"] > 60]["t"])'
-    assert k._run("s").state == "completed"
+    assert k._run("s") == "completed"
     assert k._table("s").frame().to_dict("list") == {"s": [33.8, 39.2]}
 
 
@@ -98,7 +98,7 @@ def test_a_row_test_traces_each_row_back_to_the_step_it_came_from():
     k.workflow["f"] = 'to_f[mod.calls.each_row(), mod.output.keep_input()](temp_c=wf["p"]["t"])'
     k.workflow["sorted"] = 'core.take[mod.calls.once()](table=wf["f"], sort=["t"], descending=True)'
     k.workflow["first2"] = 'core.take[mod.calls.once()](table=wf["sorted"][row["p"] < 2])'   # through two steps
-    assert k._run("first2").state == "completed"
+    assert k._run("first2") == "completed"
     assert k._table("first2").frame()["name"].tolist() == ["Bob", "Ann"]               # p's rows 0, 1
 
 
@@ -120,4 +120,4 @@ def test_a_row_that_traces_to_several_rows_cant_be_decided_and_is_said():
     k.workflow["s"] = 'total[mod.input.nest("xs", over="group"), mod.calls.each_group(by=wf["p"]["g"])](xs=wf["p"]["x"])'
     k.workflow["t"] = 'core.take[mod.calls.once()](table=wf["s"][row["p"] == 0])'
     st_ = k._run("t")
-    assert st_.state == "completed" and len(k._table("t")) == 0 and any("TK9" in w for w in st_.warnings)
+    assert st_ == "completed" and len(k._table("t")) == 0 and any("TK9" in w for w in st_.warnings)

@@ -80,9 +80,9 @@ def three():
 def test_declared_whole_every_step_is_staged_then_completes(three):
     k = build_table_tools()
     assert k.workflow.steps == tuple(STEPS)
-    assert {k.workflow[n].state.step for n in STEPS} == {"staged"}
+    assert {k.workflow[n].status for n in STEPS} == {"staged"}
     python, _ = three
-    assert {n: python.workflow[n].state.step for n in STEPS} == {n: "completed" for n in STEPS}
+    assert {n: python.workflow[n].status for n in STEPS} == {n: "completed" for n in STEPS}
 
 
 def test_python_and_text_are_the_same_workflow(three):
@@ -99,7 +99,7 @@ def test_saved_and_loaded_it_is_the_same(three, tmp_path):
     assert loaded.workflow.steps == python.workflow.steps
     for n in STEPS:
         assert loaded.workflow[n].expression.text == python.workflow[n].expression.text, n
-        assert loaded.workflow[n].state.step == "completed", n
+        assert loaded.workflow[n].status == "completed", n
         assert shown(loaded.workflow[n].data.sheet) == shown(python.workflow[n].data.sheet), n
 
 

@@ -266,16 +266,16 @@ class Data:
 
 
 class State:
-    """``w["f"].state``: the step (``.step``, ``.why``, ``.problems``,
-    ``.warnings``), its shape (``.columns``, ``.rows``), and its cells
-    (``.grid``, ``.counts``, ``.where(state)``, ``[row, column]``), for the
-    handle's selection."""
+    """What is known of a selection now, read by ``Data`` and its ledger
+    (no longer a step's member: D62): the step's word (``.step``), ``.why``,
+    ``.problems``, ``.warnings``, its shape (``.columns``, ``.rows``), and
+    its cells (``.grid``, ``.counts``, ``.where(state)``, ``[row, column]``)."""
 
     def __init__(self, kernel: Any, pick: Any) -> None:
         self._kernel, self._pick = kernel, pick
         st = kernel._state(pick.step)
-        self.step: str = st.state
-        self.why: str | None = st.reason
+        self.step: str = str(st)
+        self.why: str | None = st.why
         self.problems: tuple = tuple(st.problems)
         self.warnings: tuple = tuple(st.warnings)
         self._table, self._ids, self._names = (None, [], ()) if self.step == "invalid" \

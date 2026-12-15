@@ -30,10 +30,10 @@ def test_a_small_exact_table_is_its_own_text():
     json_text = '{"n": [1, 2, 3], "x": [1.5, null, 2.0], "s": ["a", "b", null]}'
     assert k._text("p") == to_text(core.load_table[mod.calls.once(), mod.output.unnest(into="table")](
         data=json_text))
-    assert k._state("p").state == "completed"
+    assert k._state("p") == "completed"
     again = Kernel()
     again.workflow["p"] = k._text("p")                                    # the text gives the same data step
-    assert again._state("p").state == "completed"
+    assert again._state("p") == "completed"
     pd.testing.assert_frame_equal(again._table("p").frame(), k._table("p").frame())
 
 
@@ -56,15 +56,15 @@ def test_only_in_memory_is_invalid_with_its_readers_until_saved(frame, tmp_path)
     k.workflow["p"] = frame
     k.workflow["q"] = 'double[mod.map()](wf["p"]["n"])' if "n" in frame else 'mod.sort(by="when")(wf["p"])'
     st = k._state("p")
-    assert st.state == "invalid" and st.problems[0].condition == "RW1"
+    assert st == "invalid" and st.problems[0].condition == "RW1"
     assert "save" in st.problems[0].fix
-    assert k._state("q").state == "invalid" and "'p'" in str(k._state("q").problems[0])
+    assert k._state("q") == "invalid" and "'p'" in str(k._state("q").problems[0])
     assert k._text("p") is None
     k.save(tmp_path)                                            # written to a file: now read from it
-    assert k._state("p").state == "completed" and k._state("q").state == "staged"
+    assert k._state("p") == "completed" and k._state("q") == "staged"
     assert k._text("p").startswith(LOAD + '(path="tables/') and k._text("p").endswith('table.parquet")')
     loaded = Kernel.load(tmp_path, tools=[double])
-    assert loaded._text("p") == k._text("p") and loaded._state("p").state == "completed"
+    assert loaded._text("p") == k._text("p") and loaded._state("p") == "completed"
     pd.testing.assert_frame_equal(loaded._table("p").frame(), k._table("p").frame())
 
 

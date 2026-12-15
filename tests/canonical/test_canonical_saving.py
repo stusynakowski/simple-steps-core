@@ -32,7 +32,7 @@ def counted(temp_c: float) -> float:
 def same(k: Kernel, k2: Kernel) -> None:
     assert k.workflow.steps == k2.workflow.steps
     for n in k.workflow.steps:
-        assert (k._state(n).state, k._state(n).reason) == (k2._state(n).state, k2._state(n).reason), n
+        assert (k._state(n), k._state(n).why) == (k2._state(n), k2._state(n).why), n
         assert k._text(n) == k2._text(n), n
         a, b = k._table(n), k2._table(n)
         assert (a is None) == (b is None) and (a is None or data_version(a) == data_version(b)), n
@@ -46,7 +46,7 @@ def test_a_save_is_exact_values_ids_states_lineage(tmp_path):
                            "arr": pd.Series([np.arange(3, dtype="int16"), None], dtype=object),
                            "when": pd.to_datetime(["2026-01-01", None])})
     k.workflow["f"] = 'to_f[mod.calls.each_row(), mod.output.keep_input()](temp_c=wf["p"]["t"])'
-    assert k._state("p").state == "invalid"          # only in memory (D16): saved first, then read
+    assert k._state("p") == "invalid"          # only in memory (D16): saved first, then read
     assert k.save(tmp_path) == []
     k._run("f")
     assert k.save(tmp_path) == []
@@ -67,7 +67,7 @@ def test_loading_runs_nothing(tmp_path):
     k.save(tmp_path)
     n = len(CALLS)
     k2 = Kernel.load(tmp_path, tools=[counted])
-    assert k2._state("f").state == "completed" and len(CALLS) == n
+    assert k2._state("f") == "completed" and len(CALLS) == n
 
 
 def test_what_cant_be_kept_is_reported_never_silent(tmp_path):
@@ -94,7 +94,7 @@ def test_a_tool_that_changed_makes_its_steps_stale_on_load(tmp_path):
 
     def changed(temp_c: float) -> float:                      # a new version of to_f
         return temp_c
-    assert Kernel.load(tmp_path, tools=[Tool.of(changed, name="to_f")])._state("f").reason == \
+    assert Kernel.load(tmp_path, tools=[Tool.of(changed, name="to_f")])._state("f").why == \
         "its tool changed"
 
 

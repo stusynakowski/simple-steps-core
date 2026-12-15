@@ -110,7 +110,7 @@ def x4() -> tuple[bool, str]:
     """One fixed cell, one call: allowed."""
     k = kernel()
     k.workflow["o"] = show[mod.calls.once()](x=wf["p"][0]["temp"])
-    return first_problem(k, "o") is None, first_problem(k, "o") or k.workflow["o"].state.step
+    return first_problem(k, "o") is None, first_problem(k, "o") or k.workflow["o"].status
 
 
 def x5() -> tuple[bool, str]:
@@ -120,7 +120,7 @@ def x5() -> tuple[bool, str]:
     if first_problem(k, "r"):
         return True, f"refused when written: {first_problem(k, 'r')}"
     k.workflow["r"].run()
-    return False, f"passes the plan, then {k.workflow['r'].state.why}"
+    return False, f"passes the plan, then {k.workflow['r'].status.why}"
 
 
 def x6() -> tuple[bool, str]:
@@ -144,7 +144,7 @@ def x7() -> tuple[bool, str]:
     if first_problem(k, "t"):
         return True, f"refused when written: {first_problem(k, 't')}"
     k.workflow["t"].run()
-    return False, f"accepted, then {k.workflow['t'].state.step}: {(k.workflow['t'].state.why or '')[:50]}"
+    return False, f"accepted, then {k.workflow['t'].status}: {(k.workflow['t'].status.why or '')[:50]}"
 
 
 def x9() -> tuple[bool, str]:
@@ -152,10 +152,10 @@ def x9() -> tuple[bool, str]:
     k = kernel(p=pd.DataFrame({"w": [1.0, 2.0, 3.0], "city": ["a", "b", "a"]}),
                q=pd.DataFrame({"city": ["a", "b"], "pop": [1, 2]}))
     k.workflow["j"] = join(wf["p"], wf["q"], on="city")
-    ran = k.workflow["j"].run().step
+    ran = k.workflow["j"].run()
     after = k._state("j")
-    seen = f"run says {ran}; then {after.state} {[p.condition for p in after.problems]}"
-    return after.state == "invalid" and bool(after.problems), seen
+    seen = f"run says {ran}; then {after} {[p.condition for p in after.problems]}"
+    return after == "invalid" and bool(after.problems), seen
 
 
 def x10() -> tuple[bool, str]:
@@ -166,7 +166,7 @@ def x10() -> tuple[bool, str]:
     k.workflow["l"].run()
     blocked = sum(s.state == "blocked" for s in k._table("l").states.values())
     st = k._state("l")
-    return st.state != "completed", f"{blocked} cells blocked; the step says {st.state}"
+    return st != "completed", f"{blocked} cells blocked; the step says {st}"
 
 
 def x11() -> tuple[bool, str]:
@@ -197,14 +197,14 @@ def x15() -> tuple[bool, str]:
     k.workflow["f"] = to_f[mod.map()](wf["p"]["temp"])
     k.workflow["f"].run()
     k.workflow.rename("f", "g")
-    return k.workflow["g"].state.step == "completed", f"after rename: {k.workflow['g'].state.step}"
+    return k.workflow["g"].status == "completed", f"after rename: {k.workflow['g'].status}"
 
 
 def x16() -> tuple[bool, str]:
     """Data given in Python is usable whatever its size."""
     k = kernel(big=pd.DataFrame({"t": range(2000)}))
     st = k._state("big")
-    return st.state == "completed", f"2,000 cells: {st.state} {first_problem(k, 'big') or ''}"
+    return st == "completed", f"2,000 cells: {st} {first_problem(k, 'big') or ''}"
 
 
 def x17() -> tuple[bool, str]:
@@ -236,7 +236,7 @@ def x18() -> tuple[bool, str]:
         k2.workflow["t"].run()
     except Exception as e:                       # noqa: BLE001
         return False, f"the run crashes: {type(e).__name__}: {str(e)[:50]}"
-    return k2.workflow["t"].state.step == "completed", k2.workflow["t"].state.step
+    return k2.workflow["t"].status == "completed", k2.workflow["t"].status
 
 
 def x19() -> tuple[bool, str]:
@@ -255,9 +255,9 @@ def x20() -> tuple[bool, str]:
     k.workflow["p"] = pd.DataFrame({"temp": [float(i) for i in range(2000)]})   # RW1: only in memory
     k.workflow["f"] = to_f[mod.map()](wf["p"]["temp"])
     k.workflow["l"] = label[mod.map()](f=wf["f"]["f"])
-    said = k.workflow["l"].state.step
+    said = k.workflow["l"].status
     try:
-        ran = k.workflow["l"].run().step
+        ran = k.workflow["l"].run()
     except Exception as e:                       # noqa: BLE001
         return False, f"says {said}; running it crashes: {type(e).__name__}: {str(e)[:40]}"
     return said != "staged" and ran != "completed", f"says {said}; running it: {ran}"

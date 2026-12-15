@@ -87,7 +87,7 @@ def python():
 
 def test_every_step_completes(python):
     assert python.workflow.steps == tuple(STEPS)
-    assert {n: python.workflow[n].state.step for n in STEPS} == {n: "completed" for n in STEPS}
+    assert {n: python.workflow[n].status for n in STEPS} == {n: "completed" for n in STEPS}
 
 
 def test_text_and_saved_and_loaded_are_the_same(python, tmp_path):

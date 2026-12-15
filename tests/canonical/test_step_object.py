@@ -1,7 +1,7 @@
 """The step object (cleanup.md §7, owner 2026-12-01: "no more contradictions"):
 ``w["f"]`` is a step of its workflow and a pick of it. Inside an expression
 it's the reference; asked anything, it's the step: ``.data`` its values,
-``.state`` one view of what is known about it, before and after it runs."""
+``.status`` how it is, before and after it runs (D62: one way to ask)."""
 
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ def test_narrowing_a_step_keeps_the_step():
     k, w = workflow()
     x = w["p"][0:2]["temp"]
     assert x.data.sheet["temp"].tolist() == [10.0, 30.0]
-    assert x.state.step == "completed"
+    assert x.status == "completed"
 
 
 @pytest.mark.parametrize("use", [list, len, lambda p: "temp" in p, iter])
@@ -71,7 +71,7 @@ def test_operators_on_a_pick_are_refused_naming_the_fix(op):
         op(w["p"]["temp"])
 
 
-# ── B. the step: .data and .state ───────────────────────────────────────────
+# ── B. the step: .data and .status───────────────────────────────────────────
 def test_data_is_the_values_of_the_selection_and_pending_before_a_run():
     from simple_steps_core.canonical.markers import Pending
     k, w = workflow()
@@ -87,54 +87,53 @@ def test_the_handle_has_one_way_in():
         assert not hasattr(w["f"], gone), gone
 
 
-def test_state_before_a_run_is_the_plan():
+def test_before_a_run_the_data_is_the_plan():
     k, w = workflow()
-    s = w["f"].state
-    assert s.step == "staged" and s.why is None
-    assert [(c.name, c.type, c.certainty) for c in s.columns] == [("f", float, "declared")]
-    assert (s.rows.at_least, s.rows.at_most) == (3, 3)
-    assert s.grid["f"].tolist() == ["pending"] * 3          # rows known in advance: every cell pending
-    assert s.counts == {"f": {"pending": 3}}
+    st, d = w["f"].status, w["f"].data
+    assert st == "staged" and st.why is None
+    cols = d.ledger.columns
+    assert cols[["column", "type", "certainty"]].values.tolist() == [["f", "float", "declared"]]
+    assert d.ledger.rows["exists"].tolist() == ["yes"] * 3      # rows known in advance
+    assert d.ledger.cells["state"].tolist() == ["pending"] * 3  # every cell pending
 
 
-def test_state_after_a_run_is_its_cells():
+def test_after_a_run_the_data_is_its_cells():
     k, w = workflow()
     w["b"] = boom[mod.map()](wf["p"]["temp"])
     w["b"].run()
-    s = w["b"].state
-    assert s.step == "failed" and s.why == "1 of 3 cells failed: ValueError: too hot"
-    assert s.grid["b"].tolist() == ["known", "failed", "known"]
-    assert s.counts == {"b": {"known": 2, "failed": 1}}
-    cell = s[1, "b"]
+    st, d = w["b"].status, w["b"].data
+    assert st == "failed" and st.why == "1 of 3 cells failed: ValueError: too hot"
+    assert d.ledger.cells[["row", "column", "state", "why"]].values.tolist() == \
+        [[1, "b", "failed", "ValueError: too hot"]]
+    cell = d.cell(1, "b")
     assert (cell.state, cell.why, cell.sources) == ("failed", "ValueError: too hot", ("p[1].temp",))
     assert cell.came_from["p"].sheet["temp"].tolist() == [30.0]
-    failed = s.where("failed")
-    assert failed[["row", "column", "why"]].values.tolist() == [[1, "b", "ValueError: too hot"]]
+    assert len(d.where(state="failed").sheet) == 1             # the one row holding it
 
 
-def test_state_of_a_selection_is_the_selections():
+def test_the_data_of_a_selection_is_the_selections():
     k, w = workflow()
     w["b"] = boom[mod.map()](wf["p"]["temp"])
     w["b"].run()
-    assert w["b"][0:1].state.counts == {"b": {"known": 1}}
+    assert w["b"][0:1].data.ledger.cells.empty               # its one cell is known
 
 
-def test_state_while_stale_shows_the_last_output_and_why():
+def test_while_stale_the_data_is_the_last_output_and_the_status_says_why():
     k, w = workflow()
     w["f"].run()
     w["p"] = pd.DataFrame({"temp": [11.0, 30.0, 20.0], "city": ["a", "b", "a"]})
-    s = w["f"].state
-    assert s.step == "stale" and s.why == "input 'p''s data changed"
-    assert s.grid["f"].tolist() == ["known"] * 3
+    st = w["f"].status
+    assert st == "stale" and st.why == "input 'p''s data changed"
+    assert w["f"].data.ledger.cells.empty
     assert w["f"].data.sheet["f"].tolist() == [50.0, 86.0, 68.0]
 
 
-def test_state_of_an_invalid_step_says_its_problems():
+def test_an_invalid_step_says_its_problems_and_has_no_cells():
     k, w = workflow()
     w["x"] = to_f[mod.map()](wf["p"]["nope"])
-    s = w["x"].state
-    assert s.step == "invalid" and [p.condition for p in s.problems] == ["C2"]
-    assert s.grid is None
+    st = w["x"].status
+    assert st == "invalid" and [p.condition for p in st.problems] == ["C2"]
+    assert w["x"].data.sheet.empty
 
 
 # ── C. step states read off the cells and the inputs ────────────────────────
@@ -143,9 +142,9 @@ def test_blocked_cells_make_the_step_failed_saying_why():
     w["b"] = boom[mod.map()](wf["p"]["temp"])
     w["l"] = label[mod.map()](f=wf["b"]["b"])
     w["l"].run()
-    s = w["l"].state
-    assert s.step == "failed"
-    assert s.why == "1 of 3 cells blocked: input 'b' failed (f)"
+    st = w["l"].status
+    assert st == "failed"
+    assert st.why == "1 of 3 cells blocked: input 'b' failed (f)"
 
 
 def test_an_invalid_input_makes_its_reader_invalid_and_running_it_never_crashes():
@@ -154,9 +153,9 @@ def test_an_invalid_input_makes_its_reader_invalid_and_running_it_never_crashes(
     w["p"] = pd.DataFrame({"temp": [float(i) for i in range(2000)]})      # only in memory: RW1
     w["f"] = to_f[mod.map()](wf["p"]["temp"])
     w["l"] = label[mod.map()](f=wf["f"]["f"])
-    s = w["l"].state
-    assert s.step == "invalid" and s.why == "input 'f' is invalid"
-    assert w["l"].run().step == "invalid"
+    st = w["l"].status
+    assert st == "invalid" and st.why == "input 'f' is invalid"
+    assert w["l"].run() == "invalid"
 
 
 # ── D. a pick assigned as a step: the linked copy (blocks.md §1) ────────────
@@ -229,10 +228,10 @@ def counting():
     return k, w, calls
 
 
-def test_run_returns_the_steps_state():
+def test_run_returns_the_steps_status():
     k, w = workflow()
-    s = w["f"].run()
-    assert s.step == "completed" and s.grid["f"].tolist() == ["known"] * 3
+    st = w["f"].run()
+    assert st == "completed" and st.step == "f" and w["f"].data.ledger.cells.empty
 
 
 def test_clear_hides_its_outputs_and_runs_nothing():
@@ -244,18 +243,18 @@ def test_clear_hides_its_outputs_and_runs_nothing():
     # hidden, not dropped (D44): its history still has the run, and the clear
     assert [e.kind for e in w["s"].history] == ["set", "output", "clear"]
     assert not w["s"].data.ledger.runs["current"].any()
-    assert w["f"].state.step == "stale" and w["f"].state.why == "input 's' isn't current"
+    assert w["f"].status == "stale" and w["f"].status.why == "input 's' isn't current"
     assert calls == [1]
 
 
 def test_refresh_calls_the_tool_again_though_nothing_in_its_recipe_changed():
     k, w, calls = counting()
     w["f"].run()
-    assert w["s"].run().step == "completed" and calls == [1]       # current: not called again
-    assert w["s"].refresh().step == "completed" and calls == [1, 1]
+    assert w["s"].run() == "completed" and calls == [1]       # current: not called again
+    assert w["s"].refresh() == "completed" and calls == [1, 1]
     assert w["s"].data.sheet["s"].tolist() == [2.0]
-    assert w["f"].state.step == "stale"                             # its input's data changed
-    assert w["f"].run().step == "completed"
+    assert w["f"].status == "stale"                             # its input's data changed
+    assert w["f"].run() == "completed"
     assert w["f"].data.sheet["f"].tolist() == [35.6]
 
 
@@ -266,9 +265,9 @@ def test_clear_lifts_a_kept_refusal():
     w["p"] = pd.DataFrame({"w": [1.0, 2.0, 3.0], "city": ["a", "b", "a"]})
     w["q"] = pd.DataFrame({"city": ["a", "b"], "pop": [1, 2]})
     w["j"] = join(wf["p"], wf["q"], on="city")
-    assert w["j"].run().step == "invalid"
+    assert w["j"].run() == "invalid"
     w["j"].clear()
-    assert w["j"].state.step == "staged"
+    assert w["j"].status == "staged"
 
 
 def test_a_data_step_has_nothing_to_clear_its_values_are_its_recipe():

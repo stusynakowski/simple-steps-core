@@ -420,8 +420,8 @@ target. The methods on each part: the next model (O8).
 | `w["f"].name` | built (piece 3); `w["f"].step` still answers: it's every pick's field |
 | `w["f"].notes` | built (piece 3): saved, follows a rename, a recorded change (`notes` in the log) |
 | `w["f"].expression` (`.written`, `.text`, `.said`, `.reads`, …) | built (direction.md piece 2): also `.tool`, `.modifiers`, `.arguments`; `.recipe` removed |
-| `w["f"].data.ledger.status` | `w["f"].status` (`.why`, `.problems`, `.warnings`; piece 1); `w["f"].state` deprecated |
-| `w["f"].data.ledger.state` | the exceptions in a run's table; `w["f"].state.grid` |
+| `w["f"].data.ledger.status` | `w["f"].status` (`.why`, `.problems`, `.warnings`; piece 1); `w["f"].state` removed (D62) |
+| `w["f"].data.ledger.state` | the exceptions in a run's table; `w["f"].data.ledger.cells` |
 | the ledger's other tables | built as views (piece 5b): `f.data.ledger.runs`, `.read`, `.columns`, `.rows`, `.calls`, `.cells`, `.history`, read from the log, the kernel's runs and the output's cells. Not yet: `storage` (piece 10), a call's attempts and time |
 | `w["f"].data.sheet` | built (piece 4): values and markers (`Pending`, `Failed`, `Blocked`, `Maybe`, `Gap`, `Unknown`); `.block`, `.cell(r, c)` with its call, `.where(state=…)`. No `Ref` yet: values are all in memory (piece 10) |
 | a step's history | `w["f"].history` |

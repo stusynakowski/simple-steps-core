@@ -44,7 +44,7 @@ def kernel() -> Kernel:
 
 
 def state(k, name):
-    return k._state(name).state
+    return k._state(name)
 
 
 # ── each state, read off the workflow and the store ─────────────────────────
@@ -52,18 +52,18 @@ def test_staged_then_completed_then_stale_with_its_reason():
     k = kernel()
     k.workflow["f"] = F
     assert state(k, "f") == "staged" and state(k, "p") == "completed"
-    assert k._run("f").state == "completed"
+    assert k._run("f") == "completed"
     k.workflow.edit("p", lambda t: t.set_value(0, "t", 15.0))
-    assert k._state("f").state == "stale" and k._state("f").reason == "input 'p''s data changed"
+    assert k._state("f") == "stale" and k._state("f").why == "input 'p''s data changed"
     k.workflow["f"] = F_KEEP
-    assert k._state("f").reason == "the step changed"
+    assert k._state("f").why == "the step changed"
 
 
 def test_failed_cells_make_a_failed_step():
     k = kernel()
     k.workflow.edit("p", lambda t: t.set_value(0, "t", 200.0))
     k.workflow["f"] = F
-    assert k._run("f").state == "failed"
+    assert k._run("f") == "failed"
 
 
 def test_undo_is_free():
@@ -74,7 +74,7 @@ def test_undo_is_free():
     assert state(k, "f") == "stale"
     k.workflow["f"] = F
     n = len(CALLS)
-    assert state(k, "f") == "completed" and k._run("f").state == "completed" and len(CALLS) == n
+    assert state(k, "f") == "completed" and k._run("f") == "completed" and len(CALLS) == n
 
 
 def test_run_makes_what_it_reads_current_first():
@@ -82,7 +82,7 @@ def test_run_makes_what_it_reads_current_first():
     k.workflow["f"] = F_KEEP
     k.workflow["g"] = 'mean[mod.input.nest("xs"), mod.calls.once()](xs=wf["f"]["f"])'
     assert state(k, "g") == "staged"
-    assert k._run("g").state == "completed" and state(k, "f") == "completed"
+    assert k._run("g") == "completed" and state(k, "f") == "completed"
     assert k._table("g").frame().to_dict("list") == {"g": [68.0]}
 
 
@@ -91,7 +91,7 @@ def test_a_step_reading_a_staged_step_is_planned_from_its_plan():
     k.workflow["f"] = F_KEEP
     k.workflow["g"] = 'mean[mod.input.nest("xs"), mod.calls.once()](xs=wf["f"]["nope"])'
     st_ = k._state("g")
-    assert st_.state == "invalid" and "no column 'nope'" in str(st_.problems[0])
+    assert st_ == "invalid" and "no column 'nope'" in str(st_.problems[0])
 
 
 def test_the_empty_step_is_staged_and_nothing_reads_it():
@@ -126,7 +126,7 @@ def test_a_pick_follows_a_renamed_column():
     k.workflow["f"] = F
     k.workflow.edit("p", lambda t: t.rename_column("t", "temp"))
     assert k._text("f") == 'to_f[mod.calls.each_row()](temp_c=wf["p"]["temp"])'
-    assert k._run("f").state == "completed"
+    assert k._run("f") == "completed"
 
 
 def test_a_pick_whose_row_is_gone_makes_the_step_invalid_saying_so():
@@ -134,7 +134,7 @@ def test_a_pick_whose_row_is_gone_makes_the_step_invalid_saying_so():
     k.workflow["bob"] = 'to_f[mod.calls.each_row()](temp_c=wf["p"][1]["t"])'
     k.workflow.edit("p", lambda t: t.delete_rows([1]))
     s = k._state("bob")
-    assert s.state == "invalid" and s.problems[0].condition == "ID1"
+    assert s == "invalid" and s.problems[0].condition == "ID1"
 
 
 def test_data_replaced_keeps_the_table_and_a_key_matches_rows():
@@ -152,8 +152,8 @@ def test_a_cancelled_run_leaves_the_step_stale_saying_so():
     k.workflow["f"] = F
     cancel = Cancel()
     s = k._run("f", cancel=cancel, on_event=lambda e: cancel.cancel())
-    assert s.state == "stale" and s.reason == "the last run was cancelled"
-    assert k._run("f").state == "completed"
+    assert s == "stale" and s.why == "the last run was cancelled"
+    assert k._run("f") == "completed"
 
 
 def test_the_store_is_a_part_that_can_be_swapped():
@@ -202,8 +202,8 @@ def test_states_depend_only_on_the_workflow_and_the_store(actions):
     for name in ("f", "g"):
         fresh.workflow[name] = k._expression(name)
     for name in ("p", "f", "g"):
-        assert (fresh._state(name).state, fresh._state(name).reason) == \
-            (k._state(name).state, k._state(name).reason), name
+        assert (fresh._state(name), fresh._state(name).why) == \
+            (k._state(name), k._state(name).why), name
 
 
 def test_two_steps_with_one_expression_are_each_their_own():
@@ -220,7 +220,7 @@ def test_two_steps_with_one_expression_are_each_their_own():
     k.workflow["a"] = 'scale[mod.map()](wf["p"])'
     k.workflow["b"] = 'scale[mod.auto()](wf["p"])'                  # auto chooses map: the same expression
     k._run("a")
-    assert k._state("b").state == "staged"
+    assert k._state("b") == "staged"
     k._run("b")
     assert list(k._table("b").frame().columns) == ["b"]
 
@@ -238,7 +238,7 @@ def test_a_failed_step_says_why():
     k.workflow["b"] = 'boom[mod.map()](wf["p"]["x"])'
     k._run("b")
     st = k._state("b")
-    assert st.state == "failed" and st.reason == "2 of 2 cells failed: RuntimeError: boom"
+    assert st == "failed" and st.why == "2 of 2 cells failed: RuntimeError: boom"
 
 
 def test_a_pick_on_a_step_that_hasn_t_run_says_its_column_is_unchecked():
@@ -256,7 +256,7 @@ def test_a_pick_on_a_step_that_hasn_t_run_says_its_column_is_unchecked():
     k.workflow["r"] = "src[mod.source()]()"
     k.workflow["f"] = 'to_f[mod.calls.each_row(), mod.output.place("row")](temp=wf["r"]["tmp"])'
     st = k._state("f")
-    assert st.state == "staged"
+    assert st == "staged"
     assert any("'r' hasn't run" in w and "'tmp'" in w for w in st.warnings), st.warnings
     k._run("r")
     assert [p.condition for p in k._state("f").problems] == ["C2"]

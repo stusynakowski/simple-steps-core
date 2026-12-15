@@ -143,7 +143,7 @@ def test_load_table_lands_a_file_as_the_step(tmp_path):
     assert k._text("p") == (f'core.load_table[mod.calls.once(), mod.output.unnest(into="table")]'
                            f'(path="{f}")')
     st_ = k._run("p")
-    assert st_.state == "completed" and list(k._table("p").names) == ["name", "var1"]
+    assert st_ == "completed" and list(k._table("p").names) == ["name", "var1"]
     assert any("C1" in w for w in st_.warnings)                         # a numeric name, tidied, said
 
 
@@ -167,7 +167,7 @@ def test_source_and_pipe_land_a_returned_table():
     k = Kernel(tools=[make, summary])
     k.workflow["m"] = Tool.of(make)[mod.source()]()
     k.workflow["d"] = Tool.of(summary)[mod.pipe()](Pick("m"))
-    assert k._run("d").state == "completed"
+    assert k._run("d") == "completed"
     theirs = pd.DataFrame({"a": [1, 2]}).describe().reset_index()
     assert k._table("d").frame()["a"].tolist() == theirs["a"].tolist()
     assert 'mod.input.nest("table", over="all", form="table")' in k._text("d")
@@ -178,7 +178,7 @@ def test_a_returned_table_needs_one_call_and_must_be_a_table():
         return 3
     k = Kernel(tools=[not_table])
     k.workflow["x"] = Tool.of(not_table)[mod.source()]()       # a value: one cell (D59)
-    assert k._run("x").state == "completed" and k._table("x").frame()["x"].tolist() == [3]
+    assert k._run("x") == "completed" and k._table("x").frame()["x"].tolist() == [3]
     assert "not a table: one cell" in k.workflow["x"].expression.said[0]
     o = run(Tool.of(double)[mod.calls.each_row(), mod.output.unnest(into="table")](t=Pick("p", columns="t")),
             {"p": Table.of(P, id="P")}, "s")
@@ -194,7 +194,7 @@ def test_a_file_edited_on_disk_makes_its_step_stale(tmp_path):
     k._run("p")
     pd.DataFrame({"a": [1, 2]}).to_csv(f, index=False)
     os.utime(f, ns=(os.stat(f).st_atime_ns, os.stat(f).st_mtime_ns + 1_000_000))
-    assert k._state("p").state == "stale"
+    assert k._state("p") == "stale"
     k._run("p")
     assert k._table("p").frame()["a"].tolist() == [1, 2]
 
@@ -210,8 +210,8 @@ def test_a_file_s_contents_not_its_clock_make_its_step_stale(tmp_path):
     k._run("p")
     spec = k._spec_id("p")
     os.utime(f, ns=(os.stat(f).st_atime_ns, os.stat(f).st_mtime_ns + 5_000_000_000))   # touched only
-    assert k._state("p").state == "completed"
+    assert k._state("p") == "completed"
     pd.DataFrame({"a": [7]}).to_csv(f, index=False)
     st = k._state("p")
-    assert st.state == "stale" and st.reason == f"the file {str(f)!r} changed"
+    assert st == "stale" and st.why == f"the file {str(f)!r} changed"
     assert k._spec_id("p") == spec

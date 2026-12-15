@@ -60,8 +60,7 @@ class Status(str):
 
     @classmethod
     def of(cls, kernel: Any, step: str) -> "Status":
-        st = kernel._state(step)
-        return cls(step, st.state, st.reason, st.problems, st.warnings)
+        return kernel._state(step)
 
     def __repr__(self) -> str:
         head = f"{self.step}: {str(self)}" + (f" — {self.why}" if self.why else "")
@@ -80,23 +79,25 @@ class Step(Pick):
 
     def run(self) -> Any:
         """Run what it reads that isn't current, then it (unless its current
-        output is kept already); its state after."""
+        output is kept already); its status after."""
         self.of.kernel._run(self.step)
-        return self._view()
+        return self.status
 
     def clear(self) -> Any:
         """Hide every output kept for it, and drop any refusal kept from
         running it; run nothing. It is staged again, its readers stale; undo
-        shows what it hid (D44). The whole step's, whatever the selection."""
+        shows what it hid (D44). The whole step's, whatever the selection.
+        Its status after."""
         self.of.kernel._clear(self.step)
-        return self._view()
+        return self.status
 
     def refresh(self) -> Any:
         """Clear it, then run it: the tool is called again even though nothing
         in its recipe changed (a source whose world changed: a database, an
-        API, a file replaced in place; a tool that isn't deterministic)."""
+        API, a file replaced in place; a tool that isn't deterministic).
+        Its status after."""
         self.of.kernel._refresh(self.step)
-        return self._view()
+        return self.status
 
     def undo(self) -> Any:
         """The sheet as it was before its latest change not yet undone (D44):
@@ -147,20 +148,6 @@ class Step(Pick):
         """How the step is now (step.Status): one word that compares equal to
         itself, with ``.why``, ``.problems`` and ``.warnings``."""
         return Status.of(self.of._reader(), self.step)
-
-    @property
-    def state(self) -> Any:
-        """Deprecated: ``.status`` for how the step is; its cells move to
-        ``.data`` (direction.md piece 4). What is known about this selection
-        now (data.State)."""
-        import warnings
-        warnings.warn("Step.state is deprecated: use .status (its cells move to .data)",
-                      DeprecationWarning, stacklevel=2)
-        return self._view()
-
-    def _view(self) -> Any:
-        from .data import State
-        return State(self.of._reader(), self)
 
     @property
     def data(self) -> Any:

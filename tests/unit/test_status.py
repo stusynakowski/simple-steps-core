@@ -46,8 +46,7 @@ def test_invalid_names_its_problems():
     assert all(str(p) in repr(s) for p in s.problems)
 
 
-def test_state_is_deprecated_but_still_answers():
-    f = session()["f"]
-    with pytest.deprecated_call():
-        st = f.state
-    assert st.step == "staged"
+def test_state_is_gone():
+    f = session()["f"]                                   # D62: one way to ask how a step is
+    with pytest.raises(AttributeError):                  # Python's traceback: "Did you mean: 'status'?"
+        f.state

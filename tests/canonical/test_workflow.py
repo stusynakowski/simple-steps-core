@@ -37,9 +37,9 @@ def test_two_kernels_run_one_workflow_and_both_see_an_edit():
     a._run("d")
     b._run("d")
     w["p"] = pd.DataFrame({"n": [5]})
-    assert a._state("d").state == b._state("d").state == "stale"
+    assert a._state("d") == b._state("d") == "stale"
     a._run("d")
-    assert a._table("d").frame()["d"].tolist() == [10] and b._state("d").state == "stale"
+    assert a._table("d").frame()["d"].tolist() == [10] and b._state("d") == "stale"
 
 
 def test_the_kernel_is_the_parent_its_workflow_comes_from_it(tmp_path):
@@ -49,12 +49,12 @@ def test_the_kernel_is_the_parent_its_workflow_comes_from_it(tmp_path):
     assert w.kernel is k and w.tools == k.tools
     w["p"] = pd.DataFrame({"n": [1, 2]})
     w["d"] = double[mod.map()](wf["p"])
-    assert w["d"].run().step == "completed" and k._table("d").frame()["d"].tolist() == [2, 4]
+    assert w["d"].run() == "completed" and k._table("d").frame()["d"].tolist() == [2, 4]
     with pytest.raises(TypeError):
         k["p"] = pd.DataFrame({"n": [1]})                # edits go to the workflow
     k.save(tmp_path)
     back = Kernel.load(tmp_path, tools=[double])
-    assert back.workflow.kernel is back and back._state("d").state == "completed"
+    assert back.workflow.kernel is back and back._state("d") == "completed"
     shared = Kernel(workflow=w)                           # several kernels on one workflow (D28)
     assert shared.workflow is w and w.kernel is k
 
@@ -78,12 +78,12 @@ def make():
 def test_a_step_runs_from_its_workflow():
     w = make()
     st = w["d"].run()                                     # p first, then d, on w's own kernel
-    assert st.step == "completed" and w["d"].state.step == "completed"
+    assert st == "completed" and w["d"].status == "completed"
     assert w["d"].data.sheet["d"].tolist() == [2, 4]
     assert w["d"].expression.text == 'double[mod.calls.each_row(), mod.output.place("row")](n=wf["p"])'
     assert w.kernel is w.kernel                           # built once, on first use
     w.run()
-    assert {w[s].state.step for s in w.steps} == {"completed"}
+    assert {w[s].status for s in w.steps} == {"completed"}
 
 
 def test_the_handle_is_a_pick_of_its_own_workflow():
@@ -111,9 +111,9 @@ def test_the_staged_state_needs_no_kernel():
     w["p"] = pd.DataFrame({"n": [1, 2]})
     w["d"] = double[mod.map()](wf["p"])
     w["bad"] = 'double[mod.calls.each_row(), mod.output.place("row")](n=wf["p"]["nope"])'
-    assert tuple(c.name for c in w["d"].state.columns) == ("d",) and w["d"].state.problems == ()
+    assert w["d"].data.ledger.columns["column"].tolist() == ["d"] and w["d"].status.problems == ()
     assert w["d"].expression.said and "by position" in w["d"].expression.said[0]
-    assert [p.condition for p in w["bad"].state.problems] == ["C2"]
+    assert [p.condition for p in w["bad"].status.problems] == ["C2"]
     assert w._kernels == [] and w._own is None                      # nothing ran, no kernel made
 
 

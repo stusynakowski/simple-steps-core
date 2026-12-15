@@ -73,9 +73,9 @@ def test_changing_a_setting_makes_its_readers_stale_not_a_new_secret(monkeypatch
     w = workflow(factor=10.0, api_key=env("SCALER_KEY"))
     w["q"].run()
     monkeypatch.setenv("SCALER_KEY", "k2")                                  # a secret's value: not in the key
-    assert w["q"].state.step == "completed"
+    assert w["q"].status == "completed"
     w.define("s", Scaler, factor=3.0, api_key=env("SCALER_KEY"))
-    assert w["q"].state.step == "stale"
+    assert w["q"].status == "stale"
     w["q"].run()
     assert w["q"].data.sheet["q"].tolist() == [3.0, 6.0]
 
@@ -84,12 +84,12 @@ def test_what_cant_be_built_is_refused_by_name(monkeypatch):
     monkeypatch.delenv("NOPE", raising=False)
     w = workflow(factor=1.0, api_key=env("NOPE"))
     st = w.kernel._state("q")
-    assert st.state == "invalid" and "NOPE" in str(st.problems[0]) and "'s'" in str(st.problems[0])
+    assert st == "invalid" and "NOPE" in str(st.problems[0]) and "'s'" in str(st.problems[0])
     w2 = workflow(factor=1.0, api_key="bad")
     st2 = w2["q"].run()
-    assert st2.step == "invalid" and "refused key" in str(st2.problems[0])
+    assert st2 == "invalid" and "refused key" in str(st2.problems[0])
     assert w2.kernel.resource_state("s")[0] == "failed"
-    assert w2["p"].run().step == "completed"                               # only its readers
+    assert w2["p"].run() == "completed"                               # only its readers
 
 
 def test_saved_by_name_never_the_secret_and_rebuilt(monkeypatch, tmp_path):
@@ -100,10 +100,10 @@ def test_saved_by_name_never_the_secret_and_rebuilt(monkeypatch, tmp_path):
     saved = "".join(f.read_text(errors="ignore") for f in tmp_path.rglob("*.json"))
     assert "top-secret" not in saved and "SCALER_KEY" in saved
     loaded = Kernel.load(tmp_path, tools=[scale], resources=[Scaler])
-    assert loaded._state("q").state == "completed"
+    assert loaded._state("q") == "completed"
     missing = Kernel.load(tmp_path, tools=[scale])                          # its type isn't given
     st = missing._state("q")
-    assert st.state == "invalid" and "Scaler" in str(st.problems[0])
+    assert st == "invalid" and "Scaler" in str(st.problems[0])
 
 
 # ── 6b: ready-made resources (owner, 2026-12-01: D24, D25, D29) ─────────────
@@ -168,14 +168,14 @@ def test_unlocked_settings_set_by_a_workflow_are_saved_the_ready_made_never(monk
     w["q"] = scale[mod.map()](wf["p"], by=res["pair"])
     w["q"].run()
     w.define("pair", offset=4.0)
-    assert w["q"].state.step == "stale"
+    assert w["q"].status == "stale"
     w["q"].run()
     assert w["q"].data.sheet["q"].tolist() == [5.0]
     w.kernel.save(tmp_path)
     again = Kernel.load(tmp_path, tools=[scale], resources=[Pair], loaded=loaded)
-    assert again._state("q").state == "completed"
+    assert again._state("q") == "completed"
     without = Kernel.load(tmp_path, tools=[scale], resources=[Pair])     # the deployment's missing
-    assert without._state("q").state == "invalid" and "'pair'" in str(without._state("q").problems[0])
+    assert without._state("q") == "invalid" and "'pair'" in str(without._state("q").problems[0])
 
 
 # ── piece 7: a resource's methods as tools (owner, 2026-12-01: D4; the app's M3) ──
@@ -208,7 +208,7 @@ def test_a_marked_method_is_a_tool_on_its_resource():
     w["a"] = res["llm"].ask[mod.map()](wf["p"])
     assert w["a"].expression.text == ('res["llm"].ask[mod.calls.each_row(), mod.output.place("row")]'
                            '(prompt=wf["p"])')
-    assert w["a"].run().step == "completed"
+    assert w["a"].run() == "completed"
     assert w["a"].data.sheet["a"].tolist() == ["hi@0.5", "yo@0.5"]
     assert Model(2.0).ask("plain") == "plain@2.0"                    # the class works as before
 
@@ -218,7 +218,7 @@ def test_its_text_reads_back_and_its_resource_counts_for_staleness():
     w["a"] = 'res["llm"].ask[mod.map()](wf["p"])'
     w["a"].run()
     w.define("llm", Model, temperature=0.9)
-    assert w["a"].state.step == "stale"
+    assert w["a"].status == "stale"
     w["a"].run()
     assert w["a"].data.sheet["a"].tolist() == ["hi@0.9", "yo@0.9"]
 
@@ -237,6 +237,6 @@ def test_a_resource_s_tool_step_is_saved_and_loaded(tmp_path):
     w["a"].run()
     k.save(tmp_path)
     back = Kernel.load(tmp_path, resources=[Model])
-    assert back._text("a") == k._text("a") and back._state("a").state == "completed"
+    assert back._text("a") == k._text("a") and back._state("a") == "completed"
     back.workflow["b"] = 'res["llm"].ask[mod.map()](wf["p"])'
-    assert back.workflow["b"].run().step == "completed"
+    assert back.workflow["b"].run() == "completed"

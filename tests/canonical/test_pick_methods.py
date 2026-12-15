@@ -264,7 +264,7 @@ def test_an_aggregate_as_an_argument_is_pandas_transform(data, m, grouped):
     f = pd.DataFrame(data, columns=["k", "x"]).astype({"x": float})
     k = Kernel(tools=[minus])
     k.workflow["p"] = f
-    if k._state("p").state == "invalid":                 # only in memory (D16): saved, then read
+    if k._state("p") == "invalid":                 # only in memory (D16): saved, then read
         import tempfile
         k.save(tempfile.mkdtemp())
     k.workflow["s"] = Tool.of(minus)[mod.map()](X, s=getattr(X, m)(by="k" if grouped else None))

@@ -67,7 +67,7 @@ def test_a_change_upstream_makes_it_stale():
     k.workflow["c"] = copy(Pick("f"), rows_in="p")
     k._run("c")
     k.workflow["p"] = P.iloc[1:].reset_index(drop=True)
-    assert k._state("c").state == "stale"
+    assert k._state("c") == "stale"
 
 
 def test_refusals():

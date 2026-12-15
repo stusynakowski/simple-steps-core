@@ -94,8 +94,7 @@ class Section:
         it is, a stale one said; one that never ran stops its reader (D7).
         Carries on past a failure, as ``w.run()`` does (D50)."""
         states = self._workflow.kernel._run_section(self.name)      # what each run said
-        return Ran(tuple(Status(m, st.state, st.reason, st.problems, st.warnings)
-                         for m, st in states.items()))
+        return Ran(tuple(states.values()))
 
     def __repr__(self) -> str:
         return f"section {self.name!r}: {', '.join(self.steps)}"

@@ -88,7 +88,7 @@ def test_the_methods_that_keep_the_rows_as_an_argument_are_pandas(data, m, group
     f = pd.DataFrame(data, columns=["k", "x"]).astype({"x": float})
     k = Kernel(tools=[minus])
     k.workflow["p"] = f
-    if k._state("p").state == "invalid":                 # only in memory (D16): saved, then read
+    if k._state("p") == "invalid":                 # only in memory (D16): saved, then read
         import tempfile
         k.save(tempfile.mkdtemp())
     by = "k" if grouped else None

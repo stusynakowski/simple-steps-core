@@ -71,7 +71,7 @@ def test_in_a_kernel_a_rerun_keeps_each_combinations_row():
     k = Kernel(tools=[fit])
     k.workflow["p"] = P.frame()
     k.workflow["s"] = 'fit[mod.input.nest("data"), mod.calls.each_combination(["window"])](data=wf["p"]["x"], model="a", window=[1, 2])'
-    assert k._run("s").state == "completed"
+    assert k._run("s") == "completed"
     first = k._table("s")
     k.workflow["s"] = 'fit[mod.input.nest("data"), mod.calls.each_combination(["window"])](data=wf["p"]["x"], model="a", window=[2, 1, 3])'
     k._run("s")

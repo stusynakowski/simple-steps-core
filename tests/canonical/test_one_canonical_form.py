@@ -91,7 +91,7 @@ def kernel() -> Kernel:
 def canonical(written) -> str:
     k = kernel()
     k.workflow["s"] = written
-    assert not k.workflow["s"].state.problems, k.workflow["s"].state.problems
+    assert not k.workflow["s"].status.problems, k.workflow["s"].status.problems
     return k._text("s")
 
 
@@ -108,4 +108,4 @@ def test_and_it_runs(case):
     k = kernel()
     k.workflow["s"] = case
     k._run("s")
-    assert k._state("s").state == "completed", k._state("s")
+    assert k._state("s") == "completed", k._state("s")

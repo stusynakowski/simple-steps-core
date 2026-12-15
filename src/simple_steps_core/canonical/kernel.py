@@ -31,7 +31,6 @@ states: lineage names ids, so they are part of what an output was made from.
 
 from __future__ import annotations
 
-import dataclasses
 import hashlib
 import inspect
 from collections.abc import Callable, Iterable, Mapping
@@ -43,6 +42,7 @@ import pandas as pd
 from .components import Expression, Group, Literal, Modifier, Pick, Tool, mod
 from .conditions import Problem
 from .ledger import Chain
+from .step import Status
 from .plan import Plan, plan
 from .run import Cancel, Event, run
 from .table import Held, Table, hold, resolve
@@ -126,18 +126,6 @@ class MemoryStore:
 
 
 # ── steps ───────────────────────────────────────────────────────────────────
-
-@dataclass(frozen=True)
-class StepState:
-    """What is true of a step now: its state, why (for stale), and what is
-    said."""
-
-    step: str
-    state: str
-    reason: str | None = None
-    problems: tuple[Problem, ...] = ()
-    warnings: tuple[str, ...] = ()
-
 
 def _sha(*parts: Any) -> str:
     h = hashlib.sha256()
@@ -406,31 +394,31 @@ class Kernel:
             return Plan(None, problems)
         return plan(e, self._schemas(name), name)
 
-    def _state(self, name: str) -> StepState:
+    def _state(self, name: str) -> Status:
         step = self._step(name)
         if step.empty:
-            return StepState(name, "staged", "an empty step: give it an expression")
+            return Status(name, "staged", "an empty step: give it an expression")
         if step.data is not None:
             if step.source is None:                      # D16: only literals or resources start a workflow
-                return StepState(name, "invalid", problems=(_in_memory(name),))
-            return StepState(name, "completed")
+                return Status(name, "invalid", problems=(_in_memory(name),))
+            return Status(name, "completed")
         # an input that can't run: this step can't either, and says which (cleanup.md X20)
         for r in self._reads(step):
-            if self._state(r).state == "invalid":
-                return StepState(name, "invalid", f"input {r!r} is invalid", problems=(Problem(
+            if self._state(r) == "invalid":
+                return Status(name, "invalid", f"input {r!r} is invalid", problems=(Problem(
                     "RI1", f"reads {r!r}, which is invalid", f"see why: w[{r!r}].status"),))
         pl = self._planned(name)
         if step.waits_for is not None and not pl.problems:      # D17: staged until its input runs
-            return StepState(name, "staged", pl.warnings[0] if pl.warnings else None)
+            return Status(name, "staged", pl.warnings[0] if pl.warnings else None)
         if not pl.valid:
-            return StepState(name, "invalid", problems=pl.problems, warnings=pl.warnings)
+            return Status(name, "invalid", problems=pl.problems, warnings=pl.warnings)
         wanting = [p for r in _resources_read(step.expression) if (p := self._resource_problem(r))]
         if wanting:                                       # D26: refused, named, before anything runs
-            return StepState(name, "invalid", problems=tuple(wanting), warnings=pl.warnings)
+            return Status(name, "invalid", problems=tuple(wanting), warnings=pl.warnings)
         memory = [r for r in self._reads(step) if self._steps[r].data is not None
                   and not self._steps[r].empty and self._steps[r].source is None]
         if memory:
-            return StepState(name, "invalid", problems=(Problem(
+            return Status(name, "invalid", problems=(Problem(
                 "RW1", f"reads {memory[0]!r}, which holds a table only in memory: a workflow starts "
                        f"only from literals or resources", "save the session: k.save(folder) writes it "
                                                            "to a file the step then reads"),),
@@ -438,7 +426,7 @@ class Kernel:
         key = self._run_key(name)
         if key is not None and key in self._refused:
             problems, warnings, _ = self._refused[key]
-            return StepState(name, "invalid", problems=problems, warnings=warnings)
+            return Status(name, "invalid", problems=problems, warnings=warnings)
         current = self._current(name) if key is not None else None
         if current is not None:
             # read off its cells (cleanup.md X10, Q3): a cell that failed, or is blocked
@@ -458,12 +446,12 @@ class Kernel:
             elif blocked:
                 why, _ = Counter(s.reason for s in blocked).most_common(1)[0]
                 reason = f"{len(blocked)} {of} blocked: {why}"
-            return StepState(name, "failed" if reason else "completed", reason,
+            return Status(name, "failed" if reason else "completed", reason,
                              warnings=current.warnings, problems=current.problems)
         latest = self._latest(self._steps[name].identity)
         if latest is None:
-            return StepState(name, "staged", warnings=pl.warnings)
-        return StepState(name, "stale", self._why_stale(name, latest), warnings=pl.warnings)
+            return Status(name, "staged", warnings=pl.warnings)
+        return Status(name, "stale", self._why_stale(name, latest), warnings=pl.warnings)
 
     # ── running ─────────────────────────────────────────────────────────────
     def _clear(self, name: str, record: bool = True) -> None:
@@ -486,7 +474,7 @@ class Kernel:
             self._sheet_changed(name, "clear", before)
             self.workflow._record("clear", name, f"w[{name!r}].clear()")
 
-    def _run_section(self, name: str) -> dict[str, StepState]:
+    def _run_section(self, name: str) -> dict[str, Status]:
         """Section *name*'s steps, in order, and only them (the app's C54):
         an input outside it is read as it is, a stale one said; one that
         never ran stops its reader, named (owner, 2026-12-01, D7)."""
@@ -499,7 +487,7 @@ class Kernel:
 
     def _run(self, name: str, *, on_event: Callable[[Event], None] | None = None,
             cancel: Cancel | None = None, only: frozenset | None = None,
-            fresh: str | None = None) -> StepState:
+            fresh: str | None = None) -> Status:
         """Make *name* current: first whatever it reads that isn't, then it,
         unless the store already holds its output (model.md §8.1)."""
         step = self._step(name)
@@ -510,36 +498,36 @@ class Kernel:
             if only is not None and upstream not in only:      # outside the section: as it is (D7)
                 as_read, self._as_read = getattr(self, "_as_read", False), False
                 try:
-                    up_state = self._state(upstream).state         # judged strictly: is it stale?
+                    up_state = self._state(upstream)               # judged strictly: is it stale?
                 finally:
                     self._as_read = as_read
                 if self._table(upstream) is None:
-                    return StepState(name, "staged", f"its input {upstream!r} never ran: run it, or "
+                    return Status(name, "staged", f"its input {upstream!r} never ran: run it, or "
                                                      f"the section that holds it")
                 if up_state == "stale":
                     said.append(f"{name!r} read {upstream!r}, which is stale")
                 continue
-            if self._state(upstream).state in ("stale", "staged"):
+            if self._state(upstream) in ("stale", "staged"):
                 up = self._run(upstream, only=only)
-                if up.state not in ("completed", "failed"):
-                    return StepState(name, "stale", f"its input {upstream!r} is {up.state}")
+                if up not in ("completed", "failed"):
+                    return Status(name, "stale", f"its input {upstream!r} is {up}")
         again = dict(reuse=False, record=False) if fresh == name else {}   # a refresh: called again
         if said:
             st = self._run_once(name, on_event=on_event, cancel=cancel, **again)
-            return dataclasses.replace(st, warnings=tuple(st.warnings) + tuple(said))
+            return Status(name, st, st.why, st.problems, tuple(st.warnings) + tuple(said))
         return self._run_once(name, on_event=on_event, cancel=cancel, **again)
 
     def _run_once(self, name: str, *, on_event: Callable[[Event], None] | None = None,
                   cancel: Cancel | None = None, reuse: bool = True,
-                  record: bool = True) -> StepState:
+                  record: bool = True) -> Status:
         """Run *name* itself, its inputs as they are now."""
         step = self._step(name)
         st = self._state(name)
-        if getattr(self, "_as_read", False) and st.state == "stale":
+        if getattr(self, "_as_read", False) and st == "stale":
             key = self._run_key(name)                      # as read: done already under this key?
             if key is not None and self._current(name) is not None:
                 return st
-        elif st.state != "stale" and st.state != "staged":
+        elif st != "stale" and st != "staged":
             return st
         if reuse:                                          # a run undone or cleared for this very
             key = self._run_key(name)                      # work: shown again, not run again
@@ -565,7 +553,7 @@ class Kernel:
             try:
                 live[r] = self.resource(r)
             except (KeyError, RuntimeError) as why:
-                return StepState(name, "invalid", problems=(Problem(
+                return Status(name, "invalid", problems=(Problem(
                     "RN3", f"res[{r!r}] couldn't be built: {why}",
                     "check its settings: w.define(…)"),))
         import time
@@ -577,7 +565,7 @@ class Kernel:
             key = self._run_key(name)
             if key is not None:
                 self._refused[key] = (tuple(result.problems), tuple(result.warnings), name)
-            return StepState(name, "invalid", problems=result.problems, warnings=result.warnings)
+            return Status(name, "invalid", problems=result.problems, warnings=result.warnings)
         before = self._sheet(name)
         self._put(Record(self._run_key(name), step.identity, self._spec_id(name),
                               tool_code(e.tool), self._input_versions(name), result.output,
@@ -587,7 +575,7 @@ class Kernel:
         if record:
             self._sheet_changed(name, "run", before)
         if result.cancelled:
-            return StepState(name, "stale", "the last run was cancelled", warnings=result.warnings)
+            return Status(name, "stale", "the last run was cancelled", warnings=result.warnings)
         return self._state(name)
 
     # ── saving ──────────────────────────────────────────────────────────────
@@ -889,7 +877,7 @@ class Kernel:
             return True
         return self._chains.setdefault(self._steps[name].identity, Chain()).redo(again)
 
-    def _refresh(self, name: str) -> StepState:
+    def _refresh(self, name: str) -> Status:
         """Clear, then run, the tool called again: one change (D44)."""
         before = self._sheet(name)
         self._clear(name, record=False)
@@ -907,7 +895,7 @@ class Kernel:
         if self._spec_id(name) != latest.spec_id:
             reads = self._reads(step)
             changed = [s for s in reads if self._steps[s].expression is not None
-                       and self._state(s).state != "completed"]
+                       and self._state(s) != "completed"]
             return "the step changed" if not changed else f"input {changed[0]!r} changed"
         now = dict(self._input_versions(name) or ())
         was = dict(latest.inputs)
