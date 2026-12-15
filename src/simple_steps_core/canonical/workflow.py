@@ -315,7 +315,13 @@ class Workflow:
 
     # ── sections (sections.md; the app's M6) ────────────────────────────────
     @property
-    def sections(self) -> dict[str, list[str]]:
+    def sections(self) -> dict[str, Any]:
+        """Each section (view.Section: ``.steps``, ``.status``, ``.run()``), in
+        the order they start."""
+        from .view import Section
+        return {name: Section(self, name) for name in self._ordered_sections()}
+
+    def _ordered_sections(self) -> dict[str, list[str]]:
         """Each section's steps, in order; the sections in the order they start."""
         at = {n: i for i, n in enumerate(self._steps)}
         ordered = {s: sorted(ms, key=at.__getitem__) for s, ms in self._sections.items() if ms}

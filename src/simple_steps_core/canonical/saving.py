@@ -356,7 +356,7 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
                 "hidden": {i: sorted(s) for i, s in kernel._hidden.items() if s},
                 "resources": sorted(kernel.resources), "specs": specs,
                 "changes": kernel.workflow._changes,
-                "sections": kernel.workflow.sections,
+                "sections": kernel.workflow._ordered_sections(),
                 # its history (D35): every change, in order, with who made it
                 "version": kernel.workflow.version,
                 "log": [{"version": e.version, "kind": e.kind, "step": e.step, "written": e.written,

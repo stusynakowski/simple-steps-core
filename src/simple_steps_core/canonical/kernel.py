@@ -486,29 +486,16 @@ class Kernel:
             self._sheet_changed(name, "clear", before)
             self.workflow._record("clear", name, f"w[{name!r}].clear()")
 
-    def run_section(self, name: str) -> dict[str, StepState]:
+    def _run_section(self, name: str) -> dict[str, StepState]:
         """Section *name*'s steps, in order, and only them (the app's C54):
         an input outside it is read as it is, a stale one said; one that
         never ran stops its reader, named (owner, 2026-12-01, D7)."""
-        members = self.workflow.sections.get(name)
-        if members is None:
-            raise KeyError(f"no section {name!r}: the sections are "
-                           f"{', '.join(self.workflow.sections) or 'none'}")
+        members = self.workflow._ordered_sections()[name]
         self._as_read = True                             # every input read as it is, its version kept
         try:
             return {m: self._run(m, only=frozenset(members)) for m in members}
         finally:
             self._as_read = False
-
-    def section_state(self, name: str) -> dict[str, Any]:
-        """Section *name* read as one big step: its worst step's state, which
-        of its steps need a run, and the step it ends with."""
-        members = self.workflow.sections[name]
-        states = {m: self._state(m).state for m in members}
-        worst = ("invalid", "failed", "stale", "staged", "completed")
-        return {"state": next(s for s in worst if s in states.values()),
-                "needs_run": [m for m, s in states.items() if s != "completed"],
-                "ends_with": members[-1]}
 
     def _run(self, name: str, *, on_event: Callable[[Event], None] | None = None,
             cancel: Cancel | None = None, only: frozenset | None = None,

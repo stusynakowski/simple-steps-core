@@ -46,7 +46,7 @@ def test_remove_undone_brings_it_back_with_its_runs():
     w.remove("g")
     w.undo()
     assert w.steps == ("p", "f", "g") and w["g"].identity == identity
-    assert w.sections == {"s": ["f", "g"]}
+    assert {n: list(x.steps) for n, x in w.sections.items()} == {"s": ["f", "g"]}
     assert w["g"].status == "completed" and w["g"].data.sheet["g"].tolist() == [0.5, 1.0]
     assert len(CALLS) == calls
 
@@ -67,7 +67,7 @@ def test_move_notes_sections():
     w.undo()
     assert w.sections == {}
     w.redo()
-    assert w.sections == {"s": ["f", "g"]}
+    assert {n: list(x.steps) for n, x in w.sections.items()} == {"s": ["f", "g"]}
 
 
 def test_undoing_an_add():

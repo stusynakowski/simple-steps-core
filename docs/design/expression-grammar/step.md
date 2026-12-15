@@ -350,7 +350,7 @@ w["f"]                                  # the step (§4)
 | steps in order, by name: `w["f"]`, `w.steps` | built |
 | changing them: assign, `insert`, `move`, `remove`, `rename`, `section`, `define` (a resource) | built |
 | `w.history`: each change and each run, in order, as written, what was said, who (`w.as_client(…)`), when | built (piece 7a); `w.log` removed, `w.log_since(v)` kept for a client catching up |
-| sections, run as one: `w.section(…)`, `k.run_section(…)` | built |
+| sections, run as one: `w.section(…)`, `w.sections["s"]` (`.steps`, `.status`, `.run()`) | built (piece 7c); `k.run_section`, `k.section_state` removed |
 | `w.check(expr)`: what assigning would give, without assigning (§7) | target |
 | nothing else about one step: that's the step's (one way in) | built |
 
