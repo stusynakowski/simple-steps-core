@@ -113,8 +113,8 @@ piece gives it the decided name and shape, by wrapping first.
 
 Decided since this list was written (decisions.md D49–D52), and where each lands:
 D49, undo keeping the last 100 changes per step (`undo_limit`), in piece 6;
-D50, `w.run()` carrying on and listing why, in piece 7; D51 (a reference by position
-means the positions now), D52 (a refusal always keeps the step, `invalid`) and D53 (a
+D50, `w.run()` carrying on and listing why, in piece 7; D51 with D58 (a picked cell
+stays with its cell; runs lazy, only what changed is computed), D52 (a refusal always keeps the step, `invalid`) and D53 (a
 drop stored as a drop), each a piece of its own after 8, shown to the owner first;
 D54 and D55 (how a reference arrives, said on it; fixes lightest first) after them,
 as plan.md's piece 4.
