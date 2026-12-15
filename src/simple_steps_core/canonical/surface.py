@@ -540,12 +540,16 @@ def _bind(w: Written, schemas: Mapping[str, Schema], said: list, problems: list,
     for name, value in w.keywords:                                   # R4
         bound[name] = source(unpack(name, value))
     queue = list(params)                                             # positions fill in order
-    for value in w.positional:
+    for i, value in enumerate(w.positional):
         if isinstance(value, Pick) and _width(value, schemas) != 1:
-            rest = [p for p in queue if p.name not in bound]
+            # a table spreads over the parameters left, but those the arguments
+            # after it fill: summarize(wf["notes"], res["llm"]) gives llm the resource
+            later = len(w.positional) - i - 1
+            free = [p for p in queue if p.name not in bound]
+            rest, kept = (free[:len(free) - later], free[len(free) - later:]) if later else (free, [])
             if _by_name(value, rest, bound, schemas, said, problems) and flags is not None:
                 flags["provisional"] = True                          # R1, R2, R5, R6
-            queue = []
+            queue = kept
             continue
         if not queue:
             problems.append(Problem("R8", f"{tool.name} takes {len(params)} parameters, and more are "
