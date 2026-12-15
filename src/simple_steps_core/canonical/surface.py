@@ -571,7 +571,7 @@ def _width(p: Pick, schemas: Mapping[str, Schema]) -> int | None:
     if p.columns is not None:
         return len(p.columns)
     s = schemas.get(p.step)
-    return len(s.names) if s is not None else None
+    return len(s.names) if s is not None and s.columns_known else None
 
 
 def _by_name(pick: Pick, queue: list, bound: dict, schemas: Mapping[str, Schema], said: list,

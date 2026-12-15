@@ -197,6 +197,17 @@ def _name(t: Any) -> str:
 # ── the plan (JN22) ─────────────────────────────────────────────────────────
 
 def schema_of_combine(spec: Spec, schemas: Mapping[str, Schema], warnings: list) -> Schema:
+    """What a combine will hold. Its columns are known only when every
+    side's are: a side not run yet (a source's columns come when it runs)
+    leaves the combined columns unknown, never just the other side's."""
+    out = _schema_of_combine(spec, schemas, warnings)
+    if any(not schemas[p.step].columns_known for p in spec.picks if p.step in schemas):
+        from dataclasses import replace
+        out = replace(out, columns_known=False)
+    return out
+
+
+def _schema_of_combine(spec: Spec, schemas: Mapping[str, Schema], warnings: list) -> Schema:
     from .plan import _rows_of
     sides = [_side_columns(p, schemas[p.step]) for p in spec.picks]
     rows = [_rows_of((p, schemas[p.step])) for p in spec.picks]
