@@ -117,7 +117,9 @@ D50, `w.run()` carrying on and listing why, in piece 7; D51 with D58 (a picked c
 stays with its cell; runs lazy, only what changed is computed), D52 (a refusal always keeps the step, `invalid`) and D53 (a
 drop stored as a drop), each a piece of its own after 8, shown to the owner first;
 D54 and D55 (how a reference arrives, said on it; fixes lightest first) after them,
-as plan.md's piece 4.
+as plan.md's piece 4. D60 (`[-1]` is the last row now) with D51; D62 (`.state` removed) and D63 (one
+file per box of the tree, the undo chains in the ledger) are pieces 9–10; D61: the app's
+examples ported with their extras, skipped without them.
 
 After 10, the probe is all ✓ and 2.0's Python API exists. Then, and only
 then, phase 6 (the app's interface) is planned from what exists. The app moves over then, not
