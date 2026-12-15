@@ -59,7 +59,7 @@ def test_an_input_changed_says_why():
     assert runs["run"].tolist()[-1] == "plan"
     assert runs["stale because"].tolist()[0] == "input 'p''s data changed"
     assert f.data.ledger.read["changed since"].tolist() == [True]
-    assert f.data.cell(1, "f").came_from == ("p[gone].temp",)        # its input row, gone: said
+    assert f.data.cell(1, "f").sources == ("p[gone].temp",)        # its input row, gone: said
 
 
 def test_narrowed_like_the_data():

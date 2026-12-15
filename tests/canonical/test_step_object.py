@@ -106,7 +106,8 @@ def test_state_after_a_run_is_its_cells():
     assert s.grid["b"].tolist() == ["known", "failed", "known"]
     assert s.counts == {"b": {"known": 2, "failed": 1}}
     cell = s[1, "b"]
-    assert (cell.state, cell.why, cell.came_from) == ("failed", "ValueError: too hot", ("p[1].temp",))
+    assert (cell.state, cell.why, cell.sources) == ("failed", "ValueError: too hot", ("p[1].temp",))
+    assert cell.came_from["p"].sheet["temp"].tolist() == [30.0]
     failed = s.where("failed")
     assert failed[["row", "column", "why"]].values.tolist() == [[1, "b", "ValueError: too hot"]]
 

@@ -10,7 +10,7 @@ object whose knowledge sharpens (closure.md CL8), not a plan and a state."""
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import pandas as pd
@@ -36,15 +36,51 @@ class Call:
 
 @dataclass(frozen=True)
 class Cell:
-    """One cell: its state, why, the input cells it came from (each as
-    ``step[row].column``); from ``f.data.cell``, its value (a marker when
-    it has none to show) and the call that made it."""
+    """One cell: its state, why, its sources (the input cells it was made
+    from, each as ``step[row].column``); from ``f.data.cell``, its value (a
+    marker when it has none to show), the call that made it, and its
+    lineage: ``.came_from`` and ``.used_by``, by step (piece 8)."""
 
     state: str
     why: str | None
-    came_from: tuple[str, ...]
+    sources: tuple[str, ...]
     value: Any = None
     call: Call | None = None
+    _at: Any = field(default=None, compare=False, repr=False)     # (its data, row, column)
+
+    @property
+    def came_from(self) -> "Lineage":
+        """The cells it was made from, in earlier steps: one ``Data`` per step."""
+        data, row, column = self._lineage_at()
+        return data._lineage(back=True, only=(row, column))
+
+    @property
+    def used_by(self) -> "Lineage":
+        """The cells made from it, in later steps: one ``Data`` per step."""
+        data, row, column = self._lineage_at()
+        return data._lineage(back=False, only=(row, column))
+
+    def _lineage_at(self) -> tuple:
+        if self._at is None:
+            raise ValueError("this cell's lineage is read from f.data.cell(row, column)")
+        return self._at
+
+
+class Lineage(dict):
+    """``d.came_from`` / ``d.used_by``: for each step, the ``Data`` of the
+    cells involved (its rows and columns that hold them), in workflow order;
+    ``.cells``, the exact cells, each with the cells it maps to."""
+
+    def __init__(self, parts: dict, cells: tuple, gone: int = 0) -> None:
+        super().__init__(parts)
+        self.cells, self.gone = cells, gone
+
+    def __repr__(self) -> str:
+        lines = [f"{s}: rows {list(d._step.rows)}, columns {list(d._step.columns)}"
+                 for s, d in self.items()]
+        if self.gone:
+            lines.append(f"({self.gone} input cell{'s' if self.gone != 1 else ''} gone since)")
+        return "\n".join(lines) or "none"
 
 
 def selection(kernel: Any, pick: Any) -> tuple[Table | None, list[int], tuple[str, ...]]:
@@ -105,6 +141,75 @@ class Data:
         return out
 
     @property
+    def came_from(self) -> "Lineage":
+        """The cells these were made from, in earlier steps: one ``Data`` per
+        step, narrowed to the rows and columns holding them (piece 8)."""
+        return self._lineage(back=True)
+
+    @property
+    def used_by(self) -> "Lineage":
+        """The cells made from these, in later steps: one ``Data`` per step."""
+        return self._lineage(back=False)
+
+    def _lineage(self, back: bool, only: tuple | None = None) -> "Lineage":
+        """Read off what each cell recorded when it was made (its sources):
+        backwards, the sources of these cells; forwards, the later cells
+        whose sources include one of these. *only*: one cell (row, column)."""
+        v = self._view()
+        k = v._kernel
+        if not v._has_output:
+            return Lineage({}, ())
+        t = v._table
+        names = [only[1]] if only else list(v._names)
+        ids = [v._ids[only[0]]] if only else list(v._ids)
+        mine = {CellId(t.id, r, t.column_id(n)) for r in ids for n in names}
+        order = list(k._step_names)
+        here = order.index(self._step.step)
+        by_table = {}
+        for s in order:
+            st = k._table(s)
+            if st is not None:
+                by_table.setdefault(st.id, s)
+        found: dict[str, tuple[set, list]] = {}
+        pairs, gone = [], 0
+
+        def add(step: str, table: Any, cell: CellId) -> tuple:
+            rows, cols = found.setdefault(step, (set(), []))
+            number = table.row_number(cell.row)
+            name = table.name_of(cell.column)
+            rows.add(number)
+            if name not in cols:
+                cols.append(name)
+            return step, number, name
+
+        if back:
+            for c in sorted(mine, key=lambda c: (c.row, c.column)):
+                for src in t.came_from(c):
+                    step = by_table.get(src.table)
+                    table = k._table(step) if step is not None else None
+                    if table is None or src.row not in table.data.index:
+                        gone += 1
+                        continue
+                    pairs.append(((self._step.step, t.row_number(c.row), t.name_of(c.column)),
+                                  add(step, table, src)))
+        else:
+            for s in order[here + 1:]:
+                table = k._table(s)
+                if table is None:
+                    continue
+                for r in table.row_ids:
+                    for n in table.names:
+                        cell = CellId(table.id, r, table.column_id(n))
+                        for src in table.came_from(cell):
+                            if src in mine:
+                                pairs.append(((self._step.step, t.row_number(src.row),
+                                               t.name_of(src.column)), add(s, table, cell)))
+        handle = self._step.of
+        parts = {s: Data(type(self._step)(s, tuple(sorted(rows)), tuple(cols), handle))
+                 for s in order if s in found for rows, cols in [found[s]]}
+        return Lineage(parts, tuple(pairs), gone)
+
+    @property
     def ledger(self) -> "Ledger":
         """Everything about this data, as tables (view.Ledger)."""
         return Ledger(self)
@@ -132,7 +237,7 @@ class Data:
         expression = v._kernel._expression(self._step.step)
         tool = getattr(getattr(expression, "tool", None), "name", None)
         call = Call(tool, read, st.state, st.reason)
-        return Cell(st.state, st.reason, tuple(c for c, _ in read), value, call)
+        return Cell(st.state, st.reason, tuple(c for c, _ in read), value, call, (self, row, column))
 
     def where(self, state: str) -> "Data":
         """The rows of the selection holding a cell in *state*, as data."""
@@ -495,7 +600,7 @@ class State:
                 for i, s in enumerate(grid[c].tolist()):
                     if s == state:
                         cell = self[i, c]
-                        out.append((i, c, cell.why, cell.came_from))
+                        out.append((i, c, cell.why, cell.sources))
         return pd.DataFrame(out, columns=["row", "column", "why", "came_from"])
 
     def __getitem__(self, at: tuple[int, str]) -> Cell:
@@ -508,7 +613,8 @@ class State:
         t = self._table
         cell = CellId(t.id, self._ids[row], t.column_id(column))
         st = t.state(cell)
-        return Cell(st.state, st.reason, tuple(self._shown(c) for c in t.came_from(cell)))
+        return Cell(st.state, st.reason, tuple(self._shown(c) for c in t.came_from(cell)),
+                    _at=(Data(self._pick), row, column))
 
     def __repr__(self) -> str:
         head = f"{self._pick.step}: {self.step}" + (f" — {self.why}" if self.why else "")

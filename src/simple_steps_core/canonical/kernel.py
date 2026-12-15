@@ -418,7 +418,7 @@ class Kernel:
         for r in self._reads(step):
             if self._state(r).state == "invalid":
                 return StepState(name, "invalid", f"input {r!r} is invalid", problems=(Problem(
-                    "RI1", f"reads {r!r}, which is invalid", f"see why: w[{r!r}].state"),))
+                    "RI1", f"reads {r!r}, which is invalid", f"see why: w[{r!r}].status"),))
         pl = self._planned(name)
         if step.waits_for is not None and not pl.problems:      # D17: staged until its input runs
             return StepState(name, "staged", pl.warnings[0] if pl.warnings else None)
