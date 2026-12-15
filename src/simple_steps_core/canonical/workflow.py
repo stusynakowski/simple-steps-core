@@ -924,21 +924,21 @@ class Step(Pick):
     def state(self) -> Any:
         """Deprecated: ``.status`` for how the step is; its cells move to
         ``.data`` (direction.md piece 4). What is known about this selection
-        now (view.State)."""
+        now (data.State)."""
         import warnings
         warnings.warn("Step.state is deprecated: use .status (its cells move to .data)",
                       DeprecationWarning, stacklevel=2)
         return self._view()
 
     def _view(self) -> Any:
-        from .view import State
+        from .data import State
         return State(self.of._reader(), self)
 
     @property
     def data(self) -> Any:
-        """What the step made, for this selection (view.Data): ``.sheet``,
+        """What the step made, for this selection (data.Data): ``.sheet``,
         ``.block``, ``.cell(row, column)``, ``.where(state=…)``."""
-        from .view import Data
+        from .data import Data
         return Data(self)
 
     @property

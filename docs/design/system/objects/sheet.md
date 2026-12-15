@@ -32,7 +32,7 @@ its status, and its content.
 ## Today
 
 `w["f"].data` is a DataFrame of values only; no stored values or markers
-(`view.py`, partial).
+(`data.py`, partial).
 
 ## Open
 
