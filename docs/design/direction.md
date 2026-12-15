@@ -4,6 +4,47 @@
 fits in one sitting. Everything else under docs/ is reference, opened only
 when a piece below names it.*
 
+## 0. Status, 2026-12-15 (read this first)
+
+**The Python API is complete: `scripts/reference_probe.py` reads 54 ✓ of 54.**
+Pieces 1–8 below are built (2026-12-07 to 12-14, 24 commits on `core-handover`),
+each with its tests; decisions D46–D66 were made on the way (decisions.md). Every
+check is green: 1,980 tests, the tutorial, the probes, the 500-example stress test.
+
+**The app's examples are core's acceptance tests now** (D13, D61), in
+`tests/acceptance/`: basic, resource_kinds, the 10 saved fixtures, dummy_llm,
+orders (agent_demo without its agent), images, charts, mistakes (bad_examples).
+They found 8 bugs, all fixed. Thirteen tests are marked waiting (xfail), each
+saying on what: folds (D65), X1 (a plain call reading the workflow is a step),
+and the two owner questions below.
+
+**Next, in order** (each a piece as §3 says; the owner confirms behaviour in sessions):
+1. **Restructure** (pieces 9–10; D62, D63): one file per box of the tree
+   (`kernel.py` executes; `workflow.py`, `step.py`, `ledger.py` with the undo
+   chains, `data.py`, `store.py`), `Step.state` removed. No behaviour change;
+   the acceptance tests guard it.
+2. **Lazy runs** (D51, D58, D60, D65): a picked cell stays with its cell; only
+   new or changed cells are computed; `[-1]` is the last row now; folds
+   (reducers `f(acc, row…)`). The waiting reducer steps pass then.
+3. **The grammar items**: X1 (plain calls), plan.md pieces 2–3 (shape × type,
+   X2–X8), D52 (every refusal kept as `invalid`), D53 (drop as a drop), D54/D55
+   (`.to_dict()`, `.to_frame()`, `.each()`; fixes lightest first), piece 7
+   (unknowns shown), piece 10 (re-run only failed cells), labeling (D66).
+4. **Tidy**: the 3 handover ✗, 1.x leftovers in the docs.
+
+Then phases 6–9 (plan.md): **6** the app's interface, the UI's extras and the
+agent (an optional `simple_steps_core.agent`, its model a resource) →
+**2.0.0a1**, when the app starts moving over (D48); **7** storage on disk,
+cancel, progress; **8** the gate for the switch; **9** 2.0.0.
+
+**Open for the owner** (show each as a running session):
+- Labeling (D66): its name (`mod.label`?) and whether it replaces a column of
+  the same name (recommended: replace, said).
+- An int column with a gap reads as floats (`[1, null, 3]` → `1.0, nan, 3.0`):
+  pass whole floats to an `int` parameter as ints and a gap as `None`?
+  (recommended: yes; tests/acceptance/mistakes `nullable_column` waits on it).
+- O8, the methods model (choosing a run, pinning, comparing): the next model.
+
 ## 1. What we are building, in one breath
 
 Simple Steps is a spreadsheet for people who think in Python. A workflow is
