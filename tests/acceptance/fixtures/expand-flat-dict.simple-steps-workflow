@@ -1,0 +1,25 @@
+{
+  "format_version": 2,
+  "name": "Expand — Flat Dictionary",
+  "meta": {
+    "legacy_id": "expand-flat-dict"
+  },
+  "steps": [
+    {
+      "name": "step_var",
+      "expression": "{'name': 'alice', 'age': 30, 'active': True}",
+      "meta": {
+        "label": "Flat Dictionary",
+        "legacy_step_id": "step-var"
+      }
+    },
+    {
+      "name": "step_expand",
+      "expression": "expand_cell[mod.table()](wf[\"step_var\"])",
+      "meta": {
+        "label": "Expand to Row",
+        "legacy_step_id": "step-expand"
+      }
+    }
+  ]
+}

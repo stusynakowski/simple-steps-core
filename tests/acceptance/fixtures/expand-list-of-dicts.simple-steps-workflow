@@ -1,0 +1,25 @@
+{
+  "format_version": 2,
+  "name": "Expand — List of Flat Dicts",
+  "meta": {
+    "legacy_id": "expand-list-of-dicts"
+  },
+  "steps": [
+    {
+      "name": "step_var",
+      "expression": "[{'name': 'alice', 'score': 90}, {'name': 'bob', 'score': 75}, {'name': 'carol', 'score': 88}]",
+      "meta": {
+        "label": "List of Flat Dicts",
+        "legacy_step_id": "step-var"
+      }
+    },
+    {
+      "name": "step_expand",
+      "expression": "expand_cell[mod.table()](wf[\"step_var\"])",
+      "meta": {
+        "label": "Expand to Table",
+        "legacy_step_id": "step-expand"
+      }
+    }
+  ]
+}

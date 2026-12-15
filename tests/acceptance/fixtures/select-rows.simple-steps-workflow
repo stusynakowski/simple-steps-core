@@ -1,0 +1,25 @@
+{
+  "format_version": 2,
+  "name": "Select Rows",
+  "meta": {
+    "legacy_id": "select-rows"
+  },
+  "steps": [
+    {
+      "name": "step_table",
+      "expression": "make_table[mod.source()](rows='[{\"name\":\"alice\",\"score\":90,\"age\":30},{\"name\":\"bob\",\"score\":75,\"age\":25},{\"name\":\"carol\",\"score\":88,\"age\":28}]')",
+      "meta": {
+        "label": "Create Table",
+        "legacy_step_id": "step-table"
+      }
+    },
+    {
+      "name": "step_select_rows",
+      "expression": "identity[mod.select(rows=[0, 2])](wf[\"step_table\"])",
+      "meta": {
+        "label": "Select Rows",
+        "legacy_step_id": "step-select-rows"
+      }
+    }
+  ]
+}

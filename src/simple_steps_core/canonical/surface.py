@@ -851,6 +851,10 @@ class _SurfaceReader(_surface_reader_base()):
     def statement(self, node: Any) -> Any:
         import ast
         if not isinstance(node, ast.Call):
+            try:                                     # a value written as text (a number, text,
+                return ast.literal_eval(node)        # a list, a dict) is that value, as in
+            except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):   # Python (D38)
+                pass
             self.refuse(node, f"a step is a call: tool[…](…), a table verb, a combine or a method "
                               f"on a pick: found {self.describe(node)}")
         f = node.func

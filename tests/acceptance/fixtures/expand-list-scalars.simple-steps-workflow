@@ -1,0 +1,25 @@
+{
+  "format_version": 2,
+  "name": "Expand — List of Scalars",
+  "meta": {
+    "legacy_id": "expand-list-scalars"
+  },
+  "steps": [
+    {
+      "name": "step_var",
+      "expression": "[1, 2, 3, 4, 5]",
+      "meta": {
+        "label": "List of Integers",
+        "legacy_step_id": "step-var"
+      }
+    },
+    {
+      "name": "step_expand",
+      "expression": "expand_cell[mod.table()](wf[\"step_var\"])",
+      "meta": {
+        "label": "Expand to Rows",
+        "legacy_step_id": "step-expand"
+      }
+    }
+  ]
+}

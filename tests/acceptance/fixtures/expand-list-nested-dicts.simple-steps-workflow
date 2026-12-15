@@ -1,0 +1,25 @@
+{
+  "format_version": 2,
+  "name": "Expand — List of Nested Dicts",
+  "meta": {
+    "legacy_id": "expand-list-nested-dicts"
+  },
+  "steps": [
+    {
+      "name": "step_var",
+      "expression": "[{'name': 'alice', 'address': {'city': 'NYC', 'zip': '10001'}}, {'name': 'bob', 'address': {'city': 'LA', 'zip': '90001'}}, {'name': 'carol', 'address': {'city': 'Chicago', 'zip': '60601'}}]",
+      "meta": {
+        "label": "List of Nested Dicts",
+        "legacy_step_id": "step-var"
+      }
+    },
+    {
+      "name": "step_expand",
+      "expression": "expand_cell[mod.table()](wf[\"step_var\"])",
+      "meta": {
+        "label": "Flatten Nested Rows",
+        "legacy_step_id": "step-expand"
+      }
+    }
+  ]
+}

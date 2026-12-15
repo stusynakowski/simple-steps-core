@@ -1,0 +1,25 @@
+{
+  "format_version": 2,
+  "name": "Expand — Nested Dictionary",
+  "meta": {
+    "legacy_id": "expand-nested-dict"
+  },
+  "steps": [
+    {
+      "name": "step_var",
+      "expression": "{'user': {'name': 'alice', 'age': 30}, 'meta': {'version': 1, 'active': True}}",
+      "meta": {
+        "label": "Nested Dictionary",
+        "legacy_step_id": "step-var"
+      }
+    },
+    {
+      "name": "step_expand",
+      "expression": "expand_cell[mod.table()](wf[\"step_var\"])",
+      "meta": {
+        "label": "Flatten to Columns",
+        "legacy_step_id": "step-expand"
+      }
+    }
+  ]
+}
