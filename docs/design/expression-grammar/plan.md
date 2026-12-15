@@ -44,7 +44,7 @@ scope:
 
 | Phase | What | Built on |
 |---|---|---|
-| **6** | the app's interface: `k.check` and spans, `k.explore`, the messages and `handle()`, JSON Schema, snapshot and view, pages of cells with big ones as references, versioned edits, events, the lock → **2.0.0a1** | pieces 1–4 |
+| **6** | the app's interface: `k.check` and spans, `k.explore`, the messages and `handle()`, JSON Schema, snapshot and view, pages of cells with big ones as references, versioned edits, events, the lock; the UI's extras (`ui=`, `panel=`, `category=`, D64); **the agent** (owner, 2026-12-14: "an extra but important feature"): an optional `simple_steps_core.agent`, the model a resource the user defines (`w.define("copilot", OpenAICompatible, …, key=env(…))`), `w.propose(request, using=res[…])` reading the workflow and checking each change with `w.check`, nothing applied, and `p.apply()` recorded as by "agent", undoable; the app keeps its chat pane and sessions → **2.0.0a1**, the first version the app can move onto, feature by feature | pieces 1–4 |
 | **7** | running and storage: the run worker, cancel, progress, time limits; the ledger on disk (chunks, references, the memory limit, the list of data); lineage as Parquet (the 26 MB of JSON); streaming and folds for big data; cell types and media | piece 1 |
 | **8** | the core-asks probe ported to the new core: the gate | 6, 7 |
 | **9** | the switch: **2.0.0** | 8 |
