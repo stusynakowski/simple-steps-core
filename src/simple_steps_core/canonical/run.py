@@ -735,8 +735,10 @@ class _Runner:
             self.warnings.append(f"{len(items)} tables returned: each is a cell (owner, 2026-11-30)")
         else:
             frame = pd.DataFrame({self.step: [None]})
-            states = {(0, self.step): CellState("failed", f"{self.e.tool.name} returned "
-                                                          f"{type(o.value).__name__}, not a table")}
+            got = type(o.value).__name__                 # never silent: the fix said (commitment 8)
+            states = {(0, self.step): CellState("failed", f"{self.e.tool.name} returned {got}, not "
+                                                          f"a table; if it gives one value, declare "
+                                                          f"it: def {self.e.tool.name}(…) -> {got} (D59)")}
             keys = [("call",)]
         names = list(frame.columns)
         ids, next_row = assign_row_ids(keys, self.previous)

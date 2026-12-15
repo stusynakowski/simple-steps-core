@@ -36,6 +36,11 @@ examples = [
   "notebook>=7.6.0",
   "ipywidgets>=8.1.0"
 ]
+# the app's examples that need more than core (D61): their acceptance tests skip, said, without them
+example-tests = [
+  "pillow>=10",
+  "plotly>=5"
+]
 dev = [
   "pytest>=8.0",
   "hypothesis>=6.100",

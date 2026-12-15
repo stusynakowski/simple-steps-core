@@ -8,7 +8,7 @@ their numbers (D1, D2, …) are separate from these.*
 What each decision built is in [plan.md](plan.md); the model they add up to is
 [step.md](step.md); the conventions [rules.md](rules.md) §0.
 
-## The decisions (D0–D64)
+## The decisions (D0–D65)
 
 *First made on the app's asks (016,
 [core-asks/016-app-on-new-core.md](../core-asks/016-app-on-new-core.md)), then
@@ -80,6 +80,7 @@ through the cleanup and the model, 2026-12-01.*
 | D62 | **`Step.state` is removed in the restructure** (owner, 2026-12-14: "yes") | nothing outside this repo uses the new core yet (the app runs on 1.x), so the deprecated `.state` goes rather than staying a release: one way to ask how a step is, `.status`; its cells are `.data` |
 | D63 | **The new core's layout: one file per box of the tree** (owner, 2026-12-14: "yes unless you have better suggestions"; the undo chains in the ledger, not the kernel, suggested then) | `kernel.py` executes (parse, plan, run, save/load); `workflow.py` the steps, sections, notes, `w.run`, `w.undo`; `step.py` the step (name, identity, notes, expression, status, undo); `ledger.py` everything recorded (history, runs, the pointer, the undo chains, the tables); `data.py` what you see (Data, Cell, Lineage, markers); `store.py` the data manager. The language (reading text, the plan, running a call) in its own files beside them; 1.x untouched until the app moves. Pieces 9–10 |
 | D64 | **`@simple_step_tool(category=…)` is accepted, optional** (owner, 2026-12-14: "category is optional but yes; UI will be an extra we will need to add later, on the dev plan"; found porting the app's examples, every one of which uses it) | carried with the UI's notes under `extras["simple_steps.ui"]`, beside `ui=`, unchecked and never part of a run key; the app's tools work as written. What the UI does with these extras is phase 6's (the app's interface), on the plan |
+| D65 | **Folds come with lazy runs, not phase 7** (owner, 2026-12-14: "I would like those as I could use the testing") | a reducer, `f(acc, row…)` called once per row with the value so far (`sum_totals`, `film_strip`, `bar_chart` in the app's examples; `collapse(by=…, initial=…)` in the old engine), is built with D51 and D58: the same per-cell bookkeeping. The ported examples' three reducer steps, marked waiting today, then pass |
 | D13 | **The app's examples are core's acceptance tests** (owner: "start with the basic python examples… the workflow should be just the minimum script… one line defines the necessary step") | `tests/acceptance/<example>/`: the tools, the saved workflow in the new syntax, its Python twin (one line per step, nothing redundant), run three ways that must agree (Python, text, saved and loaded; the API's `handle` when it exists) and against the old engine running the app's formula |
 
 ## Carried from the old engine
