@@ -4,7 +4,7 @@
 fits in one sitting. Everything else under docs/ is reference, opened only
 when a piece below names it.*
 
-## 0. Status, 2026-12-15 (read this first)
+## 0. Status, 2026-12-15, evening (read this first)
 
 **The Python API is complete: `scripts/reference_probe.py` reads 54 ✓ of 54.**
 Pieces 1–8 below are built (2026-12-07 to 12-14, 24 commits on `core-handover`),
@@ -18,11 +18,22 @@ They found 8 bugs, all fixed. Thirteen tests are marked waiting (xfail), each
 saying on what: folds (D65), X1 (a plain call reading the workflow is a step),
 and the two owner questions below.
 
+**The layout is one file per box of the tree** (D63, 2026-12-15, five commits):
+`step.py` (Step, Expression, Status), `data.py` (Data, Cell, Lineage, the
+view they read), `ledger.py` (the Ledger tables, history, one `Chain` for every
+undo chain, a step's and the workflow's), `store.py` (Record, Store,
+MemoryStore), `view.py` (Ran, Check, Section); `kernel.py` and `workflow.py`
+under 1,000 lines each. **D62 is built**: `Step.state` and the kernel's
+`StepState` are gone; `f.run()`, `f.refresh()`, `f.clear()` return the
+`Status`, as reference.md says (`w["f"].run() == "completed"`).
+
 **Next, in order** (each a piece as §3 says; the owner confirms behaviour in sessions):
-1. **Restructure** (pieces 9–10; D62, D63): one file per box of the tree
-   (`kernel.py` executes; `workflow.py`, `step.py`, `ledger.py` with the undo
-   chains, `data.py`, `store.py`), `Step.state` removed. No behaviour change;
-   the acceptance tests guard it.
+1. **The rest of pieces 9–10**: the layout moved code, it didn't yet change
+   who owns what. Still to do: one `Ledger` per step *owning* its history,
+   runs and pointer (today it reads them off the workflow's log and the
+   kernel's store), tested with a fake kernel; the data manager holding values
+   by id (piece 10). Done when `test_boundaries.py`'s list shrinks (16 pairs
+   today; `kernel`↔`workflow` and `kernel`↔`saving` are the ones in this box).
 2. **Lazy runs** (D51, D58, D60, D65): a picked cell stays with its cell; only
    new or changed cells are computed; `[-1]` is the last row now; folds
    (reducers `f(acc, row…)`). The waiting reducer steps pass then.
