@@ -615,6 +615,21 @@ def _shown(p: Pick) -> str:
 
 # ── the verbs ───────────────────────────────────────────────────────────────
 
+def _returns_a_value(tool: Tool) -> bool:
+    """Whether *tool* is declared to return something that is never a table
+    (``-> str``, ``-> int``); not when undeclared, nor a union with one."""
+    import typing
+    r = tool.returns
+    if r is None:
+        return False
+    parts = typing.get_args(r) if typing.get_origin(r) in (typing.Union, getattr(__import__("types"), "UnionType", None)) else (r,)
+    return not any(getattr(p, "__name__", None) in ("DataFrame", "Table") for p in parts)
+
+
+def _type_name(t: Any) -> str:
+    return getattr(t, "__name__", None) or str(t)
+
+
 def _verb(verb: Verb | None, tool: Tool, bindings: dict, schemas: Mapping[str, Schema],
           said: list, problems: list) -> tuple[list, dict] | None:
     if verb is None:
@@ -635,7 +650,11 @@ def _verb(verb: Verb | None, tool: Tool, bindings: dict, schemas: Mapping[str, S
         of = list(dict(verb.args).get("__of__") or [k for k, _ in verb.args if k != "__of__"])
         nests = [mod.input.nest(n, over="all") for n, s in bindings.items() if isinstance(s, Pick)]
         return nests + [mod.calls.each_combination(of)], bindings
-    if verb.name == "source":                        # one call, its table the step's
+    if verb.name == "source":                        # one call, its table the step's; a tool
+        if _returns_a_value(tool):                   # declared to return a value, never a table:
+            said.append(f"{tool.name} returns {_type_name(tool.returns)}, not a table: "
+                        f"one cell (D41)")           # one cell
+            return [mod.calls.once()], bindings
         return [mod.calls.once(), mod.output.unnest(into="table")], bindings
     if verb.name == "pipe":                          # the whole table to the tool, its table back
         nests = [mod.input.nest(n, over="all", form="table")

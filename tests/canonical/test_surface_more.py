@@ -177,8 +177,9 @@ def test_a_returned_table_needs_one_call_and_must_be_a_table():
     def not_table() -> int:
         return 3
     k = Kernel(tools=[not_table])
-    k.workflow["x"] = Tool.of(not_table)[mod.source()]()
-    assert k._run("x").state == "failed"
+    k.workflow["x"] = Tool.of(not_table)[mod.source()]()       # a value: one cell (D59)
+    assert k._run("x").state == "completed" and k._table("x").frame()["x"].tolist() == [3]
+    assert "not a table: one cell" in k.workflow["x"].expression.said[0]
     o = run(Tool.of(double)[mod.calls.each_row(), mod.output.unnest(into="table")](t=Pick("p", columns="t")),
             {"p": Table.of(P, id="P")}, "s")
     assert o.problems[0].condition == "UT1"
