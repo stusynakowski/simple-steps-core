@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Callable, Iterable
 from .components import Expression, Literal, Pick, Tool, core, mod
 from .conditions import Problem
 from .ledger import Chain
+from .step import Step
 
 if TYPE_CHECKING:                       # annotations only: the workflow imports no pandas
     from .table import Held, Table
@@ -80,7 +81,7 @@ class Workflow:
     def steps(self) -> tuple[str, ...]:
         return tuple(self._steps)
 
-    def __getitem__(self, name: str) -> "Step":
+    def __getitem__(self, name: str) -> Step:
         """``w["d"]``: a step handle (owner, 2026-12-01, D31, D32): run it,
         read its state, table and text; and a pick of it, as ``wf["d"]`` is,
         within this workflow only."""
@@ -391,13 +392,14 @@ class Workflow:
         a failure (D50): a step reading a failed one runs on the cells that
         worked, one reading an invalid one can't run. What came of each,
         and why for each that didn't complete (view.Ran)."""
-        from .view import Ran, Status
+        from .step import Status
+        from .view import Ran
         for name in self.steps:
             self.kernel._run(name)
         reader = self._reader()
         return Ran(tuple(Status.of(reader, n) for n in self.steps))
 
-    def at(self, position: int) -> "Step":
+    def at(self, position: int) -> Step:
         """The step at *position* in the workflow's order: ``w.at(0)``."""
         names = self.steps
         if not isinstance(position, int) or not -len(names) <= position < len(names):
@@ -472,7 +474,7 @@ class Workflow:
         (identity.md §2). Runs nothing."""
         if not isinstance(name, str) or not name.isidentifier():
             raise ValueError(f"a step's name is a Python name, not {name!r}")
-        from .view import Expression
+        from .step import Expression
         if isinstance(value, Expression):          # a copy of another step's: its canonical text
             value = value.text
         written = _written(value)
@@ -836,126 +838,6 @@ def _inline_data(value: Any) -> Any:
     return pd.DataFrame(json.loads(data.value))
 
 
-@dataclass(frozen=True)
-class Step(Pick):
-    """``w["f"]``: a step of its workflow (D31, D39; step.md), and a pick of
-    it (D32): inside an expression, the reference to its cells; asked
-    anything, the step. One member per concern, each read when asked:
-    ``.expression`` what it does, ``.status`` how it is now, ``.data``
-    the values it made, ``.history`` what happened to it, and ``.run()``.
-    Narrowed, ``w["f"][0:2]["x"]``, it is still the step, for those cells."""
-
-    def run(self) -> Any:
-        """Run what it reads that isn't current, then it (unless its current
-        output is kept already); its state after."""
-        self.of.kernel._run(self.step)
-        return self._view()
-
-    def clear(self) -> Any:
-        """Hide every output kept for it, and drop any refusal kept from
-        running it; run nothing. It is staged again, its readers stale; undo
-        shows what it hid (D44). The whole step's, whatever the selection."""
-        self.of.kernel._clear(self.step)
-        return self._view()
-
-    def refresh(self) -> Any:
-        """Clear it, then run it: the tool is called again even though nothing
-        in its recipe changed (a source whose world changed: a database, an
-        API, a file replaced in place; a tool that isn't deterministic)."""
-        self.of.kernel._refresh(self.step)
-        return self._view()
-
-    def undo(self) -> Any:
-        """The sheet as it was before its latest change not yet undone (D44):
-        an expression set, data edited, a run, a refresh, a clear. A run
-        undone stays kept: redo shows it again, nothing re-run. With nothing
-        to undo, nothing happens (D56). Its status after."""
-        self.of.kernel._undo(self.step)
-        return self.status
-
-    def redo(self) -> Any:
-        """The latest change undone, applied again, until a new change; with
-        nothing to redo, nothing happens. Its status after."""
-        self.of.kernel._redo(self.step)
-        return self.status
-
-    @property
-    def name(self) -> str:
-        """The step's name: the label its identity goes by (D44); ``wf[name]``
-        in an expression, the key in the workflow. Changed by ``w.rename``."""
-        return self.step
-
-    @property
-    def identity(self) -> str:
-        """The step itself (D44): given when it was added, never reused, the
-        same through every rename. Its history and runs are filed by it."""
-        return self.of._step(self.step).identity
-
-    @property
-    def notes(self) -> str:
-        """Your markdown about the step: saved with it, followed through a
-        rename, never part of what it runs. Setting it is a recorded change."""
-        return self.of._step(self.step).notes
-
-    @property
-    def expression(self) -> Any:
-        """What the step does (view.Expression): as written, its canonical
-        text, what was said opening it, its tool, modifiers and arguments,
-        the steps it reads."""
-        from .view import Expression
-        w, reader = self.of, self.of._reader()
-        written = next((e.written for e in reversed(w._log) if e.step == self.step and e.written),
-                       None)
-        step = w._step(self.step)
-        return Expression(self.step, reader._expression(self.step), reader._text(self.step),
-                          written, w._said(self.step), tuple(reader._reads(step)))
-
-    @property
-    def status(self) -> Any:
-        """How the step is now (view.Status): one word that compares equal to
-        itself, with ``.why``, ``.problems`` and ``.warnings``."""
-        from .view import Status
-        return Status.of(self.of._reader(), self.step)
-
-    @property
-    def state(self) -> Any:
-        """Deprecated: ``.status`` for how the step is; its cells move to
-        ``.data`` (direction.md piece 4). What is known about this selection
-        now (data.State)."""
-        import warnings
-        warnings.warn("Step.state is deprecated: use .status (its cells move to .data)",
-                      DeprecationWarning, stacklevel=2)
-        return self._view()
-
-    def _view(self) -> Any:
-        from .data import State
-        return State(self.of._reader(), self)
-
-    @property
-    def data(self) -> Any:
-        """What the step made, for this selection (data.Data): ``.sheet``,
-        ``.block``, ``.cell(row, column)``, ``.where(state=…)``."""
-        from .data import Data
-        return Data(self)
-
-    @property
-    def history(self) -> tuple:
-        """What happened to this step, in order: each change to it (the
-        workflow's log) and each output kept for it (the kernel's store)."""
-        from .ledger import history
-        return history(self.of, self.step)
-
-
-def _step_setattr(self: Step, attr: str, value: Any, _frozen=Step.__setattr__) -> None:
-    """``w["f"].notes = …`` is a change to the step; every other attribute
-    of a step handle stays read-only (it's an address)."""
-    if attr == "notes":
-        self.of._set_notes(self.step, value)
-    else:
-        _frozen(self, attr, value)
-
-
-Step.__setattr__ = _step_setattr       # a frozen dataclass can't define its own
 
 
 def _foreign_pick(value: Any, workflow: Workflow, seen: int = 0) -> Pick | None:

@@ -131,8 +131,7 @@ class Ledger:
                          cells - sum(n for s, n in states.items() if s != "known"),
                          states.get("failed", 0), states.get("blocked", 0)))
         if shown is None:
-            from .view import Status
-            status = Status.of(k, name)
+            status = self._data._step.status
             rows.append(("plan", False, status.why if status == "stale" else None,
                          None, None, None, None, None, None))
         out = pd.DataFrame(rows, columns=["run", "current", "stale because", "when", "took",
