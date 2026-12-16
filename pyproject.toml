@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "simple-steps-core"
-version = "2.0.0.dev1"
+version = "2.0.0.dev2"
 description = "The grid model behind Simple Steps: tools, steps and workflows you can run from a Python session"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -29,6 +29,8 @@ classifiers = [
 dependencies = [
   "pandas>=2.0",
   "pyarrow>=14",
+  "numpy>=1.26",
+  "pillow>=10",
 ]
 
 [project.optional-dependencies]
@@ -38,7 +40,6 @@ examples = [
 ]
 # the app's examples that need more than core (D61): their acceptance tests skip, said, without them
 example-tests = [
-  "pillow>=10",
   "plotly>=5"
 ]
 dev = [
