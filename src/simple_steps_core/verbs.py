@@ -948,15 +948,9 @@ def grid(value: Any) -> Output:
     )
     # F1 (owner, 2026-11-24): a gap in data you give is absent, "no value".
     out.mark_absent(gap_cells(frame))
-    # F2: a column keeps its dtype; one that may be integers written as
-    # floats is said, never changed.
-    floats = whole_float_gaps(frame)
+    # F2: a column keeps its dtype, never changed. Whole floats with gaps need
+    # no warning: an int parameter takes each value as it is (D68).
     out.meta["warnings"] = list(renamed)            # tidy.md C2: names suffixed, said
-    if floats:
-        out.meta["warnings"] += [
-            f"{', '.join(floats)} {'is' if len(floats) == 1 else 'are'} float, holding only "
-            f"whole numbers and gaps: if {'these are' if len(floats) == 1 else 'they are'} "
-            f"integers, give the column as Int64, or convert it (to=int)"]
     return out
 
 
@@ -1551,7 +1545,6 @@ from .output import (  # noqa: E402
     _str_columns,
     _tidy_columns,
     gap_cells,
-    whole_float_gaps,
     widen_field_names,
     _typed,
     _upstream_failures,

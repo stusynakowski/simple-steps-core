@@ -419,7 +419,7 @@ def _normalize_missing(frame: pd.DataFrame) -> pd.DataFrame:
     2026-11-24): its type is never worked out from its values. A ``float64``
     column holding only whole numbers and gaps stays float; it used to become
     ``Int64`` (008 C14), so adding one ``37.5`` flipped the column's type.
-    :func:`whole_float_gaps` names such columns, for a warning.
+    An ``int`` parameter takes each whole value as an int instead (D68).
     """
     out = None
     for column in frame.columns:
@@ -435,22 +435,6 @@ def _normalize_missing(frame: pd.DataFrame) -> pd.DataFrame:
         out = frame.copy() if out is None else out
         out[column] = series.where(~missing, None)
     return frame if out is None else out
-
-
-def whole_float_gaps(frame: pd.DataFrame) -> list[str]:
-    """The ``float64`` columns that hold only whole numbers and at least one
-    gap: perhaps integers that pandas wrote as floats, to be said, never
-    changed (F2)."""
-    found = []
-    for column in frame.columns:
-        series = frame[column]
-        if series.dtype != np.float64:
-            continue
-        missing = series.isna()
-        present = series[~missing]
-        if missing.any() and len(present) and bool((present % 1 == 0).all()):
-            found.append(str(column))
-    return found
 
 
 def gap_cells(frame: pd.DataFrame) -> dict:

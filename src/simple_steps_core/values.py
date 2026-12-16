@@ -545,6 +545,13 @@ def _column_fits(series: pd.Series, annotation: Any) -> bool | None:
     if origin is bool:
         return kind == "b"
     if origin is int:
+        if kind == "f":
+            # D68: a value is passed by what it is, not by how pandas stores
+            # it. A float column whose present values are all whole (pandas'
+            # spelling of integers with a gap) fits; one holding a fraction
+            # is left to its cells, each failing on its own (never rounded).
+            present = series.dropna()
+            return True if bool((present % 1 == 0).all()) else None
         return kind in "iu"
     if origin is float:
         return kind in "iufc"                        # an int column fits a float

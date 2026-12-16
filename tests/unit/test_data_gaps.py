@@ -6,8 +6,14 @@ F1 (owner, 2026-11-24, "B"): every gap written into a data step (``NaN``,
 
 F2 (owner, 2026-11-24): **a column's type is its dtype, as given**, never
 worked out from its values. A float column holding only whole numbers and
-gaps stays float (it used to become ``Int64``: 008 C14), and a warning says
-how to make it integers, without changing anything.
+gaps stays float (it used to become ``Int64``: 008 C14).
+
+D68 (owner, 2026-12-15: "the policy that makes the best long term decision"):
+**a value is passed by what it is, not by how pandas stored it.** A whole
+float given to an ``int`` parameter is that int, a gap is ``None`` where the
+parameter takes ``None``, a fraction fails its cell (never rounded), an int
+given to a ``float`` parameter is the int (it already is one: PEP 484), and a
+bool is never a number.
 """
 
 from __future__ import annotations
@@ -126,11 +132,10 @@ def test_a_float_column_of_whole_numbers_and_gaps_stays_float():
     assert isinstance(k.cell("d", 0, "t")["value"], float)
 
 
-def test_it_is_warned_with_the_way_to_make_it_integers():
+def test_it_isnt_warned_an_int_parameter_takes_it_as_it_is():
     k = Kernel(Catalog(tools=[]))
     k["d"] = pd.DataFrame({"t": [37.0, None, 38.0]})
-    messages = [w for w in k.step("d").warnings]
-    assert any("t" in m and "Int64" in m for m in messages)
+    assert not k.step("d").warnings                       # D68: nothing to fix
 
 
 def test_a_declared_nullable_float_column_stays_float():
@@ -162,3 +167,74 @@ def test_a_tool_gets_the_float_not_an_int():
     k.run("m")
     assert seen == [None, 5.0]
     assert isinstance(seen[1], float)
+
+
+# ── D68: a value is passed by what it is ───────────────────────────────────
+@tool
+def add_one_or_zero(n: int | None) -> int:
+    assert n is None or type(n) is int, repr(n)
+    return 0 if n is None else n + 1
+
+
+@tool
+def add_one(n: int) -> int:
+    assert type(n) is int, repr(n)
+    return n + 1
+
+
+@tool
+def half(x: float) -> float:
+    assert type(x) is int, repr(x)                       # as it is: an int is a float
+    return x / 2
+
+
+def d68(**frames):
+    k = Kernel(Catalog(tools=[add_one_or_zero, add_one, half]))
+    for name, frame in frames.items():
+        k[name] = frame
+    return k
+
+
+def test_whole_numbers_and_a_gap_reach_int_or_none_as_ints_and_none():
+    k = d68(gappy=pd.DataFrame({"n": [1, None, 3]}))
+    k["a"] = add_one_or_zero[mod.map()](wf["gappy"])
+    assert not k.step("a").problems
+    k.run("a")
+    assert list(k.step("a").output.data["a"]) == [2, 0, 4]
+
+
+def test_a_whole_float_reaches_int_as_an_int():
+    k = d68(whole=pd.DataFrame({"n": [1.0, 2.0]}))
+    k["b"] = add_one[mod.map()](wf["whole"])
+    k.run("b")
+    assert list(k.step("b").output.data["b"]) == [2, 3]
+
+
+def test_a_fraction_fails_its_cell_never_rounded_the_others_run():
+    k = d68(frac=pd.DataFrame({"n": [1.0, 1.5, 3.0]}))
+    k["c"] = add_one[mod.map()](wf["frac"])
+    assert not k.step("c").problems                       # decided by each cell
+    k.run("c")
+    assert list(k.step("c").output.states["c"].astype(str)) == ["known", "failed", "known"]
+    assert "1.5 is not a whole number" in k.cell("c", 1, "c")["error"]
+
+
+def test_a_gap_to_an_int_that_takes_no_none_is_refused_naming_the_fix():
+    k = d68(gappy=pd.DataFrame({"n": [1, None, 3]}))
+    k["d"] = add_one[mod.map()](wf["gappy"])
+    assert k.step("d").problems == (
+        "gappy.n can be None, but add_one() takes n: int; accept int | None, "
+        "or filter the Nones first",)
+
+
+def test_an_int_reaches_float_as_it_is():
+    k = d68(ints=pd.DataFrame({"x": [2, 3]}))
+    k["e"] = half[mod.map()](wf["ints"])
+    k.run("e")
+    assert list(k.step("e").output.data["e"]) == [1.0, 1.5]
+
+
+def test_a_bool_is_never_a_number():
+    k = d68(flags=pd.DataFrame({"n": [True, False]}))
+    k["f"] = add_one[mod.map()](wf["flags"])
+    assert k.step("f").problems == ("add_one() declares n: int, but 'flags' has n as bool",)

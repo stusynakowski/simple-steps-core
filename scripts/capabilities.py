@@ -67,7 +67,7 @@ def _():
     return " 0 ✗" in out
 
 
-@can("api", "1.x beside it, unchanged: `from simple_steps_core import Kernel` is still 1.x's")
+@can("api", "1.x beside it: `from simple_steps_core import Kernel` is 1.x's (not unchanged since v1.0.3: the app's tests check each pin)")
 def _():
     return simple_steps_core.Kernel.__module__ == "simple_steps_core.kernel"
 

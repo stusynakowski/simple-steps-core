@@ -319,6 +319,36 @@ class _FromRow:
 FROM_ROW = _FromRow()
 
 
+def _int_parameters(fn: Callable, parameters: Any) -> set[str]:
+    """The parameters *fn* declares as ``int`` (or ``int | None``), never
+    ``bool``: the ones a whole float is passed to as an int (D68). A
+    ``float`` parameter needs nothing: an int already is one (PEP 484)."""
+    import typing
+    from .values import _optional_parts
+    try:
+        hints = typing.get_type_hints(fn)
+    except Exception:                                # unresolvable: what's written
+        hints = {n: p.annotation for n, p in parameters.items()}
+    return {n for n in parameters
+            if _optional_parts(hints.get(n, inspect.Parameter.empty))[1] is int}
+
+
+def _as_int(name: str, value: Any) -> Any:
+    """D68: a value given to an ``int`` parameter as it is, not as pandas
+    stored it. A whole float (``3.0``, pandas' spelling of an integer in a
+    column with a gap) is the int ``3``; a float with a fraction fails its
+    cell, never rounded; anything else is passed as it is."""
+    import numpy as np
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (float, np.floating)):
+        return value
+    if value != value:                               # NaN: a gap is None (008 C14)
+        return None
+    if float(value).is_integer():
+        return int(value)
+    raise ValueError(f"{name} takes an int, and {value!r} is not a whole number "
+                     f"(a value is never rounded): accept float, or convert it first")
+
+
 def _d_apply(fn: Callable, **literals) -> Callable:
     """Innermost decoration: hand the tool the columns it actually asked for.
 
@@ -359,6 +389,7 @@ def _d_apply(fn: Callable, **literals) -> Callable:
     wants_everything = any(p.kind is inspect.Parameter.VAR_KEYWORD
                            for p in parameters.values())
     declared = set(parameters)
+    whole = _int_parameters(fn, parameters)
 
     def run(*args):
         *leading, row = args
@@ -378,6 +409,8 @@ def _d_apply(fn: Callable, **literals) -> Callable:
                 del bound[k]
             else:
                 bound[k] = None
+        for k in whole.intersection(bound):
+            bound[k] = _as_int(k, bound[k])
         return fn(*leading, **bound)
 
     run.__name__ = f"apply({getattr(fn, '__name__', 'fn')})"

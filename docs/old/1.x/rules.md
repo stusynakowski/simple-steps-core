@@ -91,8 +91,10 @@ says so); `undecided=` chooses either.
 an integer, `2` isn't `True`, a huge integer isn't a float; `"2.0"` is 2,
 `"yes"` is `True`, and a list becomes text as JSON.
 **A column keeps its type as you gave it**: a float column holding
-whole numbers and gaps stays float, and you're told to give it as `Int64`
-(or convert it) if it's integers. Core never tidies your data and never
+whole numbers and gaps stays float. **A value reaches a function as what it
+is** (D68): to an `int` parameter, `3.0` is `3` and a gap is `None` (if it
+takes `None`), while `1.5` fails its cell; to a `float` parameter, `2` is
+passed as it is (an int is a float); a bool is never a number. Core never tidies your data and never
 matches rows by position.
 
 **10. A pick keeps its row.** `wf["p"][1]` picks Ben; insert a row above
