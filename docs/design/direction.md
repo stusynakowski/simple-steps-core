@@ -27,6 +27,13 @@ under 1,000 lines each. **D62 is built**: `Step.state` and the kernel's
 `StepState` are gone; `f.run()`, `f.refresh()`, `f.clear()` return the
 `Status`, as reference.md says (`w["f"].run() == "completed"`).
 
+**Dev pins for the app** (owner, 2026-12-15): `v2.0.0.dev1` is tagged at the
+end of the restructure, for the app's `core-2.0-a1` branch to integrate and
+test against (no contract; `2.0.0a1` stays the first). A new `.devN` only at
+the end of an item below, every check green, the stress run too if behaviour
+changed; the version set to it and `scripts/capabilities.py`'s output in the
+tag's message. Never halfway through an item.
+
 **Next, in order** (each a piece as §3 says; the owner confirms behaviour in sessions):
 1. **The rest of pieces 9–10**: the layout moved code, it didn't yet change
    who owns what. Still to do: one `Ledger` per step *owning* its history,
