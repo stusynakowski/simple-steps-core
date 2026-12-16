@@ -34,6 +34,7 @@ from collections.abc import Callable, Iterable, Mapping
 from types import MappingProxyType
 from typing import Any
 
+from ..planned import is_stub, say
 from .components import (CLASSES, CORE_TOOLS, Expression, Group, Literal, Modifier, Pick,
                          Resource, Tool, Window, core, mod)
 
@@ -231,6 +232,8 @@ class _Reader:
             self.refuse(node, "a modifier's arguments are written one by one, never **spread")
         try:
             make = getattr(getattr(mod, cls), word)
+            if is_stub(make):                                  # planned: refused, saying so
+                self.refuse(node, say(is_stub(make)))
             return make(*[self.value(a) for a in node.args],
                         **{kw.arg: self.value(kw.value) for kw in node.keywords})
         except (AttributeError, TypeError) as e:

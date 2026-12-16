@@ -143,7 +143,9 @@ def _():
 # ── the app's interface (phase 6) ───────────────────────────────────────────
 @can("app", "one message interface for the app: k.handle(message) (phase 6, 2.0.0a1)")
 def _():
-    return hasattr(Kernel(tools=[to_f]), "handle")
+    from simple_steps_core import planned
+    found = getattr(Kernel(tools=[to_f]), "handle", None)
+    return found is not None and planned.is_stub(found) is None      # a stub isn't built
 
 
 def main() -> None:
@@ -161,6 +163,11 @@ def main() -> None:
         done += ok
         print(f"    {'✓' if ok else '✗'} {what}")
     print(f"\n{done} ✓   {len(ROWS) - done} ✗   of {len(ROWS)}")
+    from simple_steps_core import planned
+    print("\n  planned, not built yet (simple_steps_core.planned; is_built(name)):")
+    for f in planned.planned():
+        where = "stub in place" if f.stub else "listed"
+        print(f"    · {f.name}: {f.what} [{f.decided}; {f.arrives}; {where}]")
 
 
 if __name__ == "__main__":

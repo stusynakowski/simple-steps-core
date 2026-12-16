@@ -34,6 +34,14 @@ the end of an item below, every check green, the stress run too if behaviour
 changed; the version set to it and `scripts/capabilities.py`'s output in the
 tag's message. Never halfway through an item.
 
+**Planned features say so** (owner, 2026-12-15): `simple_steps_core/planned.py`
+lists what core means to build, each with its decision and the piece that
+brings it. A decided name has a stub where it will live (`k.handle`,
+`mod.label`, `.to_dict()`, …) that stops with `NotBuiltYet`, in Python and
+in a step's text; an undecided one is listed only. `planned.is_built(name)`
+for the app. Building a feature: mark it built and remove its stub in the same
+commit (`tests/canonical/test_planned.py` fails otherwise).
+
 **Next, in order** (each a piece as §3 says; the owner confirms behaviour in sessions):
 1. **The rest of pieces 9–10**: the layout moved code, it didn't yet change
    who owns what. Still to do: one `Ledger` per step *owning* its history,

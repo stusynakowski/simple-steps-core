@@ -40,6 +40,7 @@ from typing import Any
 import pandas as pd
 
 from .components import Expression, Group, Literal, Modifier, Pick, Tool, mod
+from ..planned import stub as _planned
 from .conditions import Problem
 from .ledger import Chain
 from .step import Status
@@ -88,6 +89,9 @@ from .workflow import INLINE_CELLS, Workflow, _Step, _inline_data, _load, inline
 class Kernel:
     """One live workflow: its catalog of tools, its resources, its steps in
     order, and the store of their outputs."""
+
+    #: planned (simple_steps_core.planned): the app's message interface, phase 6
+    handle = _planned("k.handle")
 
     def __init__(self, workflow: Workflow | None = None, *, tools: Iterable[Any] = (),
                  resources: Iterable[type] = (), loaded: Any = None,

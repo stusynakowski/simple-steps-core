@@ -34,6 +34,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..planned import FEATURES, is_stub, say, stub as _planned
 from .components import Expression, Literal, Modifier, Pick, Resource, Tool, mod, source
 from .conditions import Problem
 from .types import Schema
@@ -290,6 +291,8 @@ class _Verbs:
         if name.startswith("_"):
             raise AttributeError(name)
         if name not in VERBS:
+            if f"mod.{name}" in FEATURES:                      # planned: says so when called
+                return _planned(f"mod.{name}")
             raise AttributeError(f"no shorthand {name!r}: they are {', '.join(VERBS)}")
 
         def make(*names: Any, **settings: Any) -> Verb:
@@ -830,7 +833,7 @@ def _table(w: TableWritten, schemas: Mapping[str, Schema], said: list, problems:
 FUNCTIONS = {"join": join, "stack": stack, "zip_": zip_, "cross": cross, "load_table": load_table,
              "pivot": pivot, "melt": melt, "unpivot": unpivot, "fill": fill, "copy": copy}
 #: the methods on picks
-PICK_METHODS = frozenset({"tolist", *METHODS})
+PICK_METHODS = frozenset({"tolist", *METHODS, "to_dict", "to_frame", "each"})   # the last planned (D54)
 
 
 def read(text: str, tools: Any = ()) -> Any:
@@ -917,6 +920,8 @@ class _SurfaceReader(_surface_reader_base()):
     def called(self, node: Any, fn: Any) -> Any:
         """*fn* called with *node*'s arguments, each read as a value; what
         Python would refuse, refused here, naming where."""
+        if is_stub(fn):                                        # planned: refused, saying so
+            self.refuse(node, say(is_stub(fn)))
         if any(kw.arg is None for kw in node.keywords) or any(
                 type(a).__name__ == "Starred" for a in node.args):
             self.refuse(node, "arguments are written one by one, never * or ** spread")

@@ -28,6 +28,7 @@ import typing
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Callable
+from ..planned import FEATURES, stub as _planned
 
 # ── modifiers ───────────────────────────────────────────────────────────────
 
@@ -142,6 +143,8 @@ class _ClassWords:
         if word.startswith("_"):
             raise AttributeError(word)
         if word not in WORDS[cls]:
+            if f"mod.{cls}.{word}" in FEATURES:                # planned: says so when called
+                return _planned(f"mod.{cls}.{word}")
             raise AttributeError(f"mod.{cls} has no {word!r}: it has {', '.join(WORDS[cls])}")
         allowed = WORDS[cls][word]
 
@@ -285,6 +288,11 @@ class Pick:
     __mod__ = __rmod__ = __pow__ = __rpow__ = __neg__ = __pos__ = __abs__ = _not_computed
 
     # ── methods on picks: the surface (roadmap phase 4; grammar.md §5) ──────
+    #: planned (simple_steps_core.planned, D54): how else a pick arrives
+    to_dict = _planned(".to_dict()")
+    to_frame = _planned(".to_frame()")
+    each = _planned(".each()")
+
     def tolist(self, by: Any = None, window: int | None = None) -> Any:
         """``wf["p"]["y"].tolist()``: this argument's cells as one list, of
         every row; ``by="k"``, of the row's group; ``window=n``, of the *n*

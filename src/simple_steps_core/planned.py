@@ -1,0 +1,108 @@
+"""What core means to build and hasn't yet: one list, said the same way
+everywhere (owner, 2026-12-15: "a safe way to say hey want to build this but
+we need to make sure it actually works").
+
+Each feature says what it is, the decision behind it, and the piece that
+brings it. A feature whose **name is decided** has a stub where it will live
+(``k.handle``, ``mod.label``, ``wf["p"]["x"].to_dict()``): calling it, or
+writing it in a step's text, says it is planned and stops there, never doing
+something else in its place. A feature whose name isn't decided yet is in
+the list only: nothing names it before the owner does.
+
+Safe by construction: a stub changes nothing that exists, is never saved or
+hashed, and is never counted as built (``scripts/capabilities.py`` lists
+these as ✗). When a feature is built its entry says ``built`` and its stub
+goes; ``tests/canonical/test_planned.py`` fails while either is left behind.
+
+For the app: ``is_built(name)`` lets it put its side in place before core
+has a feature, lit when core ships it.
+
+No imports: the language reads this too, and stays pandas-free.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Callable
+
+
+class NotBuiltYet(NotImplementedError):
+    """A planned feature, called: what it will be, and when it comes."""
+
+
+@dataclass(frozen=True)
+class Feature:
+    name: str                       # how it's written, when decided; else what it does
+    what: str
+    decided: str                    # the decision or plan entry behind it
+    arrives: str                    # the piece that brings it
+    built: bool = False
+    stub: bool = False              # a stub stands where it will live (its name is decided)
+
+
+FEATURES: dict[str, Feature] = {f.name: f for f in (
+    Feature("k.handle", "the app's message interface: one call per message (snapshot, "
+            "view, versioned edits, run, events), its JSON Schema and contract version",
+            "plan.md phase 6; 016 M8", "phase 6, 2.0.0a1", stub=True),
+    Feature("lazy runs", "a changed cell makes only the cells that read it stale, and only "
+            "those are computed again; [-1] is the last row now",
+            "D51, D58, D60", "direction.md §0, after the restructure"),
+    Feature("folds", "a reducer that carries an accumulator: f(acc, row…)",
+            "D65", "with lazy runs"),
+    Feature("set one cell", "change one cell where you see it, one line (its name is the "
+            "owner's to choose)", "scripts/capabilities.py; proposed 2026-12-15",
+            "with lazy runs, once named"),
+    Feature("mod.label", "a label column, the same value on every row: "
+            'mod.label(group="control")', "D67", "the grammar items", stub=True),
+    Feature("mod.output.label", "mod.label's longhand, an output modifier", "D67",
+            "the grammar items", stub=True),
+    Feature(".to_dict()", "a pick arriving as each row's dict, one call per row", "D54",
+            "plan.md piece 4", stub=True),
+    Feature(".to_frame()", "a pick arriving as one DataFrame, one call", "D54",
+            "plan.md piece 4", stub=True),
+    Feature(".each()", "a pick arriving cell by cell, one call per cell", "D54",
+            "plan.md piece 4", stub=True),
+    Feature("plain calls", "a plain call reading the workflow is a step (X1)", "cleanup.md X1",
+            "the grammar items"),
+    Feature("re-run failed cells", "run again only the cells that failed", "plan.md piece 10",
+            "the grammar items"),
+    Feature("cancel and progress", "cancel a run, and hear its progress, from the app",
+            "plan.md phase 7", "phase 7"),
+)}
+
+
+def say(name: str) -> str:
+    """What a planned feature is, and when it comes: the message it stops with."""
+    f = FEATURES[name]
+    return (f"{f.name} is planned, not built yet: {f.what} ({f.decided}; arrives with "
+            f"{f.arrives}). What works today: scripts/capabilities.py")
+
+
+def is_built(name: str) -> bool:
+    """Whether a listed feature is built. A name not in the list is an error,
+    never a guess: the list says every name it knows."""
+    if name not in FEATURES:
+        raise KeyError(f"{name!r} isn't a listed feature; the list: {', '.join(FEATURES)}")
+    return FEATURES[name].built
+
+
+def planned() -> tuple[Feature, ...]:
+    """Every feature not built yet, in the list's order."""
+    return tuple(f for f in FEATURES.values() if not f.built)
+
+
+def stub(name: str) -> Callable[..., Any]:
+    """What stands where *name* will live: calling it stops, saying so."""
+    if not FEATURES[name].stub:
+        raise ValueError(f"{name!r} has no decided name to stand in for")
+
+    def planned_feature(*args: Any, **kwargs: Any) -> Any:
+        raise NotBuiltYet(say(name))
+    planned_feature.__planned__ = name
+    planned_feature.__doc__ = say(name)
+    return planned_feature
+
+
+def is_stub(value: Any) -> str | None:
+    """The feature *value* stands in for, if it's a stub."""
+    return getattr(value, "__planned__", None)
