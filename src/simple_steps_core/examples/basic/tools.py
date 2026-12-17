@@ -1,8 +1,7 @@
 """The basic example's tools, from the Simple Steps app
-(src/SIMPLE_STEPS/examples/basic/basic_tools.py), as plain functions: the
-app's @simple_step_tool is stripped until core has its own (milestone 2).
-Ported 2026-12-01 as an acceptance test (app-surface.md; the owner: "testing
-expected python expression ... start with the basic expressions")."""
+(src/SIMPLE_STEPS/examples/basic/basic_tools.py), as plain functions. Ported
+2026-12-01 as an acceptance test; moved into the package 2026-12-17 so the
+app imports the same examples core checks (simple_steps_core.examples)."""
 
 
 from __future__ import annotations

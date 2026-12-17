@@ -1,13 +1,10 @@
 """The app's basic example, table-tools (owner, 2026-12-01: "start with the
 basic expressions and test comparing the outputs"), run three ways that must
-agree: built in Python (pipeline.py), from the saved formulas (what the UI
-sends), and saved as a session and loaded back. Each step is also compared
+agree: built in Python (simple_steps_core.examples), from its saved text
+(what the UI sends), and saved as a session and loaded back. Each step is also compared
 with the old engine running the app's original formula: the meaning kept."""
 
 from __future__ import annotations
-
-import json
-from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -15,12 +12,12 @@ import pytest
 import simple_steps_core as old
 from simple_steps_core.canonical.kernel import Kernel
 from simple_steps_core.canonical.markers import Gap
-from simple_steps_core.canonical.workflow import Workflow
 
-from .pipeline import TOOLS, build_table_tools
+from simple_steps_core import examples
+from simple_steps_core.examples.basic import table_tools
 
-HERE = Path(__file__).parent
-WORKFLOW = json.loads((HERE / "table-tools.simple-steps-workflow").read_text())
+TOOLS = list(table_tools.TOOLS)
+WORKFLOW = examples.saved("table-tools")
 STEPS = [s["name"] for s in WORKFLOW["steps"]]
 
 #: the app's formulas, as saved in its workspace, in the old engine's syntax
@@ -73,12 +70,12 @@ def shown(frame: pd.DataFrame) -> tuple:
 
 @pytest.fixture(scope="module")
 def three():
-    python, text = run_all(build_table_tools()), run_all(from_text())
+    python, text = run_all(examples.open("table-tools")), run_all(from_text())
     return python, text
 
 
 def test_declared_whole_every_step_is_staged_then_completes(three):
-    k = build_table_tools()
+    k = examples.open("table-tools")
     assert k.workflow.steps == tuple(STEPS)
     assert {k.workflow[n].status for n in STEPS} == {"staged"}
     python, _ = three

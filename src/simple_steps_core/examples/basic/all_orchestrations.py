@@ -1,56 +1,18 @@
-"""The table-tools workflow written in Python, one line per step: its saved
-formulas are exactly these right-hand sides (the app's basic_pipeline.py's
-twin, in the new core's syntax)."""
+"""The app's basic example all-orchestrations (44 steps), in the new core's syntax: one assignment per
+step. Its saved workflow is ``examples.saved('all-orchestrations')``, made from this."""
 
 from __future__ import annotations
 
-from simple_steps_core.canonical import Tool, core, mod, wf
-from simple_steps_core.canonical.surface import join, load_table, stack, zip_
-from simple_steps_core.canonical.kernel import Kernel
-
+from ...lang import Tool, core, join, load_table, mod, stack, wf, zip_
+from .. import Example
 from . import tools as T
+from ._expected import EXPECTED
 
-TOOLS = [T.make_range, T.slow_double, T.sometimes_fails, T.make_series, T.sample_people,
-         T.classify_age, T.bucket_score, T.top_n, T.count_by, T.add_computed, T.describe_table,
-         T.split_text, T.word_count, T.to_upper, T.reverse_text, T.build_record, T.empty_table]
-(make_range, slow_double, sometimes_fails, make_series, sample_people, classify_age, bucket_score,
- top_n, count_by, add_computed, describe_table, split_text, word_count, to_upper, reverse_text,
- build_record, empty_table) = (Tool.of(f) for f in TOOLS)
+TOOLS = (T.scale, T.is_big, T.label_city, T.fan_out, T.make_coords, T.grid_cell, T.risky, T.make_pair,)
+(scale, is_big, label_city, fan_out, make_coords, grid_cell, risky, make_pair,) = (Tool.of(f) for f in TOOLS)
 
 
-def build_table_tools() -> Kernel:
-    k = Kernel(tools=TOOLS)
-    w = k.workflow
-    w["numbers"] = make_range[mod.source()](n=6, start=1)
-    w["doubled"] = slow_double[mod.map()](wf["numbers"], delay_ms=0)
-    w["checked"] = sometimes_fails[mod.map(), mod.try_except(default=-1)](wf["numbers"])
-    w["series"] = make_series[mod.expand(), mod.name("item")](wf["numbers"], length=2)
-    w["people"] = sample_people[mod.source()](count=8, seed=0)
-    w["staged"] = classify_age[mod.map(), mod.name("stage")](wf["people"])
-    w["banded"] = bucket_score[mod.map(), mod.name("band")](wf["people"], scheme="halves")
-    w["top3"] = top_n[mod.pipe()](wf["people"], column="score", n=3)
-    w["per_city"] = count_by[mod.pipe()](wf["people"], column="city")
-    w["ages"] = add_computed[mod.pipe()](wf["people"], source_column="age", new_column="age_x2", operation="double")
-    w["described"] = describe_table[mod.pipe()](wf["people"])
-    w["words"] = split_text[mod.source()](text="alpha beta,gamma,delta epsilon zeta")
-    w["counted"] = word_count[mod.map(), mod.name("words")](wf["words"])
-    w["shout"] = to_upper[mod.map(), mod.name("upper")](wf["words"])
-    w["backward"] = reverse_text[mod.map(), mod.name("reversed")](wf["words"])
-    w["as_values"] = mod.rename(columns={"text": "value"})(wf["words"])
-    w["records"] = build_record[mod.map(), mod.name("record")](wf["as_values"])
-    w["empty"] = empty_table[mod.source()](columns="a,b")
-    w["empty_described"] = describe_table[mod.pipe()](wf["empty"])
-    return k
-
-
-VERB_TOOLS = [T.scale, T.is_big, T.label_city, T.fan_out, T.make_coords, T.grid_cell, T.risky, T.make_pair]
-(scale, is_big, label_city, fan_out, make_coords, grid_cell, risky, make_pair) = (
-    Tool.of(f) for f in VERB_TOOLS)
-
-
-def build_all_orchestrations() -> Kernel:
-    k = Kernel(tools=VERB_TOOLS)
-    w = k.workflow
+def write(w) -> None:
     w["readings"] = load_table(data='{"city": ["SF", "NYC", "SF", "LA"], "n": [1, 2, 3, 2]}')
     w["records"] = load_table(data='{"value": [{"city": "SF", "temp": 18.0}, {"city": "NYC", "temp": 31.0}]}')
     w["score"] = scale[mod.map()](wf["readings"])
@@ -95,4 +57,13 @@ def build_all_orchestrations() -> Kernel:
     w["scores_only"] = mod.select(columns=["score"])(wf["scored"])
     w["zipped"] = zip_(wf["ns"], wf["scores_only"])
     w["failure"] = risky[mod.map(), mod.try_except(), mod.retry(times=1)](wf["readings"])
-    return k
+
+
+EXAMPLE = Example(
+    name='all-orchestrations',
+    title='All orchestrations',
+    about=("The app's basic example, all-orchestrations, in the new core's syntax (2026-12-01): one line per step, nothing redundant. Changed: to_rows is load_table(data=...); identity[mod.<verb>(...)] is the table verb mod.<verb>(...)(...); group is assign; the fold add_n(acc, n) is the methods .sum(by=), .sum(); a bare call is mod.auto(); timeout waits for phase 5; first/last are mod.slice; gather is core.gather with collapse. auto_collapse (a fold under auto) is refused in the new core."),
+    tools=TOOLS,
+    write=write,
+    expected=EXPECTED.get('all-orchestrations', {}),
+)

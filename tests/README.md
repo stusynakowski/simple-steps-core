@@ -11,7 +11,7 @@ are two test suites, plus acceptance tests and a set of check scripts.
 | Folder | Tests | Time | Covers |
 |---|---|---|---|
 | [canonical/](canonical/) | 41 files, **406 tests** (more cases when parametrised) | ~16 s with acceptance | **the new core (2.0)**: what's being built |
-| [acceptance/basic/](acceptance/basic/) | 2 files, 8 tests | (in the above) | the app's own examples, run three ways that must agree (D13) |
+| [acceptance/basic/](acceptance/basic/) | 2 files, 8 tests | (in the above) | the app's own examples (from `simple_steps_core.examples`), run three ways that must agree (D13) |
 | [unit/](unit/) | 43 files, 900 tests | ~39 s with integration, without the property test | **the old engine (1.x)**: what the app runs today |
 | [integration/](integration/) | 2 files, 51 tests | (in the above) | the old engine end to end |
 
@@ -99,10 +99,18 @@ The app's examples (`table-tools`, `all-orchestrations`, 44 steps), each run
 three ways that must agree: built in Python, from the saved formulas, and
 saved and loaded (D13). The app's examples are core's acceptance tests.
 
+The examples themselves live in the package, `simple_steps_core.examples`
+(owner, 2026-12-17), so the app imports the same ones: each is Python (its
+tools, one assignment per step) with what every step should give, recorded by
+`scripts/examples.py --record` and reviewed as a diff.
+`tests/canonical/test_examples.py` checks each in core; the app checks its
+adapter against the same record with `examples.compare(name, got)`.
+
 ## The check scripts: tests of the docs and the asks
 
 | Script | Checks | Prints |
 |---|---|---|
+| `scripts/examples.py` | each example in `simple_steps_core.examples`, run in core against its record (`--record` rewrites it) | ✓ / ✗ per example |
 | `scripts/model_check.py` | every claim step.md and rules.md §0 make, run | ✓ built · · target · ✗ wrong |
 | `scripts/contradictions.py` | each contradiction found by running (cleanup.md X…) | OPEN / DONE |
 | `scripts/core_asks.py`, `docs/design/core-asks/probe.py` | what the app asked of core | OPEN / DONE; PASS / FAIL / SKIP |

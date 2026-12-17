@@ -28,6 +28,7 @@ SUITES = [
     ("handover", ["tutorial/handover.py"]),
     ("kernel session", ["examples/kernel_session.py"]),
     ("all orchestrations", ["examples/all_orchestrations/pipeline.py"]),
+    ("examples", ["scripts/examples.py"]),
     ("core asks", ["scripts/core_asks.py"]),
     ("core-asks probe", ["docs/design/core-asks/probe.py"]),
 ]

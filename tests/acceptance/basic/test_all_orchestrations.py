@@ -1,25 +1,22 @@
 """The app's basic example, all-orchestrations (44 steps), run three ways
-that must agree: built in Python (pipeline.py), from the saved formulas, and
+that must agree: built in Python (simple_steps_core.examples), from its saved text, and
 saved and loaded as a session. Each step is compared with the old engine
 running the app's original formula, every difference named by why."""
 
 from __future__ import annotations
-
-import json
-from pathlib import Path
 
 import pandas as pd
 import pytest
 
 import simple_steps_core as old
 from simple_steps_core.canonical.kernel import Kernel
-from simple_steps_core.canonical.workflow import Workflow
 
-from . import tools as T
-from .pipeline import VERB_TOOLS, build_all_orchestrations
+from simple_steps_core import examples
+from simple_steps_core.examples.basic import all_orchestrations
+from simple_steps_core.examples.basic import tools as T
 
-HERE = Path(__file__).parent
-WORKFLOW = json.loads((HERE / "all-orchestrations.simple-steps-workflow").read_text())
+VERB_TOOLS = list(all_orchestrations.TOOLS)
+WORKFLOW = examples.saved("all-orchestrations")
 STEPS = [s["name"] for s in WORKFLOW["steps"]]
 
 #: the app's formulas (old syntax), where the old engine can run them
@@ -82,7 +79,7 @@ def shown(frame: pd.DataFrame) -> tuple:
 
 @pytest.fixture(scope="module")
 def python():
-    return run_all(build_all_orchestrations())
+    return run_all(examples.open("all-orchestrations"))
 
 
 def test_every_step_completes(python):

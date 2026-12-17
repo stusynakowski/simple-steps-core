@@ -42,6 +42,16 @@ in a step's text; an undecided one is listed only. `planned.is_built(name)`
 for the app. Building a feature: mark it built and remove its stub in the same
 commit (`tests/canonical/test_planned.py` fails otherwise).
 
+**The examples are core's, and the app imports them** (owner, 2026-12-17):
+`simple_steps_core.examples` holds the app's example workflows as Python, each
+with what every step should give (recorded by `scripts/examples.py --record`,
+reviewed as a diff). Core checks them (`tests/canonical/test_examples.py`);
+the app opens the same ones through its adapter and hands what it reads to
+`examples.compare(name, got)`, so a wrong answer lands in one layer: core,
+the adapter, or the screen. In so far: `basic` (table-tools, all-orchestrations).
+The rest move one at a time (charts, dummy_llm, images, resource_kinds, the
+agent's reference, mistakes), then the app's tests of engine behaviour.
+
 **Next, in order** (each a piece as §3 says; the owner confirms behaviour in sessions):
 1. **The rest of pieces 9–10**: the layout moved code, it didn't yet change
    who owns what. Still to do: one `Ledger` per step *owning* its history,
