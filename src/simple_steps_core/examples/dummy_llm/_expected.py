@@ -1,0 +1,33 @@
+"""What each step of these examples should give, recorded by
+scripts/examples.py --record from a run in core and reviewed as a diff:
+not hand-written."""
+
+EXPECTED: dict = {'resources': {'readings': {'status': 'completed',
+                            'columns': ['city', 'n'],
+                            'rows': [['SF', 1], ['NYC', 2], ['SF', 3], ['LA', 2]]},
+               'notes': {'status': 'completed', 'columns': ['text'], 'rows': [['a'], ['b']]},
+               'keys': {'status': 'completed',
+                        'columns': ['key', 'n'],
+                        'rows': [['SF', 1], ['NYC', 2], ['SF', 3], ['LA', 2]]},
+               'regions': {'status': 'completed',
+                           'columns': ['regions'],
+                           'rows': [['west'], ['east'], ['west'], ['west']]},
+               'summaries': {'status': 'completed',
+                             'columns': ['summaries'],
+                             'rows': [['[fake-1] A'], ['[fake-1] B']]},
+               'tiny_summaries': {'status': 'completed',
+                                  'columns': ['tiny_summaries'],
+                                  'rows': [['[tiny-1] A'], ['[tiny-1] B']]},
+               'regions_bound': {'status': 'completed',
+                                 'columns': ['regions_bound'],
+                                 'rows': [['west'], ['east'], ['west'], ['west']]},
+               'hello': {'status': 'completed', 'columns': ['hello'], 'rows': [['[fake-1] HI']]},
+               'region_table': {'status': 'completed',
+                                'columns': ['city', 'n', 'regions'],
+                                'rows': [['SF', 1, 'west'],
+                                         ['NYC', 2, 'east'],
+                                         ['SF', 3, 'west'],
+                                         ['LA', 2, 'west']]},
+               'house_summaries': {'status': 'completed',
+                                   'columns': ['house_summaries'],
+                                   'rows': [['[house-2] A'], ['[house-2] B']]}}}

@@ -972,7 +972,7 @@ def surface_text(w: Any) -> str:
     expression) as text that ``read`` gives back as *w*: what a step was
     written as, kept beside its canonical form (saving, a step waiting for
     its input)."""
-    from .text import _modifier_text, to_text
+    from .text import _head_text, _modifier_text, to_text
     if isinstance(w, Expression):
         return to_text(w)
     if isinstance(w, (Computed, Packed)):
@@ -985,7 +985,7 @@ def surface_text(w: Any) -> str:
             return f"mod.{w.name}({kws})({picks})"
         return f"{w.name}({', '.join(x for x in (picks, kws) if x)})"
     if isinstance(w, Written):
-        head = f"core.{w.tool.name}" if w.tool.core else w.tool.name
+        head = _head_text(w.tool)                # a bound tool keeps its res["…"].
         parts = ", ".join(_verb_text(p) if isinstance(p, Verb) else _modifier_text(p) for p in w.parts)
         args = [_arg_text(v) for v in w.positional] + [f"{k}={_arg_text(v)}" for k, v in w.keywords]
         return f"{head}[{parts}]({', '.join(args)})" if parts else f"{head}({', '.join(args)})"

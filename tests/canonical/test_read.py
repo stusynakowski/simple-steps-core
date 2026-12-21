@@ -188,3 +188,27 @@ def test_a_shorthand_prints_back_as_the_text_python_reads(text):
         return
     back = printed(w)
     assert read(back, TOOLS) == w, (text, back)
+
+
+def test_a_bound_tool_built_in_python_is_written_with_its_resource():
+    """A step built in Python on a bound tool, res["db"].lookup[...], is
+    written with its res["db"]. (2026-12-21: it was written lookup[...],
+    which doesn't read back; found saving the dummy_llm example.)"""
+    from simple_steps_core.engine import Kernel
+    from simple_steps_core.lang import mod, res, simple_step_resource, simple_step_tool, wf
+
+    @simple_step_resource
+    class DB:
+        @simple_step_tool
+        def lookup(self, key: str) -> str:
+            return key
+
+    k = Kernel(resources=[DB])
+    w = k.workflow
+    w.define("db", "DB")
+    w["p"] = pd.DataFrame({"key": ["a"]})
+    w["q"] = res["db"].lookup[mod.map()](wf["p"])
+    written = w["q"].expression.written
+    assert written == 'res["db"].lookup[mod.map()](wf["p"])'
+    w["r"] = written
+    assert w["r"].expression.text == w["q"].expression.text

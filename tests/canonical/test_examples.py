@@ -11,7 +11,6 @@ import inspect
 import pytest
 
 from simple_steps_core import examples
-from simple_steps_core.engine import Kernel
 
 
 @pytest.mark.parametrize("name", examples.names())
@@ -27,14 +26,15 @@ def test_its_saved_text_reads_back_as_the_same_workflow(name):
     if examples.missing(name):
         pytest.skip(f"{name} needs {', '.join(examples.missing(name))}")
     doc = examples.saved(name)
+    example = examples.get(name)
     python = examples.open(name).workflow
-    text = Kernel(tools=list(examples.get(name).tools)).workflow
-    for s in doc["steps"]:
-        text[s["name"]] = s["expression"]
+    text = examples.from_saved(doc, example.tools, example.types,
+                               example.loaded() if example.loaded else None).workflow
     assert doc["format_version"] == 2 and doc["id"] == name
     assert text.steps == python.steps
     for n in python.steps:
         assert text[n].expression.text == python[n].expression.text, n
+    assert {r: text.spec(r) for r in text.resources} == {r: python.spec(r) for r in python.resources}
 
 
 @pytest.mark.parametrize("name", examples.names())

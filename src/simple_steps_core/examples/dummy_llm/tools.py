@@ -27,7 +27,7 @@ import os
 import urllib.error
 import urllib.request
 
-from simple_steps_core.lang import Loaded, simple_step_resource, simple_step_tool
+from ...lang import Loaded, simple_step_resource, simple_step_tool
 
 
 # ─────────────────────────────────────────────────────────────────────────

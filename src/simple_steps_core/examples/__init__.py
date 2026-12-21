@@ -47,13 +47,16 @@ class Example:
     write: Callable[[Any], None]                # write(w): one assignment per step
     expected: Mapping[str, Mapping[str, Any]]   # step -> {status, columns, rows}
     needs: tuple[str, ...] = ()                 # libraries its tools import, beyond core's
+    types: tuple[type, ...] = ()                # its resource types
+    loaded: Callable[[], dict] | None = None    # the ready-made resources it's given
 
 
 def _all() -> dict[str, Example]:
     from .basic import all_orchestrations, table_tools
     from .charts import rich_cells, table_filter_chart
+    from .dummy_llm import resources
     return {e.name: e for e in (table_tools.EXAMPLE, all_orchestrations.EXAMPLE,
-                                rich_cells.EXAMPLE, table_filter_chart.EXAMPLE)}
+                                rich_cells.EXAMPLE, table_filter_chart.EXAMPLE, resources.EXAMPLE)}
 
 
 def names() -> tuple[str, ...]:
@@ -76,23 +79,59 @@ def missing(name: str) -> tuple[str, ...]:
 
 
 def open(name: str):                            # noqa: A001 (the verb is the word)
-    """A new kernel with example *name*'s tools, every step assigned, nothing run."""
+    """A new kernel with example *name*'s tools and resources, every step
+    assigned, nothing run."""
     from ..engine import Kernel
     example = get(name)
-    k = Kernel(tools=list(example.tools))
+    k = Kernel(tools=list(example.tools), resources=list(example.types),
+               loaded=example.loaded() if example.loaded else None)
     example.write(k.workflow)
     return k
 
 
 def saved(name: str) -> dict[str, Any]:
     """Example *name* as a saved workflow (``format_version`` 2): each step's
-    name and expression text, made from the Python."""
+    name and expression text, and the resources it defines (``resources``,
+    by name: ``{"source": "defined", "type", "settings"}``, or for a
+    ready-made one ``{"source": "loaded", "type", "overrides"}``), made from
+    the Python."""
     example = get(name)
     w = open(name).workflow
-    return {"format_version": FORMAT, "id": example.name, "name": example.title,
-            "meta": {"about": example.about,
-                     "made_from": f"simple_steps_core.examples: {example.name}"},
-            "steps": [{"name": n, "expression": w[n].expression.written or w[n].expression.text} for n in w.steps]}
+    doc = {"format_version": FORMAT, "id": example.name, "name": example.title,
+           "meta": {"about": example.about,
+                    "made_from": f"simple_steps_core.examples: {example.name}"},
+           "steps": [{"name": n, "expression": w[n].expression.written or w[n].expression.text}
+                     for n in w.steps]}
+    found = {}
+    for r in w.resources:
+        spec = w.spec(r)
+        settings = dict(spec.settings)
+        if r in w.loaded:
+            as_loaded = dict(w.loaded[r].spec(r, None).settings)
+            overrides = {k: v for k, v in settings.items() if as_loaded.get(k) != v}
+            if overrides:
+                found[r] = {"source": "loaded", "type": spec.type_name, "overrides": overrides}
+        else:
+            found[r] = {"source": "defined", "type": spec.type_name, "settings": settings}
+    if found:
+        doc["resources"] = found
+    return doc
+
+
+def from_saved(doc: Mapping[str, Any], tools: Any = (), types: Any = (), loaded: Any = None):
+    """A new kernel from a saved workflow (what ``saved`` writes): its
+    resources defined, then each step assigned from its text, nothing run."""
+    from ..engine import Kernel
+    k = Kernel(tools=list(tools), resources=list(types), loaded=loaded)
+    w = k.workflow
+    for r, spec in (doc.get("resources") or {}).items():
+        if spec["source"] == "defined":
+            w.define(r, spec["type"], **spec.get("settings", {}))
+        else:                                           # ready-made: its saved overrides
+            w.define(r, **spec.get("overrides", {}))
+    for step in doc["steps"]:
+        w[step["name"]] = step["expression"]
+    return k
 
 
 # ── what a step gives ───────────────────────────────────────────────────────
