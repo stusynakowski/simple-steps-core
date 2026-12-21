@@ -1,31 +1,18 @@
-"""
-bad_cases.py — every mistake in the bad examples, with its correction.
+"""Every mistake in the app's bad_examples, with its correction (the app's
+bad_cases.py, in the new core's syntax; moved into core 2026-12-21).
 
 One entry per case: the formula written wrong, what Simple Steps does with it
-(refuses it, warns, or runs it and fails rows), the words it uses, why, and
-the formula written right. Everything else is built from this list:
-
-- ``workspace/projects/bad_examples/mistakes.simple-steps-workflow`` — the
-  shared sources, then each case's ``bad`` formula;
-- ``workspace/projects/bad_examples/corrected.simple-steps-workflow`` — the
-  same sources, then each case's ``fixed`` formula, under the same step name;
-- the expectations ``runme.py`` checks, and ``README.md``.
-
-After changing a case, rewrite the workflows and the README::
-
-    python examples/bad_examples/bad_cases.py
-
-``runme.py`` fails if the saved files or the README and this list disagree.
+(refuses it, warns, or runs it and fails rows), the words it used (the old
+engine's: the new core says it its own way, so they're a guide, not checked),
+why, and the formula written right. The corrected workflow is an example
+(``examples.get("corrected")``); a mistake can't be one, since a refused step
+isn't kept (D52 will keep it, invalid). The app's UI and agent can check each
+case themselves: a mistake goes wrong, its fix runs.
 """
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
-from pathlib import Path
-
-HERE = Path(__file__).resolve().parent
-PROJECT = HERE / "workspace" / "projects" / "bad_examples"
 
 
 @dataclass(frozen=True)
@@ -51,7 +38,7 @@ SOURCES = [
 
 #: Extra good steps only the corrected workflow needs, before the cases.
 CORRECTED_SETUP = [
-    ("people_named", 'identity[mod.rename(columns={"first": "name"})](wf["people"])'),
+    ("people_named", 'mod.rename(columns={"first": "name"})(wf["people"])'),
 ]
 
 CASES = [
@@ -91,9 +78,9 @@ CASES = [
          "retry has no default number of tries.",
          'double_n[mod.map(), mod.retry(times=2)](wf["readings"])'),
     Case("setting_is_a_step", "Tools and modifiers",
-         'identity[mod.sort(by=wf["readings"])](wf["readings"])', "refused", "sort's by= reads 'readings', which holds DataFrame; it must be str",
+         'mod.sort(by=wf["readings"])(wf["readings"])', "refused", "sort's by= reads 'readings', which holds DataFrame; it must be str",
          "A modifier's settings are literals: sort by a column name.",
-         'identity[mod.sort(by="n")](wf["readings"])'),
+         'mod.sort(by="n")(wf["readings"])'),
     Case("not_a_literal", "Tools and modifiers",
          'greet[mod.map()](wf["readings"], name=str.upper("ada"))', "refused", "str.upper is not a tool",
          "An argument is a literal or a step — the formula bar runs no code.",
@@ -101,9 +88,9 @@ CASES = [
 
     # ── columns and types ────────────────────────────────────────────────
     Case("missing_column", "Columns and types",
-         'identity[mod.select(columns=["score"])](wf["readings"])', "refused", "select names 'score', which the input does not have (it has city, n)",
+         'mod.select(columns=["score"])(wf["readings"])', "refused", "select names 'score', which the input does not have (it has city, n)",
          "readings has no score column.",
-         'identity[mod.select(columns=["n"])](wf["readings"])'),
+         'mod.select(columns=["n"])(wf["readings"])'),
     Case("parameter_not_a_column", "Columns and types",
          'greet[mod.map()](wf["people"])', "refused", "greet() needs 'name', which 'people' does not have (it has first, last)",
          "greet reads the column called name, or the one text column; people "
@@ -121,10 +108,10 @@ CASES = [
          "accepts int | None.",
          'add_one_or_zero[mod.map()](wf["gappy"])'),
     Case("table_returns_text", "Columns and types",
-         'describe_text[mod.table()](wf["readings"])', "fails", 'table expects a DataFrame back, got str',
-         "mod.table() makes the tool's DataFrame the step's grid; this tool "
+         'describe_text[mod.pipe()](wf["readings"])', "fails", 'table expects a DataFrame back, got str',
+         "mod.pipe() makes the tool's DataFrame the step's grid; this tool "
          "returns a sentence.",
-         'describe_rows[mod.table()](wf["readings"])'),
+         'describe_rows[mod.pipe()](wf["readings"])'),
 
     # ── runs, but warns ──────────────────────────────────────────────────
     Case("argument_hides_column", "Runs, but warns",
@@ -138,91 +125,3 @@ CASES = [
          "NYC's n is 0. A failure nothing catches stops Run All.",
          'reciprocal[mod.map(), mod.try_except(default=0.0)](wf["readings"])'),
 ]
-
-
-def _workflow(id_: str, name: str, about: str, steps: list) -> dict:
-    return {
-        "format_version": 2, "id": id_, "name": name,
-        "meta": {"about": about, "built_from": "examples/bad_examples/bad_cases.py"},
-        "steps": [{"name": n, "expression": e, "meta": {"label": n}} for n, e in steps],
-    }
-
-
-def workflows() -> dict:
-    """The two saved workflows, as this list describes them."""
-    return {
-        "mistakes": _workflow(
-            "mistakes", "Mistakes",
-            "Each step after the sources is a mistake Simple Steps refuses, warns about, "
-            "or runs with failed rows. Run the steps one at a time: Run All stops at the "
-            "first refused step.",
-            SOURCES + [(c.id, c.bad) for c in CASES]),
-        "corrected": _workflow(
-            "corrected", "Corrected",
-            "The same steps as mistakes, each written right.",
-            SOURCES + CORRECTED_SETUP + [(c.id, c.fixed) for c in CASES]),
-    }
-
-
-README_HEAD = """\
-# Bad examples — mistakes, and how to fix them
-
-Each case is a step written wrong, next to the same step written right. What
-Simple Steps does with the wrong one is part of the case, in its own words:
-
-- **refused** — the step can't run, and the formula bar says why before
-  anything runs;
-- **warns** — it runs, but core warns it probably isn't what was meant;
-- **rows fail** — it runs, some rows fail, and nothing catches them, so
-  **Run All** stops there.
-
-```bash
-simple-steps run examples/bad_examples/app.py   # open `mistakes` and run its steps one by one,
-                                                # then open `corrected` and press Run All
-python examples/bad_examples/runme.py           # check every case
-```
-
-`runme.py` checks both directions: each mistake must go wrong the way listed
-below, in those words, and each fix must run cleanly — no warning, no failed
-row nothing caught — and match its Python twin
-([`bad_pipeline.py`](bad_pipeline.py)).
-
-Every case is one entry in [`bad_cases.py`](bad_cases.py); the two workflows
-and this file are written from it (`python bad_cases.py`). To add a case,
-add an entry there and run that.
-
-"""
-
-KIND = {"refused": "refused", "warns": "warns", "fails": "rows fail"}
-
-
-def readme() -> str:
-    """This example's README, from the cases."""
-    lines = [README_HEAD]
-    for category in dict.fromkeys(c.category for c in CASES):
-        lines += [f"## {category}", "",
-                  "| step | written wrong | what happens | why | written right |",
-                  "|---|---|---|---|---|"]
-        for c in (c for c in CASES if c.category == category):
-            lines.append(f"| `{c.id}` | `{_cell(c.bad)}` | **{KIND[c.kind]}**: {_cell(c.says)} "
-                         f"| {_cell(c.why)} | `{_cell(c.fixed)}` |")
-        lines.append("")
-    return "\n".join(lines)
-
-
-def _cell(text: str) -> str:
-    return text.replace("|", "\\|")
-
-
-def write_workflows() -> None:
-    PROJECT.mkdir(parents=True, exist_ok=True)
-    for name, doc in workflows().items():
-        path = PROJECT / f"{name}.simple-steps-workflow"
-        path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
-        print(f"wrote {path.relative_to(HERE)}")
-    (HERE / "README.md").write_text(readme())
-    print("wrote README.md")
-
-
-if __name__ == "__main__":
-    write_workflows()

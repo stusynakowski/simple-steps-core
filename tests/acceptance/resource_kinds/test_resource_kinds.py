@@ -5,19 +5,14 @@ checked against the answers its runme.py expects; then saved and loaded
 back, the same."""
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import pytest
 
+from simple_steps_core import examples
 from simple_steps_core.engine import Kernel
-from simple_steps_core.lang import Catalog
+from simple_steps_core.examples.resource_kinds import tools
+from simple_steps_core.examples.resource_kinds.tools import WeatherAPI
 
-from . import tools
-from .tools import WeatherAPI
-
-HERE = Path(__file__).parent
-SAVED = json.loads((HERE / "resource-kinds.simple-steps-workflow").read_text())
+SAVED = examples.saved("resource-kinds")
 
 weather = WeatherAPI()
 #: from the app's examples/resource_kinds/runme.py
@@ -35,14 +30,7 @@ EXPECT = {
 def build() -> Kernel:
     """The saved workflow, as the app would open it: its resources defined,
     each step's formula as written."""
-    k = Kernel(Catalog(tools=[tools.to_rows], resources=tools.TYPES, loaded=tools.ready_made()))
-    w = k.workflow
-    for name, spec in SAVED["resources"].items():
-        if spec["source"] == "defined":
-            w.define(name, spec["type"], **spec.get("settings", {}))
-    for step in SAVED["steps"]:
-        w[step["name"]] = step["expression"]
-    return k
+    return examples.from_saved(SAVED, [tools.to_rows], tools.TYPES, tools.ready_made())
 
 
 @pytest.fixture(scope="module")

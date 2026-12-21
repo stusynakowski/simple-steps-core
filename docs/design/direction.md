@@ -48,13 +48,15 @@ with what every step should give (recorded by `scripts/examples.py --record`,
 reviewed as a diff). Core checks them (`tests/canonical/test_examples.py`);
 the app opens the same ones through its adapter and hands what it reads to
 `examples.compare(name, got)`, so a wrong answer lands in one layer: core,
-the adapter, or the screen. In so far: `basic` (table-tools, all-orchestrations), `charts` (rich-cells,
-table-filter-chart: a rich value is recorded by its kind; the app's grid
-withholds it, so there it matches by kind until M11), `dummy_llm`
-(resources: an example carries its resource types and ready-made ones; the
-saved form its `resources`, read by `examples.from_saved`), and the shared
-`standard.to_rows`. The rest move one at a time (images, resource_kinds, the
-agent's reference, mistakes), then the app's tests of engine behaviour.
+the adapter, or the screen. All of the app's example workflows are in: `basic` (table-tools,
+all-orchestrations), `charts` (a rich value recorded by its kind; the app's
+grid withholds it, so there it matches by kind until M11), `dummy_llm` and
+`resource_kinds` (an example carries its resource types and ready-made ones;
+the saved form its `resources`, read by `examples.from_saved`), `images` (its
+PNGs ship as package data), `orders` (the agent's reference workflow; the
+agent stays in the app), `mistakes` (each case beside its fix, and the
+corrected workflow), and the shared `standard.to_rows`. Next: the app's tests
+of engine behaviour, each checked before it moves.
 
 **Next, in order** (each a piece as §3 says; the owner confirms behaviour in sessions):
 1. **The rest of pieces 9–10**: the layout moved code, it didn't yet change

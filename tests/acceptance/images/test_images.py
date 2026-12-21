@@ -4,25 +4,17 @@ over them; every answer its runme.py expects, then saved and loaded back
 (cells holding images). Needs Pillow: skipped, said, without it."""
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import pytest
 
 pytest.importorskip("PIL", reason="the images example reads PNG files with Pillow (D61)")
 
+from simple_steps_core import examples  # noqa: E402
 from simple_steps_core.engine import Kernel  # noqa: E402
-from simple_steps_core.lang import Catalog  # noqa: E402
+from simple_steps_core.examples.images import images as example  # noqa: E402
+from simple_steps_core.examples.images import tools as T  # noqa: E402
 
-from . import tools as T  # noqa: E402
-
-HERE = Path(__file__).parent
-SAVED = json.loads((HERE / "images.simple-steps-workflow").read_text())
-TOOLS = [T.image_width, T.mean_brightness, T.average_color, T.is_dark, T.to_grayscale, T.invert,
-         T.thumbnail, T.film_strip]
-
-SPELLED = {'identity[mod.sort(by="brightness", ascending=False)](wf["bright_by_file"])':
-           'mod.sort(by="brightness", ascending=False)(wf["bright_by_file"])'}
+SAVED = examples.saved("images")
+TOOLS = list(example.TOOLS)
 #: a reducer (acc, thumb) folded by collapse: folds are phase 7
 WAITING = {"strip": "film_strip(acc, thumb) is a reducer: folds are phase 7"}
 
@@ -40,14 +32,9 @@ SHAPES = {"images": ("image", (96, 96, 3)), "thumbs": ("thumb", (32, 32, 3))}
 
 
 def build() -> Kernel:
-    k = Kernel(Catalog(tools=TOOLS, resources=[T.ImageDirectory]))
-    w = k.workflow
-    for name, spec in SAVED["resources"].items():
-        w.define(name, spec["type"], **spec.get("settings", {}))
-    for step in SAVED["steps"]:
-        if step["name"] not in WAITING:
-            w[step["name"]] = SPELLED.get(step["expression"], step["expression"])
-    return k
+    """The example from its saved text, without the steps that wait."""
+    doc = {**SAVED, "steps": [s for s in SAVED["steps"] if s["name"] not in WAITING]}
+    return examples.from_saved(doc, TOOLS, example.TYPES)
 
 
 @pytest.fixture(scope="module")

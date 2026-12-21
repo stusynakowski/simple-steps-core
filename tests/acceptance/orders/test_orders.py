@@ -6,30 +6,16 @@ app's runme.py feeds its checks: w.check refuses each, naming why, and
 records nothing (what the agent will lean on, phase 6)."""
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import pandas as pd
 import pytest
 
+from simple_steps_core import examples
 from simple_steps_core.engine import Kernel
+from simple_steps_core.examples.orders import reference as example
 from simple_steps_core.lang import Catalog
 
-from . import tools as T
-
-HERE = Path(__file__).parent
-SAVED = json.loads((HERE / "reference.simple-steps-workflow").read_text())
-TOOLS = [T.sample_orders, T.line_total, T.is_large_order, T.month_of, T.with_discount, T.sum_totals]
-
-#: the old engine's spellings, and the new core's for the same step
-SPELLED = {
-    'identity[mod.sort(by="total", ascending=False)](wf["large"])':
-        'mod.sort(by="total", ascending=False)(wf["large"])',
-    # a reducer folded with collapse(initial=…) is phase 7's (folds); the same
-    # answer, the revenue per city, written with core's sum
-    'sum_totals[mod.collapse(by="city", initial=0)](wf["with_totals"])':
-        'wf["with_totals"]["total"].sum(by="city")',
-}
+SAVED = examples.saved("reference")
+TOOLS = list(example.TOOLS)
 
 # ── the app's checks (examples/agent_demo/tasks.py), as they are ─────────────
 TOTALS = [140.0, 112.0, 13.5, 60.0, 72.0, 13.5, 140.0, 28.0, 234.0, 78.0, 9.0, 60.0]
@@ -79,10 +65,8 @@ CHECKS = {"totals": _totals, "with_totals": _with_totals, "large": _large, "rank
 
 
 def build() -> Kernel:
-    k = Kernel(Catalog(tools=TOOLS))
-    for step in SAVED["steps"]:
-        k.workflow[step["name"]] = SPELLED.get(step["expression"], step["expression"])
-    return k
+    """The reference workflow from its saved text."""
+    return examples.from_saved(SAVED, TOOLS)
 
 
 @pytest.fixture(scope="module")

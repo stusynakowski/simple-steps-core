@@ -26,7 +26,7 @@ import random
 
 import pandas as pd
 
-from simple_steps_core.lang import simple_step_tool
+from ...lang import simple_step_tool
 
 CITIES = ["Lisbon", "Osaka", "Nairobi", "Quito"]
 PRODUCTS = {"tea": 4.5, "mug": 12.0, "kettle": 39.0, "teapot": 28.0}

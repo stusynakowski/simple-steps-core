@@ -27,7 +27,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from simple_steps_core.lang import simple_step_resource, simple_step_tool
+from ...lang import simple_step_resource, simple_step_tool
 
 #: The sample images that ship with this example.
 SAMPLES = Path(__file__).resolve().parent / "sample_images"

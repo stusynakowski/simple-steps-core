@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from simple_steps_core.lang import simple_step_tool
+from ...lang import simple_step_tool
 
 
 @simple_step_tool(category="Bad examples")

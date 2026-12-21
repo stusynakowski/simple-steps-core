@@ -56,6 +56,10 @@ package-dir = {"" = "src"}
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+# the examples' data files (simple_steps_core.examples): the images example's folder
+"simple_steps_core.examples" = ["*/sample_images/*.png"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

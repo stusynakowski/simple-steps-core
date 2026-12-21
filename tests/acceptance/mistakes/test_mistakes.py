@@ -11,24 +11,10 @@ import pytest
 from simple_steps_core.engine import Kernel
 from simple_steps_core.lang import Catalog
 
-from ..resource_kinds.tools import to_rows
-from . import cases as C
-from . import tools as T
+from simple_steps_core.examples.mistakes import cases as C
+from simple_steps_core.examples.mistakes import corrected
 
-TOOLS = [to_rows, T.double_n, T.greet, T.label, T.add_one, T.add_one_or_zero, T.reciprocal,
-         T.describe_text, T.describe_rows]
-
-#: the old engine's spellings, and the new core's
-SPELLED = {
-    'identity[mod.rename(columns={"first": "name"})](wf["people"])':
-        'mod.rename(columns={"first": "name"})(wf["people"])',
-    'identity[mod.sort(by=wf["readings"])](wf["readings"])': 'mod.sort(by=wf["readings"])(wf["readings"])',
-    'identity[mod.sort(by="n")](wf["readings"])': 'mod.sort(by="n")(wf["readings"])',
-    'identity[mod.select(columns=["score"])](wf["readings"])': 'mod.select(columns=["score"])(wf["readings"])',
-    'identity[mod.select(columns=["n"])](wf["readings"])': 'mod.select(columns=["n"])(wf["readings"])',
-    'describe_text[mod.table()](wf["readings"])': 'describe_text[mod.pipe()](wf["readings"])',
-    'describe_rows[mod.table()](wf["readings"])': 'describe_rows[mod.pipe()](wf["readings"])',
-}
+TOOLS = list(corrected.TOOLS)
 
 #: cases that wait on a decision, and what each waits on
 WAITING = {
@@ -37,7 +23,8 @@ WAITING = {
     "argument_hides_column": "the same question: label(wf['readings'], city='Paris') ran once per row "
                              "with a warning in the old engine; today it's refused",
     "nullable_column": "an int column with a gap reads as floats ([1, null, 3] → 1.0, nan, 3.0), so "
-                       "an int tool returns 2.0 and fails: the element-type rules, plan piece 3",
+                       "an int tool returns 2.0 and fails: D68 (a whole float reaches an int "
+                       "parameter as an int, a gap as None) is built in 1.x, not yet in 2.0",
 }
 
 
@@ -47,9 +34,9 @@ def outcome(name: str, formula: str) -> tuple[str, str]:
     k = Kernel(Catalog(tools=TOOLS))
     w = k.workflow
     for n, e in C.SOURCES + C.CORRECTED_SETUP:
-        w[n] = SPELLED.get(e, e)
+        w[n] = e
     try:
-        w[name] = SPELLED.get(formula, formula)
+        w[name] = formula
     except Exception as e:                          # raised when written today; D52 makes it invalid
         return "refused", str(e)
     w[name].run()

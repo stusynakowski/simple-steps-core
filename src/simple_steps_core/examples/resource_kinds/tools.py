@@ -26,10 +26,8 @@ the pool answered, so Refresh (a new build) is visible when its step re-runs.
 
 from __future__ import annotations
 
-import itertools
 
-
-from simple_steps_core.lang import Loaded, simple_step_resource, simple_step_tool
+from ...lang import Loaded, simple_step_resource, simple_step_tool
 
 
 @simple_step_resource
@@ -77,9 +75,6 @@ class MemoryFS:
         return len(self.read(path))
 
 
-_pool_builds = itertools.count(1)
-
-
 @simple_step_resource
 class WorkerPool:
     """Compute: a pool of workers. Refuses to start with fewer than one."""
@@ -88,7 +83,6 @@ class WorkerPool:
         if workers < 1:
             raise ValueError(f"a pool needs at least one worker, not {workers}")
         self.workers = workers
-        self.build = next(_pool_builds)
 
     @simple_step_tool
     def square(self, x: int) -> int:
@@ -101,8 +95,10 @@ class WorkerPool:
 
     @simple_step_tool
     def whoami(self) -> str:
-        """Which build of the pool this is: a Refresh makes a new one."""
-        return f"pool #{self.build}: {self.workers} workers"
+        """The pool: how many workers it has. (The app's copy also numbers
+        each build, to show a Refresh making a new one; core keeps no count
+        at module level, so its answer is the same every run.)"""
+        return f"pool: {self.workers} workers"
 
 
 @simple_step_resource
@@ -142,7 +138,7 @@ class WeatherAPI:
         return celsius if self.units == "C" else round(celsius * 9 / 5 + 32, 1)
 
 
-from simple_steps_core.examples.standard import to_rows  # noqa: E402,F401 (the app's standard tool, one copy)
+from ..standard import to_rows  # noqa: E402,F401 (the app's standard tool, one copy)
 
 
 #: The types users may create in this app.
