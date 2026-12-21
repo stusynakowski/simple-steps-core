@@ -258,6 +258,29 @@ def _cant_run_yet(e: Expression) -> tuple[Problem, ...]:
 
 # ── a unit's outcome ────────────────────────────────────────────────────────
 
+def _takes_int(t: Any) -> bool:
+    """Whether a parameter declared *t* takes an int: ``int`` or ``int |
+    None`` (``bool`` is never a number, D68)."""
+    if t is int:
+        return True
+    args = typing.get_args(t)
+    return bool(args) and type(None) in args and [a for a in args if a is not type(None)] == [int]
+
+
+def _as_int(param: str, value: Any, cell: CellId) -> tuple[Any, CellState | None]:
+    """D68: a whole float given to an int parameter (``3.0``, pandas'
+    spelling of an integer in a column with a gap) is the int ``3``; a float
+    with a fraction fails its cell, never rounded; anything else is passed
+    as it is."""
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (float, np.floating)):
+        return value, None
+    if float(value).is_integer():
+        return int(value), None
+    return None, CellState("failed", f"{param} takes an int, and {value!r} is not a whole number "
+                                     f"(a value is never rounded): accept float, or convert it first "
+                                     f"(D68)", came_from=(cell,))
+
+
 @dataclass(frozen=True)
 class _Outcome:
     value: Any = None
@@ -300,6 +323,8 @@ class _Runner:
                              if m.word == "on_failure" and any(k == "default" for k, _ in m.args)),
                             (False, None))
         self.converts = {m.arg("param"): m.arg("to") for m in e.of_class("input") if m.word == "convert"}
+        # D68: the parameters declared int (or int | None), never bool: a whole float arrives as an int
+        self.whole = {p.name for p in e.tool.parameters if _takes_int(p.type)}
         self.groupings: dict[str, tuple[dict, list]] = {}
         self.group_shown: dict[str, list] = {}
         self._taken: dict[tuple, list[int]] = {}
@@ -571,6 +596,8 @@ class _Runner:
 
     def converted(self, param: str, value: Any, cell: CellId) -> tuple[Any, CellState | None]:
         to = self.converts.get(param)
+        if to is None and param in self.whole:        # D68: a value as it is, not as pandas stored it
+            return _as_int(param, value, cell)
         if to is None or value is None:               # a missing value stays missing (CV13)
             return value, None
         out, error = convert(value, to)

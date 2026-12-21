@@ -22,9 +22,8 @@ WAITING = {
                      "engine) or refused (today)? Its fix, greet(wf['readings'], name='ADA'), is refused",
     "argument_hides_column": "the same question: label(wf['readings'], city='Paris') ran once per row "
                              "with a warning in the old engine; today it's refused",
-    "nullable_column": "an int column with a gap reads as floats ([1, null, 3] → 1.0, nan, 3.0), so "
-                       "an int tool returns 2.0 and fails: D68 (a whole float reaches an int "
-                       "parameter as an int, a gap as None) is built in 1.x, not yet in 2.0",
+    "nullable_column": "a gap into add_one(n: int) fails its cell today (R12, D68); D68 refuses it "
+                       "when written, once argument types are checked (plan piece 3, after a1)",
 }
 
 
