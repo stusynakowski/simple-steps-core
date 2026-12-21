@@ -16,12 +16,16 @@ from simple_steps_core.engine import Kernel
 
 @pytest.mark.parametrize("name", examples.names())
 def test_each_example_gives_what_it_should_in_core(name):
+    if examples.missing(name):
+        pytest.skip(f"{name} needs {', '.join(examples.missing(name))}")
     assert examples.get(name).expected, f"{name} has nothing recorded: scripts/examples.py --record"
     assert examples.check(name) == []
 
 
 @pytest.mark.parametrize("name", examples.names())
 def test_its_saved_text_reads_back_as_the_same_workflow(name):
+    if examples.missing(name):
+        pytest.skip(f"{name} needs {', '.join(examples.missing(name))}")
     doc = examples.saved(name)
     python = examples.open(name).workflow
     text = Kernel(tools=list(examples.get(name).tools)).workflow
@@ -57,6 +61,24 @@ def test_a_value_compares_as_json_carries_it():
     assert examples.plain((np.int64(3), np.float64(2.5), float("nan"), pd.NA, np.bool_(True))) == [
         3, 2.5, None, None, True]
     assert examples.plain({"a": np.array([1, 2])}) == {"a": [1, 2]}
+
+
+def test_a_rich_value_is_described_by_its_kind_and_a_withheld_one_matches_it():
+    import numpy as np
+    import pandas as pd
+    image = np.zeros((2, 2, 3), dtype=np.uint8)
+    assert examples.plain(image) == {"kind": "array", "shape": [2, 2, 3], "dtype": "uint8",
+                                     "sha1": examples.plain(np.zeros((2, 2, 3), dtype=np.uint8))["sha1"]}
+    assert examples.plain(image) != examples.plain(image + 1)
+    assert examples.plain(pd.DataFrame({"a": [1]})) == {"kind": "table", "columns": ["a"], "rows": [[1]]}
+    assert examples.plain(object())["kind"] == "object"                # never a memory address
+    if examples.missing("rich-cells"):
+        pytest.skip("rich-cells needs plotly")
+    got = examples.run("rich-cells")
+    got["swatches"]["rows"] = [[{examples.WITHHELD: "image"}] for _ in got["swatches"]["rows"]]
+    assert examples.compare("rich-cells", got) == []
+    got["bright"]["rows"] = [[{examples.WITHHELD: "image"}] for _ in got["bright"]["rows"]]
+    assert examples.compare("rich-cells", got)[0].startswith("bright: row 0")   # a plain value isn't withheld
 
 
 def test_an_unknown_example_is_refused_naming_the_ones_there_are():

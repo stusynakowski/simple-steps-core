@@ -22,6 +22,8 @@ from simple_steps_core import examples
 def record() -> None:
     by_file: dict[Path, dict] = {}
     for name in examples.names():
+        if examples.missing(name):
+            raise SystemExit(f"can't record {name}: it needs {', '.join(examples.missing(name))}")
         example = examples.get(name)
         module = importlib.import_module(example.write.__module__)
         path = Path(module.__file__).with_name("_expected.py")
@@ -40,6 +42,9 @@ def main() -> int:
         return 0
     bad = 0
     for name in examples.names():
+        if examples.missing(name):
+            print(f"- {name}: skipped, it needs {', '.join(examples.missing(name))}")
+            continue
         wrong = examples.check(name)
         steps = len(examples.get(name).expected)
         print(f"{'✓' if not wrong else '✗'} {name}: {steps} steps"

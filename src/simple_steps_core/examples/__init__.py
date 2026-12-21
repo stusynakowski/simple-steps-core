@@ -27,6 +27,8 @@ Python, never written by hand.
 
 from __future__ import annotations
 
+import hashlib
+import importlib.util
 import math
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping
@@ -44,11 +46,14 @@ class Example:
     tools: tuple[Callable, ...]                 # plain functions; the kernel declares them
     write: Callable[[Any], None]                # write(w): one assignment per step
     expected: Mapping[str, Mapping[str, Any]]   # step -> {status, columns, rows}
+    needs: tuple[str, ...] = ()                 # libraries its tools import, beyond core's
 
 
 def _all() -> dict[str, Example]:
     from .basic import all_orchestrations, table_tools
-    return {e.name: e for e in (table_tools.EXAMPLE, all_orchestrations.EXAMPLE)}
+    from .charts import rich_cells, table_filter_chart
+    return {e.name: e for e in (table_tools.EXAMPLE, all_orchestrations.EXAMPLE,
+                                rich_cells.EXAMPLE, table_filter_chart.EXAMPLE)}
 
 
 def names() -> tuple[str, ...]:
@@ -62,6 +67,12 @@ def get(name: str) -> Example:
     if name not in found:
         raise KeyError(f"no example {name!r}: the examples are {', '.join(found)}")
     return found[name]
+
+
+def missing(name: str) -> tuple[str, ...]:
+    """The libraries example *name* needs that aren't installed: () when it
+    can run here. One that can't is skipped, saying which."""
+    return tuple(m for m in get(name).needs if importlib.util.find_spec(m) is None)
 
 
 def open(name: str):                            # noqa: A001 (the verb is the word)
@@ -88,8 +99,11 @@ def saved(name: str) -> dict[str, Any]:
 
 def plain(value: Any) -> Any:
     """A value as JSON carries it, so any layer can compare it: numpy's
-    scalars and arrays as Python's, a tuple as a list, a missing value (None,
-    NaN) as None; anything else JSON can't carry as its text."""
+    scalars and 1-d arrays as Python's, a tuple as a list, a missing value
+    (None, NaN) as None. A rich value is described by its kind
+    (``{"kind": ...}``): an image or other array of 2+ dimensions by its
+    shape, dtype and a hash of its bytes; a table in a cell by its columns and
+    rows; a figure by its JSON. Anything else as its text."""
     if value is None:
         return None
     if type(value).__name__ in ("NAType", "NaTType"):      # pandas' missing markers
@@ -106,11 +120,22 @@ def plain(value: Any) -> Any:
         return {str(k): plain(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
         return [plain(v) for v in value]
+    if hasattr(value, "ndim") and hasattr(value, "tobytes") and value.ndim >= 2:
+        return {"kind": "array", "shape": list(value.shape), "dtype": str(value.dtype),
+                "sha1": hashlib.sha1(value.tobytes()).hexdigest()[:12]}
+    if hasattr(value, "columns") and hasattr(value, "itertuples"):         # a table in a cell
+        return {"kind": "table", "columns": [str(c) for c in value.columns],
+                "rows": [plain(list(r)) for r in value.itertuples(index=False)]}
+    if hasattr(value, "to_plotly_json"):                                   # a figure
+        figure = value.to_plotly_json()
+        figure.get("layout", {}).pop("template", None)
+        return {"kind": "figure", **plain(figure)}
     if hasattr(value, "tolist"):                 # numpy array or scalar
         return plain(value.tolist())
     if hasattr(value, "item"):
         return plain(value.item())
-    return str(value)
+    text = str(value)
+    return {"kind": type(value).__name__} if " at 0x" in text else text
 
 
 def observe(workflow: Any, name: str) -> dict[str, Any]:
@@ -162,9 +187,27 @@ def compare(name: str, got: Mapping[str, Mapping[str, Any]]) -> list[str]:
             wrong.append(f"{n}: {len(g_rows)} rows, should be {len(w['rows'])}")
             continue
         for r, (g_row, w_row) in enumerate(zip(g_rows, w["rows"])):
-            if plain(g_row) != w_row:
+            if not _same_row(g_row, w_row):
                 wrong.append(f"{n}: row {r} {plain(g_row)!r}, should be {w_row!r}")
     return wrong
+
+
+#: how a layer that withholds a rich value (the app's grid sends a summary,
+#: not the image) reports the cell: ``{WITHHELD: its type}``. It matches any
+#: rich value described by kind, until cells carry a summary core gives (M11).
+WITHHELD = "withheld"
+
+
+def _same_row(got: Any, want: list) -> bool:
+    got = got if isinstance(got, list) else plain(got)
+    if len(got) != len(want):
+        return False
+    for g, w in zip(got, want):
+        if isinstance(g, dict) and set(g) == {WITHHELD} and isinstance(w, dict) and "kind" in w:
+            continue
+        if plain(g) != w:
+            return False
+    return True
 
 
 def check(name: str) -> list[str]:

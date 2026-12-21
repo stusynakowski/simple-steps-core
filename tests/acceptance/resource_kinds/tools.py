@@ -27,9 +27,7 @@ the pool answered, so Refresh (a new build) is visible when its step re-runs.
 from __future__ import annotations
 
 import itertools
-import json
 
-import pandas as pd
 
 from simple_steps_core.lang import Loaded, simple_step_resource, simple_step_tool
 
@@ -144,37 +142,7 @@ class WeatherAPI:
         return celsius if self.units == "C" else round(celsius * 9 / 5 + 32, 1)
 
 
-@simple_step_tool
-def to_rows(data: str = '{"column1": ["a", "b", "c"]}') -> pd.DataFrame:
-    """
-    Expand inline data into rows. Accepts a JSON string — a list, an object
-    with column→values, or a list of records.
-
-    Examples:
-        =to_rows(data='[1, 2, 3]')
-        =to_rows(data='{"name": ["alice", "bob"], "score": [85, 92]}')
-        =to_rows(data='[{"name": "alice", "score": 85}, {"name": "bob", "score": 92}]')
-    """
-    if not data or not data.strip():
-        raise ValueError("data is required — provide a JSON object or array of objects")
-
-    parsed = json.loads(data)
-
-    if isinstance(parsed, dict):
-        # {"col": [values]} → DataFrame
-        return pd.DataFrame(parsed)
-    elif isinstance(parsed, list):
-        if len(parsed) == 0:
-            return pd.DataFrame()
-        if isinstance(parsed[0], dict):
-            # [{"col": val}, ...] → DataFrame
-            return pd.DataFrame(parsed)
-        else:
-            # ["a", "b", "c"] → single column
-            return pd.DataFrame({"value": parsed})
-    else:
-        # Scalar → 1×1
-        return pd.DataFrame({"value": [parsed]})
+from simple_steps_core.examples.standard import to_rows  # noqa: E402,F401 (the app's standard tool, one copy)
 
 
 #: The types users may create in this app.

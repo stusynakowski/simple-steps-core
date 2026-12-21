@@ -17,7 +17,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from simple_steps_core.lang import simple_step_tool
+from ...lang import simple_step_tool
 
 
 # ─────────────────────────────────────────────────────────────────────────

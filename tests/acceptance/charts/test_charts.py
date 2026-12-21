@@ -7,9 +7,6 @@ return type, so as a source its value is read as a table (D59) and the run
 names the fix, declaring it; bar_chart is a reducer, and folds are phase 7."""
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import numpy as np
 import pytest
 
@@ -18,15 +15,16 @@ go = pytest.importorskip("plotly.graph_objects", reason="the charts example draw
 from simple_steps_core.engine import Kernel  # noqa: E402
 from simple_steps_core.lang import Catalog, simple_step_tool  # noqa: E402
 
-from ..resource_kinds.tools import to_rows  # noqa: E402
-from . import tools as T  # noqa: E402
+from simple_steps_core import examples  # noqa: E402
+from simple_steps_core.examples.charts import tools as T  # noqa: E402
+from simple_steps_core.examples.standard import to_rows  # noqa: E402
 
-HERE = Path(__file__).parent
 TOOLS = [to_rows, T.swatch, T.brightness, T.profile, T.city_chart, T.above_one, T.bar_chart]
 
 
 def build(name: str, tools: list = TOOLS) -> Kernel:
-    saved = json.loads((HERE / f"{name}.simple-steps-workflow").read_text())
+    """Example *name* (simple_steps_core.examples) from its saved text, run."""
+    saved = examples.saved(name)
     k = Kernel(Catalog(tools=tools))
     for step in saved["steps"]:
         k.workflow[step["name"]] = step["expression"]
