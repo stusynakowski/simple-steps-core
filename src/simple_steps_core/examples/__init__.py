@@ -31,8 +31,10 @@ import importlib.util
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
-#: the saved format an example is written in (core 2.0's)
+#: the saved format an example is written in
 FORMAT = 2
+#: the syntax its steps are written in: core 2.0's (D71; a file without it is 1.x's)
+CORE = "2.0"
 
 
 @dataclass(frozen=True)
@@ -94,14 +96,15 @@ def open(name: str):                            # noqa: A001 (the verb is the wo
 
 
 def saved(name: str) -> dict[str, Any]:
-    """Example *name* as a saved workflow (``format_version`` 2): each step's
+    """Example *name* as a saved workflow (``format_version`` 2, ``"core":
+    "2.0"``: written in core 2.0's syntax, D71): each step's
     name and expression text, and the resources it defines (``resources``,
     by name: ``{"source": "defined", "type", "settings"}``, or for a
     ready-made one ``{"source": "loaded", "type", "overrides"}``), made from
     the Python."""
     example = get(name)
     w = open(name).workflow
-    doc = {"format_version": FORMAT, "id": example.name, "name": example.title,
+    doc = {"format_version": FORMAT, "core": CORE, "id": example.name, "name": example.title,
            "meta": {"about": example.about,
                     "made_from": f"simple_steps_core.examples: {example.name}"},
            "steps": [{"name": n, "expression": w[n].expression.written or w[n].expression.text}

@@ -30,7 +30,7 @@ def test_its_saved_text_reads_back_as_the_same_workflow(name):
     python = examples.open(name).workflow
     text = examples.from_saved(doc, example.tools, example.types,
                                example.loaded() if example.loaded else None).workflow
-    assert doc["format_version"] == 2 and doc["id"] == name
+    assert doc["format_version"] == 2 and doc["core"] == "2.0" and doc["id"] == name   # D71
     assert text.steps == python.steps
     for n in python.steps:
         assert text[n].expression.text == python[n].expression.text, n
