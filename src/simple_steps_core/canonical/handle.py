@@ -1,0 +1,233 @@
+"""``k.handle``: each public message to the one place that answers it
+(system/kernel/handle.md, K1–K4). It routes; what a step's status or sheet
+is stays the kernel's and the workflow's. Imports nothing of the kernel: it's
+given one (test_boundaries' ratchet).
+
+A1 (D69, D70): access, Check, the changes (each made on a version: UI3) and
+Run (synchronous), over what's built.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from typing import Any
+
+from .messages import (AddStep, Check, Checked, CellOf, DefineResource, Describe, Description, Done,
+                       GetCell, GetSheet, GetStatus, Message, MessageError, MoveStep, Redo, Refused,
+                       RemoveStep, RenameStep, Run, SetExpression, SetNotes, Sheet, Snapshot, SnapshotOf,
+                       StatusOf, Undo, CONTRACT, from_json, jsonable)
+
+
+def handle(kernel: Any, message: Message | Mapping) -> Message:
+    """The reply to *message*: a dataclass, or its JSON (then the reply's
+    JSON too). A message that can't be done is answered ``Refused``; only a
+    message that isn't one raises (MessageError)."""
+    if isinstance(message, Mapping):                    # the wire: JSON in, JSON out
+        from .messages import to_json
+        return to_json(handle(kernel, from_json(message)))
+    route = ROUTES.get(type(message))
+    if route is None:
+        raise MessageError(f"no public message {type(message).__name__!r}")
+    from .text import NotPython
+    version = getattr(message, "version", None)
+    if version is not None and version != kernel.workflow.version:          # UI3
+        return Refused((_problem("H0", f"made on version {version}; the workflow is at "
+                                       f"{kernel.workflow.version}", "read the Snapshot again"),))
+    try:
+        return route(kernel, message)
+    except _NoStep as e:
+        return Refused((_problem("H1", str(e), "the steps' ids are in the Snapshot"),))
+    except NotPython as e:                              # Python's own error: said, not kept (D52)
+        return Refused((_problem("RT0", str(e), "write it as Python"),))
+    except (ValueError, KeyError, IndexError, TypeError) as e:     # a change core won't make: said
+        return Refused((_problem("H3", e.args[0] if e.args else str(e)),))
+
+
+class _NoStep(KeyError):
+    def __str__(self) -> str:
+        return self.args[0]
+
+
+def _problem(condition: str, message: str, fix: str | None = None) -> dict:
+    return {"condition": condition, "message": message, "fix": fix}
+
+
+def _problems(problems: Any) -> tuple:
+    return tuple(_problem(p.condition, p.message, p.fix) for p in problems)
+
+
+def _name(kernel: Any, identity: str) -> str:
+    """The step whose identity is *identity* (D70): its name now."""
+    w = kernel.workflow
+    for name in w.steps:
+        if w[name].identity == identity:
+            return name
+    raise _NoStep(f"no step with id {identity!r}")
+
+
+def _status(kernel: Any, name: str) -> StatusOf:
+    w = kernel.workflow
+    st = w[name].status
+    return StatusOf(w[name].identity, str(st), st.why, _problems(st.problems),
+                    tuple(str(x) for x in st.warnings))
+
+
+# ── access ──────────────────────────────────────────────────────────────────
+
+def _snapshot(kernel: Any, message: Snapshot) -> SnapshotOf:
+    w = kernel.workflow
+    steps = []
+    for name in w.steps:
+        step = w[name]
+        e = step.expression
+        steps.append({"id": step.identity, "name": name, "status": _status(kernel, name),
+                      "written": e.written, "text": e.text,
+                      "reads": [w[r].identity for r in e.reads if r in w.steps]})
+    return SnapshotOf(CONTRACT, w.version, tuple(steps), tuple(w.resources))
+
+
+def _get_status(kernel: Any, message: GetStatus) -> StatusOf:
+    return _status(kernel, _name(kernel, message.step))
+
+
+def _get_sheet(kernel: Any, message: GetSheet) -> Sheet:
+    name = _name(kernel, message.step)
+    data = kernel.workflow[name].data
+    sheet = data.sheet
+    odd = {(int(r["row"]), str(r["column"])): (str(r["state"]), None if r["why"] is None else str(r["why"]))
+           for _, r in data.ledger.cells.iterrows()}
+    columns = [str(c) for c in sheet.columns]
+    start, stop = max(0, message.start), max(0, min(message.stop, len(sheet)))
+    rows = []
+    for position in range(start, stop):
+        row = []
+        for i, column in enumerate(columns):
+            if (position, column) in odd:
+                state, why = odd[(position, column)]
+                row.append({"state": state, "why": why})
+            else:
+                row.append(jsonable(sheet.iat[position, i]))
+        rows.append(row)
+    return Sheet(message.step, tuple(columns), len(sheet), start, max(start, stop), tuple(rows))
+
+
+def _get_cell(kernel: Any, message: GetCell) -> Message:
+    name = _name(kernel, message.step)
+    try:
+        c = kernel.workflow[name].data.cell(message.row, message.column)
+    except KeyError as e:
+        return Refused((_problem("H2", str(e.args[0])),))
+    return CellOf(message.step, message.row, message.column, c.state,
+                  jsonable(c.value) if c.state == "known" else None, c.why, tuple(c.sources))
+
+
+def _describe(kernel: Any, message: Describe) -> Description:
+    return Description(jsonable(kernel.catalog.describe()))
+
+
+# ── exploring ───────────────────────────────────────────────────────────────
+
+def _check(kernel: Any, message: Check) -> Message:
+    from .text import NotPython
+    try:
+        c = kernel.workflow.check(message.text)
+    except NotPython as e:                              # Python's own error: said, not kept (D52)
+        return Refused((_problem("RT0", str(e), "write it as Python"),))
+    st = c.status
+    return Checked(c.expression.text, c.expression.written,
+                   StatusOf("", str(st), st.why, _problems(st.problems), tuple(str(x) for x in st.warnings)))
+
+
+# ── changes ─────────────────────────────────────────────────────────────────
+
+def _done(kernel: Any, name: str | None) -> Done:
+    w = kernel.workflow
+    if name is None or name not in w.steps:
+        return Done(w.version)
+    return Done(w.version, w[name].identity, _status(kernel, name))
+
+
+def _set_expression(kernel: Any, message: SetExpression) -> Done:
+    name = _name(kernel, message.step)
+    kernel.workflow[name] = message.text
+    return _done(kernel, name)
+
+
+def _add_step(kernel: Any, message: AddStep) -> Done:
+    w = kernel.workflow
+    if message.name in w.steps:
+        raise ValueError(f"{message.name!r} already exists: SetExpression changes it")
+    if message.at is None:
+        w[message.name] = message.text
+    else:
+        w.insert(message.at, message.name, message.text)
+    return _done(kernel, message.name)
+
+
+def _remove_step(kernel: Any, message: RemoveStep) -> Done:
+    kernel.workflow.remove(_name(kernel, message.step), force=message.force)
+    return _done(kernel, None)
+
+
+def _rename_step(kernel: Any, message: RenameStep) -> Done:
+    kernel.workflow.rename(_name(kernel, message.step), message.name)
+    return _done(kernel, message.name)
+
+
+def _move_step(kernel: Any, message: MoveStep) -> Done:
+    name = _name(kernel, message.step)
+    kernel.workflow.move(name, message.at)
+    return _done(kernel, name)
+
+
+def _set_notes(kernel: Any, message: SetNotes) -> Done:
+    name = _name(kernel, message.step)
+    kernel.workflow._set_notes(name, message.text)
+    return _done(kernel, name)
+
+
+def _define_resource(kernel: Any, message: DefineResource) -> Done:
+    kernel.workflow.define(message.name, message.resource_type, **dict(message.settings))
+    return _done(kernel, None)
+
+
+def _undo(kernel: Any, message: Undo) -> Done:
+    if message.step is None:
+        kernel.workflow.undo()
+        return _done(kernel, None)
+    name = _name(kernel, message.step)
+    kernel.workflow[name].undo()
+    return _done(kernel, name)
+
+
+def _redo(kernel: Any, message: Redo) -> Done:
+    if message.step is None:
+        kernel.workflow.redo()
+        return _done(kernel, None)
+    name = _name(kernel, message.step)
+    kernel.workflow[name].redo()
+    return _done(kernel, name)
+
+
+def _run(kernel: Any, message: Run) -> Done:
+    """Synchronous in a1 (D70): the reply when the run ends, every step's status."""
+    w = kernel.workflow
+    if message.target is None:
+        for name in w.steps:                            # carries on past a failure (D50)
+            kernel._run(name)
+        name = None
+    else:
+        name = _name(kernel, message.target)
+        kernel._run(name)
+    done = _done(kernel, name)
+    return Done(done.version, done.step, done.status, tuple(_status(kernel, n) for n in w.steps))
+
+
+#: each public message → its one handler (K2)
+ROUTES: dict[type, Callable[[Any, Any], Message]] = {
+    Snapshot: _snapshot, GetStatus: _get_status, GetSheet: _get_sheet, GetCell: _get_cell,
+    Describe: _describe, Check: _check,
+    SetExpression: _set_expression, AddStep: _add_step, RemoveStep: _remove_step,
+    RenameStep: _rename_step, MoveStep: _move_step, SetNotes: _set_notes,
+    DefineResource: _define_resource, Undo: _undo, Redo: _redo, Run: _run,
+}

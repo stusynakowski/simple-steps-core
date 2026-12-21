@@ -320,6 +320,8 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
             elif s.source != "inline":                   # D16: now in a file, the step reads it
                 s.source = f"{entry['data']}/table.parquet"
             entry["source"] = s.source
+        if s.written is not None:                 # what it holds as written
+            entry["as_written"] = s.written
         if s.refused is not None:                 # D52: kept as written, read again on load
             entry["refused"] = s.refused[0]
         if s.provisional is not None:             # what was written: opened again once known (D12, D17)
@@ -460,6 +462,9 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
                 pick = from_text(f"x[mod.calls.once()](p={pick_text})", [Tool("x")]).binding("p")
                 step.held[_tuples(where)] = Held(pick, tid, _tuples(row_ids), _tuples(numbers),
                                                  _tuples(column_ids), replaced, _tuples(cond) or ())
+        step.written = entry.get("as_written", next(          # saved before: the log's latest
+            (e["written"] for e in reversed(w.get("log", [])) if e.get("step") == name and e.get("written")
+             and e.get("kind") in ("set", "insert")), None))
         k._steps[name] = step
         if "refused" in entry:                    # D52: read again; still refused, kept as written
             k.workflow._set(name, entry["refused"])

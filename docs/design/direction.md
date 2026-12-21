@@ -63,7 +63,9 @@ of engine behaviour, each checked before it moves.
 (a gap into a plain `int` fails its cell, R12, until types are checked when
 written, piece 3); (b) D52, a refused step kept as `invalid`
 (decided) — **built 2026-12-21** (a planned feature kept the same; only text
-that isn't Python raises, `NotPython`); (c) `k.handle`, the app's message interface over what's built,
+that isn't Python raises, `NotPython`); (c) `k.handle`, the app's message interface over what's built — **built
+2026-12-21 in core** (D70: steps by id, `Run` synchronous; see
+system/kernel/handle.md's Today), the app's routes still to wire,
 with the app's adapter routes live behind the flag; (d) lazy runs and folds,
 if one behaviour session settles them early; then tag `2.0.0a1`, the
 capabilities list saying what is and isn't built. The list below continues

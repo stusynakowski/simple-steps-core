@@ -77,9 +77,13 @@ two ways in. Writing a method is writing its message; the UI gets it free.
 
 ## Today
 
-None of this is built: plan phase 6 (`k.check` and spans, the messages and
-`handle()`, JSON Schema, snapshot and view, pages, versioned edits, events).
-The app today keeps its own interface (core-asks 016, M8).
+**Built for 2.0.0a1 (2026-12-21):** the public messages as dataclasses and
+JSON field for field (UI1, UI2), versioned changes (UI3), steps by id (UI5,
+D70), pages and rich values described by kind (UI6), and the generated JSON
+Schema with its contract version, `simple_steps_core.messages.schema()`
+(UI8). The list is in [handle](kernel/handle.md)'s Today. Not yet: events by
+subscription (UI7, phase 7) and Python's methods as messages (PY4's parity
+test). The app reaches it through its adapter (`core2.py`).
 
 ## Open
 

@@ -43,7 +43,7 @@ class Feature:
 FEATURES: dict[str, Feature] = {f.name: f for f in (
     Feature("k.handle", "the app's message interface: one call per message (snapshot, "
             "view, versioned edits, run, events), its JSON Schema and contract version",
-            "plan.md phase 6; 016 M8", "phase 6, 2.0.0a1", stub=True),
+            "plan.md phase 6; 016 M8", "phase 6, 2.0.0a1", built=True),
     Feature("lazy runs", "a changed cell makes only the cells that read it stale, and only "
             "those are computed again; [-1] is the last row now",
             "D51, D58, D60", "direction.md §0, after the restructure"),

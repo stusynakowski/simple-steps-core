@@ -33,6 +33,8 @@ class _Step:
     provisional: Any = None                    # the shorthand as written, opened before its
                                                # input's columns were known: opened again then
     waits_for: str | None = None               # not opened until this step has run (D17)
+    written: str | None = None                 # what was written for it last: its text, or a
+                                               # shorthand printed; an undo puts it back with the rest
     refused: tuple | None = None               # D52: (what was written, its problems): kept,
                                                # invalid, as a spreadsheet keeps #NAME?
     source: str | None = None                  # a data step's values: "inline" (its text), a
@@ -217,7 +219,13 @@ class Workflow:
         parsed = value
         if isinstance(value, str):
             from .surface import read
-            parsed = read(value, {**self.tools, **self.resource_tools()})
+            from .text import NotPython, TextError
+            try:
+                parsed = read(value, {**self.tools, **self.resource_tools()})
+            except NotPython:
+                raise
+            except TextError:                    # refused: kept, invalid, reading nothing known (D52)
+                parsed = None
         before = set(list(self._steps)[:position])
         later = [s for s in _steps_read(parsed) if s in self._steps and s not in before]
         if later:
@@ -495,6 +503,8 @@ class Workflow:
             self._set(name, value)
         finally:
             self._tell(name)
+        if name in self._steps:                    # what the step holds as written (not the log's
+            self._steps[name].written = written    # latest line: notes and moves are logged too)
         self._record(getattr(self, "_kind", "set"), name, written)
         for k, sheet in before:
             k._sheet_changed(name, "set", sheet)

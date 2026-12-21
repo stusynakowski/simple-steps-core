@@ -21,7 +21,6 @@ from simple_steps_core.lang import mod, simple_step_tool, wf
 
 #: where each feature with a decided name lives
 WHERE = {
-    "k.handle": lambda: Kernel.handle,
     "mod.label": lambda: mod.label,
     "mod.output.label": lambda: mod.output.label,
     ".to_dict()": lambda: Pick.to_dict,
@@ -84,14 +83,9 @@ def test_written_in_a_step_it_is_kept_invalid_saying_so_and_never_runs(name):
     assert w["q"].status == "invalid" and w["p"].status == "completed"
 
 
-def test_a_called_stub_on_the_kernel_says_so():
-    k, w = session()
-    with pytest.raises(planned.NotBuiltYet, match="k.handle is planned"):
-        k.handle({"kind": "snapshot"})
-
-
 def test_is_built_answers_for_listed_names_and_refuses_a_guess():
-    assert planned.is_built("k.handle") is False
+    assert planned.is_built("k.handle") is True
+    assert planned.is_built("lazy runs") is False
     with pytest.raises(KeyError, match="isn't a listed feature"):
         planned.is_built("k.hndle")
 

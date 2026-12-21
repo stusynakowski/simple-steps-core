@@ -185,6 +185,22 @@ def _():
 
 
 # ── the app's interface (phase 6) ───────────────────────────────────────────
+@can("app", "messages as JSON, steps by id, each change on a version: an older one refused (D70, UI3)")
+def _():
+    k, w = session()
+    f = w["f"].identity
+    v = w.version
+    first = k.handle({"type": "SetNotes", "version": v, "step": f, "text": "a"})
+    late = k.handle({"type": "SetNotes", "version": v, "step": f, "text": "b"})
+    return first["type"] == "Done" and late["type"] == "Refused" and w["f"].notes == "a"
+
+
+@can("app", "the messages' JSON Schema, generated, with the contract version the app pins")
+def _():
+    from simple_steps_core.messages import CONTRACT, schema
+    return schema()["contract"] == CONTRACT == "2.0.0a1"
+
+
 @can("app", "one message interface for the app: k.handle(message) (phase 6, 2.0.0a1)")
 def _():
     from simple_steps_core import planned

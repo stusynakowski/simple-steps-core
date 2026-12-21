@@ -1,0 +1,367 @@
+"""The kernel's messages (system/kernel/handle.md; system/interface.md): what
+Python and the UI send to ``k.handle`` and what comes back, each a small
+dataclass, the same field for field as JSON (UI2). Steps are named by their
+identity, never their name (D70). Data only: what a message means is its
+handler's (handle.py), never this module's (K1).
+
+    k.handle(GetStatus(step="s2"))                      # Python: the dataclass
+    k.handle({"type": "GetStatus", "step": "s2"})       # the wire: its JSON
+
+A1 (D69, D70): access, Check, the changes (each made on a version) and Run
+(synchronous); the JSON Schema follows.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+#: the contract the app pins (interface.md UI8)
+CONTRACT = "2.0.0a1"
+
+
+class MessageError(ValueError):
+    """JSON that isn't a public message: its type unknown or internal, a
+    field missing or not its own (UI1)."""
+
+
+@dataclass(frozen=True)
+class Message:
+    """A message: its type is its class's name."""
+
+
+# ── access (public; never recorded) ─────────────────────────────────────────
+
+@dataclass(frozen=True)
+class Snapshot(Message):
+    """The workflow's structure and every step's status (IQ2: what a client
+    reads on connecting)."""
+
+
+@dataclass(frozen=True)
+class GetStatus(Message):
+    step: str                                   # its identity (D70)
+
+
+@dataclass(frozen=True)
+class GetSheet(Message):
+    """A page of a step's sheet: rows *start* to *stop* (UI6)."""
+    step: str
+    start: int = 0
+    stop: int = 100
+
+
+@dataclass(frozen=True)
+class GetCell(Message):
+    step: str
+    row: int
+    column: str
+
+
+@dataclass(frozen=True)
+class Describe(Message):
+    """The catalog: tools, resource types, ready-made resources, as data."""
+
+
+# ── exploring (public; never recorded) ──────────────────────────────────────
+
+@dataclass(frozen=True)
+class Check(Message):
+    """What assigning *text* would give, after the last step: nothing recorded."""
+    text: str
+
+
+# ── changes (public; recorded; each made on a version, UI3) ────────────────
+
+@dataclass(frozen=True)
+class SetExpression(Message):
+    """Step *step*'s expression is *text* (refused text is kept, invalid: D52)."""
+    version: int
+    step: str
+    text: str
+
+
+@dataclass(frozen=True)
+class AddStep(Message):
+    """A new step *name*, *text* its expression, at position *at* (the end
+    when None)."""
+    version: int
+    name: str
+    text: str
+    at: int | None = None
+
+
+@dataclass(frozen=True)
+class RemoveStep(Message):
+    version: int
+    step: str
+    force: bool = False
+
+
+@dataclass(frozen=True)
+class RenameStep(Message):
+    version: int
+    step: str
+    name: str
+
+
+@dataclass(frozen=True)
+class MoveStep(Message):
+    version: int
+    step: str
+    at: int
+
+
+@dataclass(frozen=True)
+class SetNotes(Message):
+    version: int
+    step: str
+    text: str
+
+
+@dataclass(frozen=True)
+class DefineResource(Message):
+    """Resource *name*: its type's name (None for a ready-made one) and
+    settings. (Not ``type``: that's every message's own key on the wire.)"""
+    version: int
+    name: str
+    resource_type: str | None = None
+    settings: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Undo(Message):
+    """Undo step *step*'s latest change (D44), or the workflow's when None (D57)."""
+    version: int
+    step: str | None = None
+
+
+@dataclass(frozen=True)
+class Redo(Message):
+    version: int
+    step: str | None = None
+
+
+@dataclass(frozen=True)
+class Run(Message):
+    """Run step *target* (what it reads first), or the whole workflow when
+    None. Synchronous in a1: the reply comes when the run ends (D70)."""
+    target: str | None = None
+    wait: bool = True
+    version: int | None = None
+
+
+# ── replies ─────────────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class Done(Message):
+    """Done: the workflow's version now, the step it was about (None for the
+    workflow), its status, and after a run every step's."""
+    version: int
+    step: str | None = None
+    status: Any = None
+    statuses: tuple = ()
+
+
+@dataclass(frozen=True)
+class Refused(Message):
+    """The message couldn't be done: why, as problems (condition, message, fix)."""
+    problems: tuple = ()
+
+
+@dataclass(frozen=True)
+class StatusOf(Message):
+    step: str
+    word: str
+    why: str | None = None
+    problems: tuple = ()
+    warnings: tuple = ()
+
+
+@dataclass(frozen=True)
+class SnapshotOf(Message):
+    """The workflow at *version*: its steps in order, each ``{id, name,
+    status, written, text, reads}``, and its resources by name."""
+    contract: str
+    version: int
+    steps: tuple = ()
+    resources: tuple = ()
+
+
+@dataclass(frozen=True)
+class Sheet(Message):
+    """A page of a step's sheet: each row's cells, a known cell as its value
+    (``jsonable``) and any other as ``{"state", "why"}``."""
+    step: str
+    columns: tuple
+    row_count: int
+    start: int
+    stop: int
+    rows: tuple = ()
+
+
+@dataclass(frozen=True)
+class CellOf(Message):
+    step: str
+    row: int
+    column: str
+    state: str
+    value: Any = None
+    why: str | None = None
+    sources: tuple = ()
+
+
+@dataclass(frozen=True)
+class Description(Message):
+    catalog: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Checked(Message):
+    """What assigning the text would give: its canonical text (None when
+    refused), what was written, and the status it would have."""
+    text: str | None
+    written: str | None
+    status: StatusOf | None = None
+
+
+#: what a client may send (UI1): only these are read from JSON
+PUBLIC: dict[str, type] = {c.__name__: c for c in (
+    Snapshot, GetStatus, GetSheet, GetCell, Describe, Check,
+    SetExpression, AddStep, RemoveStep, RenameStep, MoveStep, SetNotes, DefineResource, Undo, Redo, Run)}
+#: what comes back
+REPLIES: dict[str, type] = {c.__name__: c for c in (Done, Refused, StatusOf, SnapshotOf, Sheet, CellOf,
+                                                     Description, Checked)}
+
+
+# ── JSON, both ways (UI2) ───────────────────────────────────────────────────
+
+def to_json(message: Message) -> dict:
+    """*message* as JSON: ``{"type": its class, **its fields}``."""
+    out = {"type": type(message).__name__}
+    for f in dataclasses.fields(message):
+        out[f.name] = _json_field(getattr(message, f.name))
+    return out
+
+
+def _json_field(value: Any) -> Any:
+    if isinstance(value, Message):
+        return to_json(value)
+    if isinstance(value, (list, tuple)):
+        return [_json_field(v) for v in value]
+    if isinstance(value, Mapping):
+        return {str(k): _json_field(v) for k, v in value.items()}
+    return value
+
+
+def from_json(data: Mapping, kinds: Mapping[str, type] = PUBLIC) -> Message:
+    """The message *data* spells: only a public one (UI1), its fields its
+    own, the ones without a default given."""
+    if not isinstance(data, Mapping) or not isinstance(data.get("type"), str):
+        raise MessageError('a message is a JSON object with a "type"')
+    kind = kinds.get(data["type"])
+    if kind is None:
+        raise MessageError(f"no public message {data['type']!r}: they are {', '.join(kinds)}")
+    fields = {f.name: f for f in dataclasses.fields(kind)}
+    unknown = sorted(set(data) - set(fields) - {"type"})
+    if unknown:
+        raise MessageError(f"{data['type']} has no field {unknown[0]!r}: its fields are "
+                           f"{', '.join(fields) or 'none'}")
+    missing = [n for n, f in fields.items() if n not in data and f.default is dataclasses.MISSING
+               and f.default_factory is dataclasses.MISSING]
+    if missing:
+        raise MessageError(f"{data['type']} needs {missing[0]!r}")
+    return kind(**{n: data[n] for n in fields if n in data})
+
+
+# ── a value as JSON carries it ──────────────────────────────────────────────
+
+def jsonable(value: Any) -> Any:
+    """A value as JSON carries it, the same on every layer: numpy's scalars
+    and 1-d arrays as Python's, a tuple as a list, a missing value (None,
+    NaN, pandas' NA and NaT) as None. A rich value is described by its kind
+    (``{"kind": ...}``), never sent whole (UI6): an array of 2+ dimensions
+    by its shape, dtype and a hash of its bytes; a table in a cell by its
+    columns and rows; a figure by its JSON. Anything else as its text, and
+    never a memory address."""
+    if value is None:
+        return None
+    if type(value).__name__ in ("NAType", "NaTType"):      # pandas' missing markers
+        return None
+    if isinstance(value, bool):
+        return bool(value)
+    if isinstance(value, int):
+        return int(value)
+    if isinstance(value, str):
+        return str(value)
+    if isinstance(value, float):                 # numpy's float64 is a float too
+        return None if math.isnan(value) else float(value)
+    if isinstance(value, Mapping):
+        return {str(k): jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [jsonable(v) for v in value]
+    if hasattr(value, "ndim") and hasattr(value, "tobytes") and value.ndim >= 2:
+        return {"kind": "array", "shape": list(value.shape), "dtype": str(value.dtype),
+                "sha1": hashlib.sha1(value.tobytes()).hexdigest()[:12]}
+    if hasattr(value, "columns") and hasattr(value, "itertuples"):         # a table in a cell
+        return {"kind": "table", "columns": [str(c) for c in value.columns],
+                "rows": [jsonable(list(r)) for r in value.itertuples(index=False)]}
+    if hasattr(value, "to_plotly_json"):                                   # a figure
+        figure = value.to_plotly_json()
+        figure.get("layout", {}).pop("template", None)
+        return {"kind": "figure", **jsonable(figure)}
+    if hasattr(value, "tolist"):                 # numpy array or scalar
+        return jsonable(value.tolist())
+    if hasattr(value, "item"):
+        return jsonable(value.item())
+    text = str(value)
+    return {"kind": type(value).__name__} if " at 0x" in text else text
+
+
+# ── the schema (UI8): generated from the dataclasses, never written by hand ──
+
+def schema() -> dict:
+    """The messages' JSON Schema (draft 2020-12), with the contract version:
+    every message under ``$defs``; ``oneOf`` the public ones a client may send
+    (UI1), and ``replies`` the ones that come back."""
+    import typing
+    defs = {}
+    for name, kind in {**PUBLIC, **REPLIES}.items():
+        hints = typing.get_type_hints(kind)
+        properties: dict = {"type": {"const": name}}
+        required = ["type"]
+        for f in dataclasses.fields(kind):
+            properties[f.name] = _schema_of(hints[f.name])
+            if f.default is dataclasses.MISSING and f.default_factory is dataclasses.MISSING:
+                required.append(f.name)
+        defs[name] = {"type": "object", "description": (kind.__doc__ or name).strip().split("\n\n")[0],
+                      "properties": properties, "required": required, "additionalProperties": False}
+    return {"$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": f"https://simple-steps/core/messages/{CONTRACT}", "title": "simple-steps-core messages",
+            "contract": CONTRACT, "$defs": defs,
+            "oneOf": [{"$ref": f"#/$defs/{n}"} for n in PUBLIC],
+            "replies": [{"$ref": f"#/$defs/{n}"} for n in REPLIES]}
+
+
+def _schema_of(hint: Any) -> dict:
+    import types
+    import typing
+    if hint is Any:
+        return {}
+    origin, args = typing.get_origin(hint), typing.get_args(hint)
+    if origin in (typing.Union, types.UnionType):
+        return {"anyOf": [_schema_of(a) for a in args]}
+    if hint is type(None):
+        return {"type": "null"}
+    if isinstance(hint, type) and issubclass(hint, Message):
+        return {"$ref": f"#/$defs/{hint.__name__}"}
+    plain = {str: "string", int: "integer", bool: "boolean", float: "number", dict: "object",
+             tuple: "array", list: "array"}
+    base = origin or hint
+    if base in plain:
+        return {"type": plain[base]}
+    return {}

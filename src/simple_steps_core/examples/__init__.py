@@ -27,9 +27,7 @@ Python, never written by hand.
 
 from __future__ import annotations
 
-import hashlib
 import importlib.util
-import math
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
@@ -143,44 +141,10 @@ def from_saved(doc: Mapping[str, Any], tools: Any = (), types: Any = (), loaded:
 # ── what a step gives ───────────────────────────────────────────────────────
 
 def plain(value: Any) -> Any:
-    """A value as JSON carries it, so any layer can compare it: numpy's
-    scalars and 1-d arrays as Python's, a tuple as a list, a missing value
-    (None, NaN) as None. A rich value is described by its kind
-    (``{"kind": ...}``): an image or other array of 2+ dimensions by its
-    shape, dtype and a hash of its bytes; a table in a cell by its columns and
-    rows; a figure by its JSON. Anything else as its text."""
-    if value is None:
-        return None
-    if type(value).__name__ in ("NAType", "NaTType"):      # pandas' missing markers
-        return None
-    if isinstance(value, bool):
-        return bool(value)
-    if isinstance(value, int):
-        return int(value)
-    if isinstance(value, str):
-        return str(value)
-    if isinstance(value, float):                 # numpy's float64 is a float too
-        return None if math.isnan(value) else float(value)
-    if isinstance(value, Mapping):
-        return {str(k): plain(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [plain(v) for v in value]
-    if hasattr(value, "ndim") and hasattr(value, "tobytes") and value.ndim >= 2:
-        return {"kind": "array", "shape": list(value.shape), "dtype": str(value.dtype),
-                "sha1": hashlib.sha1(value.tobytes()).hexdigest()[:12]}
-    if hasattr(value, "columns") and hasattr(value, "itertuples"):         # a table in a cell
-        return {"kind": "table", "columns": [str(c) for c in value.columns],
-                "rows": [plain(list(r)) for r in value.itertuples(index=False)]}
-    if hasattr(value, "to_plotly_json"):                                   # a figure
-        figure = value.to_plotly_json()
-        figure.get("layout", {}).pop("template", None)
-        return {"kind": "figure", **plain(figure)}
-    if hasattr(value, "tolist"):                 # numpy array or scalar
-        return plain(value.tolist())
-    if hasattr(value, "item"):
-        return plain(value.item())
-    text = str(value)
-    return {"kind": type(value).__name__} if " at 0x" in text else text
+    """A value as JSON carries it, so any layer can compare it: the wire's
+    own conversion (canonical/messages.py ``jsonable``), one for both."""
+    from ..canonical.messages import jsonable
+    return jsonable(value)
 
 
 def observe(workflow: Any, name: str) -> dict[str, Any]:

@@ -40,7 +40,6 @@ from typing import Any
 import pandas as pd
 
 from .components import Expression, Group, Literal, Modifier, Pick, Tool, mod
-from ..planned import stub as _planned
 from .conditions import Problem
 from .ledger import Chain
 from .step import Status
@@ -90,8 +89,12 @@ class Kernel:
     """One live workflow: its catalog of tools, its resources, its steps in
     order, and the store of their outputs."""
 
-    #: planned (simple_steps_core.planned): the app's message interface, phase 6
-    handle = _planned("k.handle")
+    def handle(self, message: Any) -> Any:
+        """The app's one way in (system/kernel/handle.md; D69, D70): a public
+        message (a dataclass of canonical/messages.py, or its JSON) and its
+        reply (the same: a dataclass, or JSON). Steps by identity."""
+        from .handle import handle
+        return handle(self, message)
 
     def __init__(self, workflow: Workflow | None = None, *, tools: Iterable[Any] = (),
                  resources: Iterable[type] = (), loaded: Any = None,
@@ -753,7 +756,7 @@ class Kernel:
         return record
 
     # ── undo and redo (D44, D56; direction.md piece 6) ──────────────────────
-    _SHEET = ("expression", "provisional", "waits_for", "refused", "said", "held", "data", "empty",
+    _SHEET = ("expression", "provisional", "waits_for", "refused", "written", "said", "held", "data", "empty",
               "source", "table_id")
 
     def _sheet(self, name: str) -> tuple:

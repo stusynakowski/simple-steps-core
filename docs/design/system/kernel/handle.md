@@ -99,9 +99,21 @@ them. **Events**: what goes out.
 
 ## Today
 
-`Kernel` holds the store, plans, refusals and running together (874 lines):
-the god object K1–K3 prevent. Messages as dataclasses and `handle()`: plan
-phase 6 (app-surface.md: "the messages are dataclasses in core").
+**Built for 2.0.0a1 (D69, D70; 2026-12-21):** `k.handle(message)`, the
+public messages as dataclasses (`canonical/messages.py`, public as
+`simple_steps_core.messages`) and their router (`canonical/handle.py`, which
+imports nothing of the kernel). Access: `Snapshot`, `GetStatus`, `GetSheet`,
+`GetCell`, `Describe`; exploring: `Check`; changes, each on a version (UI3):
+`SetExpression`, `AddStep`, `RemoveStep`, `RenameStep`, `MoveStep`,
+`SetNotes`, `DefineResource`, `Undo`, `Redo`; `Run`, synchronous (D70).
+Replies: `Done`, `Refused`, `StatusOf`, `SnapshotOf`, `Sheet`, `CellOf`,
+`Description`, `Checked`. KQ1 is closed: steps by id (D70).
+
+Not yet: the Python methods don't build messages (K5: they call the kernel
+directly, and `handle` calls the same code); the internal messages and the
+ledgers' own handlers (pieces 9–10); events, `Cancel`, `Trace`, `GetHistory`,
+`GetRuns`, `Explore`, `TryResource`, sections, `Clear`/`Refresh`,
+`SetLimits` (phase 7 or later).
 
 ## Open
 
