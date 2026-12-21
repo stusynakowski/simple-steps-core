@@ -66,6 +66,13 @@ FEATURES: dict[str, Feature] = {f.name: f for f in (
             "the grammar items"),
     Feature("re-run failed cells", "run again only the cells that failed", "plan.md piece 10",
             "the grammar items"),
+    Feature("check a proposal", "check several steps and removals together, each read in "
+            "the order they'd end in, nothing recorded (w.check checks one step, after the "
+            "last; its name is the owner's to choose)", "the agent's need, 2026-12-21",
+            "the agent's move onto 2.0, once named"),
+    Feature("cell summary", "a cell's short text and its type's summary (\"64×64 RGB image\", "
+            "\"bar chart · 1 trace\"), for the agent and a Python session; the app keeps "
+            "rendering", "core-handover M11", "with the media cells"),
     Feature("cancel and progress", "cancel a run, and hear its progress, from the app",
             "plan.md phase 7", "phase 7"),
 )}

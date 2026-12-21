@@ -23,6 +23,7 @@ CALLS: list[float] = []
 
 @simple_step_tool
 def to_f(temp: float) -> float:
+    """Celsius to Fahrenheit."""
     CALLS.append(temp)
     if temp > 90:
         raise ValueError("too hot")
@@ -138,6 +139,49 @@ def _():
     except Exception:
         return False
     return w["p"].data.sheet["temp"].tolist() == [10.0, 30.0, 20.0]
+
+
+# ── what the agent asks (the agent lives in the app; owner, 2026-12-21) ─────
+@can("agent", "the tools, each with its summary, doc and parameters: k.catalog.describe()['tools']")
+def _():
+    k, w = session()
+    found = k.catalog.describe()["tools"]["to_f"]
+    return (found["summary"] == "Celsius to Fahrenheit." and found["returns"] == "float"
+            and found["parameters"] == [{"name": "temp", "type": "float", "required": True}])
+
+
+@can("agent", "the workflow as written: w.steps, w[n].expression.written, w[n].status and .why")
+def _():
+    k, w = session()
+    return (w.steps == ("p", "f") and w["f"].expression.written == 'to_f[mod.map()](wf["p"]["temp"])'
+            and w["f"].status == "failed")
+
+
+@can("agent", "check one proposed step, nothing recorded: w.check(text), invalid with its problems")
+def _():
+    from simple_steps_core.lang import TextError
+    k, w = session()
+    before = (w.steps, w.version)
+    ok = w.check('to_f[mod.map()](wf["p"]["temp"])').status == "staged"
+    bad = w.check('to_f[mod.map()](wf["nope"]["temp"])')
+    try:
+        w.check('to_g[mod.map()](wf["p"]["temp"])')
+        refused = False
+    except TextError:
+        refused = True
+    return ok and bad.status == "invalid" and refused and (w.steps, w.version) == before
+
+
+@can("agent", "check a whole proposal (several steps and removals, in their final order) (planned)")
+def _():
+    from simple_steps_core import planned
+    return planned.is_built("check a proposal")
+
+
+@can("agent", "a cell's short summary, e.g. '64×64 RGB image' (handover M11) (planned)")
+def _():
+    from simple_steps_core import planned
+    return planned.is_built("cell summary")
 
 
 # ── the app's interface (phase 6) ───────────────────────────────────────────
