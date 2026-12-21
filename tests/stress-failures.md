@@ -850,3 +850,47 @@ frame=   k     n  tags rec
 chain=[(961, 0, 0, 0)],
 )
 ```
+
+## 2026-12-21 · `test_L40d_undo_is_free` · at `fee4ace`
+
+- **Broke:** in 1.x, undo isn't free on a frame whose `n` is all `<NA>`: two
+  distinct failures. After the chain and an undo, step `s2` reads `stale`
+  where it was `completed` ("expression put back"), and in the other example
+  `invalid` where it was `completed` ("source put back"). Found by the random
+  search, not the pinned examples: the full run at `fee4ace` passed it, the
+  next run found it. It fails the same with and without the D52 work in
+  progress, so not D52; and the same at `57158f4` (dev2), before 1.x's D68,
+  so not D68 either: an older 1.x undo bug the search hadn't reached
+- **Status:** open
+
+```
+test_L40d_undo_is_free(
+frame=     k     n  tags rec
+a    A  <NA>  None  {}
+a.1  A  <NA>  None  {}
+0.1  A  <NA>  None  {}
+1    A  <NA>  None  {},
+changed=       k     n  tags rec
+a.1    A  <NA>  None  {}
+b.0.2  A  <NA>  None  {}
+a      A  <NA>  None  {}
+0.1    A  <NA>  None  {},
+chain=[(0, 0, 0, 0), (160, 1, 0, 0), (0, 0, 0, 0)],
+which=2,
+other=0,
+)
+test_L40d_undo_is_free(
+frame=     k     n  tags rec
+a    A  <NA>  None  {}
+a.1  A  <NA>  None  {}
+0.1  A  <NA>  None  {}
+1    A  <NA>  None  {},
+changed=     k     n  tags rec
+a.1  A  <NA>  None  {}
+a    A  <NA>  None  {}
+0.1  A  <NA>  None  {},
+chain=[(209, 0, 0, 0), (160, 1, 0, 0)],
+which=0,
+other=0,
+)
+```
