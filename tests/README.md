@@ -105,6 +105,9 @@ tools, one assignment per step) with what every step should give, recorded by
 `scripts/examples.py --record` and reviewed as a diff.
 `tests/canonical/test_examples.py` checks each in core; the app checks its
 adapter against the same record with `examples.compare(name, got)`.
+`tests/canonical/test_switch_sweep.py` writes every example's tools under
+every verb and runs each: complete, failed or refused, saying why; never a
+raise from inside core.
 
 ## The check scripts: tests of the docs and the asks
 

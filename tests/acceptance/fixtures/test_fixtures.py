@@ -1,34 +1,18 @@
 """The app's saved fixture workflows (Simple_Steps tests/fixtures/
-selection_workflows and table_workflows) on the new core (D13, D61): each
-workflow as the app saved it, the steps written in the old engine's syntax
-given their new spelling here (clean slate: syntax may break, no
-migration), and every answer the app's tests (test_tabular_selection.py,
+selection_workflows and table_workflows) on the new core (D13, D61), from
+simple_steps_core.examples (their 2.0 spelling there), and every answer the app's tests (test_tabular_selection.py,
 test_table_manipulations.py) expect; then saved and loaded back, the same."""
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import pytest
 
+from simple_steps_core import examples
 from simple_steps_core.engine import Kernel
+from simple_steps_core.examples.fixtures import fixtures
 from simple_steps_core.lang import Catalog
 
-from . import tools
-
-HERE = Path(__file__).parent
-TOOLS = [tools.make_table, tools.expand_cell]
-
-#: the old engine's spellings, and the new core's for the same step
-SPELLED = {
-    'identity[mod.select(columns=["score"], rows=1)](wf["step_table"])':
-        'mod.select(columns=["score"], rows=1)(wf["step_table"])',
-    'identity[mod.select(columns=["name", "score"])](wf["step_table"])':
-        'mod.select(columns=["name", "score"])(wf["step_table"])',
-    'identity[mod.select(rows=[0, 2])](wf["step_table"])': 'mod.select(rows=[0, 2])(wf["step_table"])',
-    'identity[mod.slice()](wf["step_table"])': 'mod.slice()(wf["step_table"])',
-    'expand_cell[mod.table()](wf["step_var"])': 'expand_cell[mod.pipe()](wf["step_var"])',
-}
+TOOLS = list(fixtures.TOOLS)
+LAST = {name: steps[-1][0] for name, _, steps in fixtures.WORKFLOWS}
 
 PEOPLE = {"name": ["alice", "bob", "carol"], "score": [90, 75, 88], "age": [30, 25, 28]}
 #: the last step's table, as the app's tests expect it
@@ -50,11 +34,8 @@ EXPECT = {
 
 
 def build(name: str) -> tuple[Kernel, str]:
-    saved = json.loads((HERE / f"{name}.simple-steps-workflow").read_text())
-    k = Kernel(Catalog(tools=TOOLS))
-    for step in saved["steps"]:
-        k.workflow[step["name"]] = SPELLED.get(step["expression"], step["expression"])
-    return k, saved["steps"][-1]["name"]
+    """The fixture (simple_steps_core.examples) from its saved text."""
+    return examples.from_saved(examples.saved(name), TOOLS), LAST[name]
 
 
 @pytest.mark.parametrize("name", sorted(EXPECT))

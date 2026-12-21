@@ -8,7 +8,7 @@ from typing import Optional
 
 import pandas as pd
 
-from simple_steps_core.lang import simple_step_tool
+from ...lang import simple_step_tool
 
 
 def _cell_to_dataframe(value, sep: str = ".", max_depth: Optional[int] = None) -> pd.DataFrame:

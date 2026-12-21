@@ -56,13 +56,15 @@ def _all() -> dict[str, Example]:
     from .charts import rich_cells, table_filter_chart
     from .dummy_llm import resources
     from .images import images
+    from .fixtures import fixtures
     from .mistakes import corrected
     from .orders import reference
     from .resource_kinds import resource_kinds
+    from .run_feedback import run_feedback
     return {e.name: e for e in (table_tools.EXAMPLE, all_orchestrations.EXAMPLE,
                                 rich_cells.EXAMPLE, table_filter_chart.EXAMPLE, resources.EXAMPLE,
                                 images.EXAMPLE, resource_kinds.EXAMPLE, reference.EXAMPLE,
-                                corrected.EXAMPLE)}
+                                corrected.EXAMPLE, run_feedback.EXAMPLE, *fixtures.EXAMPLES)}
 
 
 def names() -> tuple[str, ...]:

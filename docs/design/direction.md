@@ -55,8 +55,13 @@ grid withholds it, so there it matches by kind until M11), `dummy_llm` and
 the saved form its `resources`, read by `examples.from_saved`), `images` (its
 PNGs ship as package data), `orders` (the agent's reference workflow; the
 agent stays in the app), `mistakes` (each case beside its fix, and the
-corrected workflow), and the shared `standard.to_rows`. Next: the app's tests
-of engine behaviour, each checked before it moves.
+corrected workflow), the app's ten fixture workflows (selecting and
+expanding tables), `run-feedback` (what a run reports: failed and caught
+rows), and the shared `standard.to_rows`: 20 examples. And the app's switch
+sweep for 2.0, `tests/canonical/test_switch_sweep.py`: every example's tools
+under every verb (574 switches) complete, fail saying why, or are refused
+saying why; none raises. The app's remaining tests are its own (the server,
+sessions, files, the 1.x formula editor, the agent).
 
 **The target: `2.0.0a1` by 12-31** (D69, owner, 2026-12-21). In order:
 (a) D68 in 2.0 (decided) — **built 2026-12-21**, at call time
