@@ -58,7 +58,15 @@ agent stays in the app), `mistakes` (each case beside its fix, and the
 corrected workflow), and the shared `standard.to_rows`. Next: the app's tests
 of engine behaviour, each checked before it moves.
 
-**Next, in order** (each a piece as §3 says; the owner confirms behaviour in sessions):
+**The target: `2.0.0a1` by 12-31** (D69, owner, 2026-12-21). In order:
+(a) D68 in 2.0 (decided); (b) D52, a refused step kept as `invalid`
+(decided); (c) `k.handle`, the app's message interface over what's built,
+with the app's adapter routes live behind the flag; (d) lazy runs and folds,
+if one behaviour session settles them early; then tag `2.0.0a1`, the
+capabilities list saying what is and isn't built. The list below continues
+after a1, less what a1 took.
+
+**After a1, in order** (each a piece as §3 says; the owner confirms behaviour in sessions):
 1. **The rest of pieces 9–10**: the layout moved code, it didn't yet change
    who owns what. Still to do: one `Ledger` per step *owning* its history,
    runs and pointer (today it reads them off the workflow's log and the
