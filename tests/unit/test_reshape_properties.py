@@ -522,9 +522,14 @@ def test_L40d_undo_is_free(frame, changed, chain, which, other):
     k, names = _build(catalog, chain)
     _run(k)
     before = _snapshot(k, names)
+    formulas = {s: str(k.step(s).formula) for s in names}
     k["s0"] = changed                                    # the source, edited…
     k["s0"] = catalog.tools["origin_pp"][mod.source()]()   # …and put back
     after = _snapshot(k, names)
+    moved = [s for s in names if str(k.step(s).formula) != formulas[s]]
+    if moved:                                            # a pick that lost a row didn't come home
+        pytest.xfail(f"W18 (open; fixed by 1.x's P4, picks kept by row identity, and 2.0's D51): "
+                     f"{moved[0]}'s pick stayed rewritten after the source was put back")
     for s in names:
         assert after[s][0] == before[s][0], ("source put back", s, before[s][0], after[s][0])
         if before[s][0] in HOLDING:                        # a plan, or a refusal, isn't a result
@@ -542,6 +547,25 @@ def test_L40d_undo_is_free(frame, changed, chain, which, other):
         assert after[s][0] == before[s][0], ("expression put back", step, s, before[s][0], after[s][0])
         if before[s][0] in HOLDING:
             assert after[s][1] is before[s][1], ("expression put back, re-ran", step, s)
+
+
+@pytest.mark.xfail(strict=True, reason="W18 (open): a pick that lost a row to an edit doesn't follow "
+                   "its row home when the source is put back; fixed by P4 / D51")
+def test_W18_a_pick_follows_its_row_home_when_the_source_is_put_back():
+    # found by L40d's random search, 2026-12-21 (tests/stress-failures.md): row "1"
+    # gone and "a" moved by the edit; put back, the pick still reads "a" at 1
+    def frame_of(index):
+        return pd.DataFrame({"k": ["A"] * len(index), "n": pd.array([pd.NA] * len(index), dtype="Int64"),
+                             "tags": pd.Series([None] * len(index), dtype=object),
+                             "rec": pd.Series([{}] * len(index), dtype=object)}, index=index)
+    catalog = _catalog(frame_of(["a", "a.1", "0.1", 1]))
+    k, names = _build(catalog, [(209, 0, 0, 0), (160, 1, 0, 0)])
+    _run(k)
+    picked = str(k.step("s2").formula)
+    k["s0"] = frame_of(["a.1", "a", "0.1"])
+    k["s0"] = catalog.tools["origin_pp"][mod.source()]()
+    assert str(k.step("s2").formula) == picked
+    assert k.workflow.steps["s2"].state == "completed"
 
 
 @pytest.mark.xfail(strict=True, reason="W18 (open): a gone row and a moved row both rewritten "

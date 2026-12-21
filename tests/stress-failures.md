@@ -861,7 +861,13 @@ chain=[(961, 0, 0, 0)],
   next run found it. It fails the same with and without the D52 work in
   progress, so not D52; and the same at `57158f4` (dev2), before 1.x's D68,
   so not D68 either: an older 1.x undo bug the search hadn't reached
-- **Status:** open
+- **Status:** known, W18: a pick that lost a row to the edit (row `1` gone; in
+  the first example `0.1` also moved onto its number) stays rewritten when the
+  source is put back (`0|3` → `2|3`; `0` → `1`, then invalid). Fixed by 1.x's
+  P4 (picks kept by row identity, P-D3) and 2.0's D51. L40d sets the W18
+  symptom aside (a pick not back after the put-back: xfail, named);
+  `test_W18_a_pick_follows_its_row_home_when_the_source_is_put_back` (strict
+  xfail) pins the second example
 
 ```
 test_L40d_undo_is_free(
