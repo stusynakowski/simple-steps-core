@@ -320,6 +320,8 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
             elif s.source != "inline":                   # D16: now in a file, the step reads it
                 s.source = f"{entry['data']}/table.parquet"
             entry["source"] = s.source
+        if s.refused is not None:                 # D52: kept as written, read again on load
+            entry["refused"] = s.refused[0]
         if s.provisional is not None:             # what was written: opened again once known (D12, D17)
             from .surface import surface_text
             entry["written"] = surface_text(s.provisional)
@@ -459,6 +461,8 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
                 step.held[_tuples(where)] = Held(pick, tid, _tuples(row_ids), _tuples(numbers),
                                                  _tuples(column_ids), replaced, _tuples(cond) or ())
         k._steps[name] = step
+        if "refused" in entry:                    # D52: read again; still refused, kept as written
+            k.workflow._set(name, entry["refused"])
     k._next_table = w["next_table"]
     k.workflow._next_identity = max(w.get("next_identity", 0), k.workflow._next_identity)
     identity_of = {n: s.identity for n, s in k._steps.items()}

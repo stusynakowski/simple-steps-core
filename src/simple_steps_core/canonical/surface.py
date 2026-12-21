@@ -847,7 +847,8 @@ def read(text: str, tools: Any = ()) -> Any:
     try:
         tree = ast.parse(text.strip(), mode="eval")
     except SyntaxError as e:
-        raise TextError(f"not Python: {e.msg}", (e.offset or 1) - 1) from None
+        from .text import NotPython
+        raise NotPython(f"not Python: {e.msg}", (e.offset or 1) - 1) from None
     return _SurfaceReader(_catalog(tools)).statement(tree.body)
 
 

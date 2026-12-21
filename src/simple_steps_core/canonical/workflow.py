@@ -33,6 +33,8 @@ class _Step:
     provisional: Any = None                    # the shorthand as written, opened before its
                                                # input's columns were known: opened again then
     waits_for: str | None = None               # not opened until this step has run (D17)
+    refused: tuple | None = None               # D52: (what was written, its problems): kept,
+                                               # invalid, as a spreadsheet keeps #NAME?
     source: str | None = None                  # a data step's values: "inline" (its text), a
                                                # file it was saved to, or None (only in memory: D16)
     notes: str = ""                            # the owner's markdown; never part of a run key
@@ -503,9 +505,17 @@ class Workflow:
         import pandas as pd
 
         from .table import Table
-        from .surface import Computed, Packed, TableWritten, Written, open_, read
+        from .surface import Computed, Packed, TableWritten, Written, open_, read, surface_text
         if isinstance(value, str):                         # text: read as Python builds it (shorthand
-            value = read(value, {**self.tools, **self.resource_tools()})   # or longhand: §8)
+            from .text import NotPython, TextError
+            text = value
+            try:
+                value = read(value, {**self.tools, **self.resource_tools()})   # or longhand: §8)
+            except NotPython:                              # Python's own error: raised (D52)
+                raise
+            except TextError as e:                         # any other refusal: kept, invalid (D52)
+                self._keep_refused(name, text, str(e))
+                return
             value = self._resolve_resource_tool(value)
             from .components import reads_workflow
             if getattr(getattr(value, "tool", None), "run_at_declaration", False) \
@@ -531,8 +541,9 @@ class Workflow:
                 step.provisional, step.waits_for, step.said = value, opened.waits_for, opened.said
                 self._steps[name] = step
                 return
-            if opened.expression is None:
-                raise ValueError("; ".join(str(p) for p in opened.problems))
+            if opened.expression is None:                # refused opening it: kept, invalid (D52)
+                self._keep_refused(name, surface_text(value), opened.problems)
+                return
             for helper, expression in opened.steps:      # a method as an argument: its own step,
                 there = self._steps.get(helper)           # just before the step that reads it
                 if there is not None and (there.expression is None or not there.expression.tool.core):
@@ -548,7 +559,7 @@ class Workflow:
             said, provisional = linked, None
         step = self._steps.get(name) or self._new_step(name)
         step.said = tuple(said)
-        step.provisional, step.waits_for = provisional, None
+        step.provisional, step.waits_for, step.refused = provisional, None, None
         inline = _inline_data(value)
         if inline is not None:                           # load_table(data=…): a data step's own form
             value = inline
@@ -572,6 +583,19 @@ class Workflow:
             step.empty = False
         step.source = "inline" if step.data is not None and not step.empty and \
             inline_json(step.data.frame()) is not None else None
+        self._steps[name] = step
+
+    def _keep_refused(self, name: str, written: str, problems: Any) -> None:
+        """D52: a step core can't accept, kept as written, invalid, with the
+        problem and its fix; it never runs, and a step reading it is invalid
+        too, saying which (RI1)."""
+        if isinstance(problems, str):
+            problems = (Problem("RT1", problems, "correct the text: the step keeps it as written"),)
+        step = self._steps.get(name) or self._new_step(name)
+        step.data, step.empty, step.expression, step.held = None, False, None, {}
+        step.provisional, step.waits_for, step.said = None, None, ()
+        step.source = None
+        step.refused = (written, tuple(problems))
         self._steps[name] = step
 
     def edit(self, name: str, change: Callable[[Table], Table]) -> None:
@@ -656,9 +680,12 @@ class Workflow:
         return tuple(self._step(name).said)
 
     def _text(self, name: str) -> str | None:
-        """Step *name*'s canonical text, as staged (its picks as written)."""
+        """Step *name*'s canonical text, as staged (its picks as written); a
+        refused step has none (D52: its written text is what it holds)."""
         from .text import to_text
         step = self._step(name)
+        if step.refused is not None:
+            return None
         if step.waits_for is not None:
             from .surface import surface_text
             return surface_text(step.provisional)

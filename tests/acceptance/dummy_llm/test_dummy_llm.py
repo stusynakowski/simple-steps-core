@@ -55,9 +55,8 @@ def test_each_answer(ran, step):
 def test_waiting_on_x1(step):
     k = build()
     text, why = WAITING[step]
-    try:
-        k.workflow[step] = text
-    except Exception:
+    k.workflow[step] = text                                  # refused today: kept, invalid (D52)
+    if k.workflow[step].status == "invalid":
         pytest.xfail(why)
     k.workflow.run()
     assert k.workflow[step].data.sheet[step].tolist() == EXPECT["regions_bound"]

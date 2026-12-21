@@ -5,6 +5,8 @@ running the app's original formula, every difference named by why."""
 
 from __future__ import annotations
 
+import re
+
 import pandas as pd
 import pytest
 
@@ -107,8 +109,9 @@ def test_the_fold_is_the_sum_methods_and_auto_refuses_it(python):
     assert python.workflow["sum_n"].data.sheet["sum_n"].tolist() == [readings["n"].sum()]
     k = Kernel(tools=VERB_TOOLS + [T.add_n])
     k.workflow["readings"] = readings
-    with pytest.raises(ValueError, match="RP0.*accumulator"):
-        k.workflow["auto_collapse"] = 'add_n[mod.auto()](wf["readings"])'
+    k.workflow["auto_collapse"] = 'add_n[mod.auto()](wf["readings"])'   # refused: kept, invalid (D52)
+    st = k.workflow["auto_collapse"].status
+    assert st == "invalid" and re.search("RP0.*accumulator", str(st.problems[0]))
 
 
 def test_each_step_means_what_the_app_s_formula_meant(python):

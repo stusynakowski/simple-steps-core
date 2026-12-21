@@ -273,6 +273,8 @@ class Kernel:
         """The step's canonical text; a step waiting for its input (D17), what
         was written."""
         step = self._step(name)
+        if step.refused is not None:                     # D52: kept as written, no canonical text
+            return None
         if step.waits_for is not None:
             from .surface import surface_text
             return surface_text(step.provisional)
@@ -306,6 +308,8 @@ class Kernel:
 
     def _plan(self, name: str) -> Plan:
         step = self._step(name)
+        if step.refused is not None:                     # D52: refused, kept: invalid, saying why
+            return Plan(None, step.refused[1])
         if step.waits_for is not None:                   # opened once its input has run (D17)
             problems = self._reopen(step)
             if problems:
@@ -326,6 +330,8 @@ class Kernel:
 
     def _state(self, name: str) -> Status:
         step = self._step(name)
+        if step.refused is not None:                     # D52: kept as written, invalid
+            return Status(name, "invalid", problems=step.refused[1])
         if step.empty:
             return Status(name, "staged", "an empty step: give it an expression")
         if step.data is not None:
@@ -557,6 +563,8 @@ class Kernel:
         """The steps an expression reads, in workflow order: its picks', and
         those its row conditions trace rows to (``row["s"]``)."""
         from .rows import Condition, steps_of
+        if step.refused is not None:                     # D52: what it reads isn't known
+            return []
         if step.expression is None and step.provisional is not None:     # waiting: what it was written on
             from .surface import _written_picks
             found = set(_written_picks(step.provisional))
@@ -745,7 +753,7 @@ class Kernel:
         return record
 
     # ── undo and redo (D44, D56; direction.md piece 6) ──────────────────────
-    _SHEET = ("expression", "provisional", "waits_for", "said", "held", "data", "empty",
+    _SHEET = ("expression", "provisional", "waits_for", "refused", "said", "held", "data", "empty",
               "source", "table_id")
 
     def _sheet(self, name: str) -> tuple:

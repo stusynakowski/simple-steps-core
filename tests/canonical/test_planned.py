@@ -18,7 +18,6 @@ from simple_steps_core import planned
 from simple_steps_core.canonical.components import Pick
 from simple_steps_core.engine import Kernel
 from simple_steps_core.lang import mod, simple_step_tool, wf
-from simple_steps_core.lang import TextError
 
 #: where each feature with a decided name lives
 WHERE = {
@@ -71,14 +70,18 @@ def test_a_planned_feature_stops_where_it_will_live_saying_what_and_when(name):
 
 
 @pytest.mark.parametrize("name", sorted(WRITTEN))
-def test_written_in_a_step_it_is_refused_saying_so_and_nothing_is_kept(name):
+def test_written_in_a_step_it_is_kept_invalid_saying_so_and_never_runs(name):
+    """D52 (owner, 2026-12-21: a planned feature is kept, invalid, as any
+    refusal): the step is kept as written, says what's planned and when."""
     if planned.FEATURES[name].built:
         pytest.skip("built")
     k, w = session()
-    before = (w.steps, w.version)
-    with pytest.raises(TextError, match="is planned, not built yet"):
-        w["q"] = WRITTEN[name]
-    assert (w.steps, w.version) == before
+    w["q"] = WRITTEN[name]
+    st = w["q"].status
+    assert st == "invalid" and "is planned, not built yet" in str(st.problems[0])
+    assert w["q"].expression.written == WRITTEN[name]
+    w.run()
+    assert w["q"].status == "invalid" and w["p"].status == "completed"
 
 
 def test_a_called_stub_on_the_kernel_says_so():

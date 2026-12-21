@@ -52,6 +52,11 @@ class TextError(ValueError):
         self.column = column
 
 
+class NotPython(TextError):
+    """Text that isn't Python at all (a syntax error): the one refusal that
+    raises when a step is written; any other is kept, invalid (D52)."""
+
+
 # ── printing ────────────────────────────────────────────────────────────────
 
 def to_text(expression: Expression) -> str:
@@ -148,7 +153,7 @@ def from_text(text: str, tools: Iterable[Tool | Callable] | Mapping[str, Tool | 
     try:
         tree = ast.parse(text.strip(), mode="eval")
     except SyntaxError as e:
-        raise TextError(f"not Python: {e.msg}", (e.offset or 1) - 1) from None
+        raise NotPython(f"not Python: {e.msg}", (e.offset or 1) - 1) from None
     return _Reader(catalog).expression(tree.body)
 
 

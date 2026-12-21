@@ -140,6 +140,8 @@ class Step(Pick):
         written = next((e.written for e in reversed(w._log) if e.step == self.step and e.written),
                        None)
         step = w._step(self.step)
+        if step.refused is not None:                     # D52: what it holds is what was written
+            written = step.refused[0]
         return Expression(self.step, reader._expression(self.step), reader._text(self.step),
                           written, w._said(self.step), tuple(reader._reads(step)))
 

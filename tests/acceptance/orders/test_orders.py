@@ -96,8 +96,9 @@ def test_saved_and_loaded_the_same(ran, tmp_path):
 def test_the_reducer_waits_for_folds():
     k = Kernel(Catalog(tools=TOOLS))
     k.workflow["orders"] = SAVED["steps"][0]["expression"]
-    with pytest.raises(Exception, match="collapse takes by, not 'initial'"):
-        k.workflow["per_city"] = 'sum_totals[mod.collapse(by="city", initial=0)](wf["orders"])'
+    k.workflow["per_city"] = 'sum_totals[mod.collapse(by="city", initial=0)](wf["orders"])'
+    st = k.workflow["per_city"].status                       # refused: kept, invalid (D52)
+    assert st == "invalid" and "collapse takes by, not 'initial'" in str(st.problems[0])
 
 
 #: from the app's runme.py: what a model writes, and what the check must say
