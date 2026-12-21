@@ -202,6 +202,7 @@ class Sheet(Message):
     start: int
     stop: int
     rows: tuple = ()
+    types: tuple = ()                           # each column's type, by name, as the ledger has it
 
 
 @dataclass(frozen=True)

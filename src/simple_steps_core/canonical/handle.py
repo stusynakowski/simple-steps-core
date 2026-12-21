@@ -97,6 +97,8 @@ def _get_sheet(kernel: Any, message: GetSheet) -> Sheet:
     odd = {(int(r["row"]), str(r["column"])): (str(r["state"]), None if r["why"] is None else str(r["why"]))
            for _, r in data.ledger.cells.iterrows()}
     columns = [str(c) for c in sheet.columns]
+    typed = {str(r["column"]): (None if r["type"] is None else str(r["type"]))
+             for _, r in data.ledger.columns.iterrows()}
     start, stop = max(0, message.start), max(0, min(message.stop, len(sheet)))
     rows = []
     for position in range(start, stop):
@@ -108,7 +110,8 @@ def _get_sheet(kernel: Any, message: GetSheet) -> Sheet:
             else:
                 row.append(jsonable(sheet.iat[position, i]))
         rows.append(row)
-    return Sheet(message.step, tuple(columns), len(sheet), start, max(start, stop), tuple(rows))
+    return Sheet(message.step, tuple(columns), len(sheet), start, max(start, stop), tuple(rows),
+                 tuple(typed.get(c) for c in columns))
 
 
 def _get_cell(kernel: Any, message: GetCell) -> Message:
