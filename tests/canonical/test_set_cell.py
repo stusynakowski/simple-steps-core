@@ -76,3 +76,15 @@ def test_through_k_handle():
     refused = k.handle({"type": "SetCell", "version": k.handle(Snapshot()).version,
                         "step": w["d"].identity, "row": 0, "column": "d", "value": 1})
     assert refused["type"] == "Refused" and "computed" in refused["problems"][0]["message"]
+
+
+def test_its_text_says_the_edit():
+    """Found 2026-12-22: a data step written as text kept its old text after
+    a cell edit, so the formula bar showed the old values (135 E2)."""
+    k = Kernel()
+    w = k.workflow
+    w["p"] = "load_table(data='{\"n\": [1, 2, 3]}')"
+    w["p"][1]["n"] = 20
+    assert w["p"].expression.written == "load_table(data='{\"n\": [1, 20, 3]}')"
+    w["p"].undo()
+    assert w["p"].expression.written == "load_table(data='{\"n\": [1, 2, 3]}')"

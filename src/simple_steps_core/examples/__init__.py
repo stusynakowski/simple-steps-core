@@ -83,11 +83,16 @@ class Scenario:
     expected: Mapping[str, Mapping[str, Mapping[str, Any]]]   # stage -> step -> {status, …, calls}
     types: tuple[type, ...] = ()
     loaded: Callable[[], dict] | None = None
+    #: played in a folder (D74), so a stage may restart it: ``{"type": "Restart"}``
+    kept: bool = False
+    #: the piece of the app's wiring it checks (core-asks/016), None for one the app passes already
+    wires: str | None = None
 
 
 def _all_scenarios() -> dict[str, Scenario]:
+    from .app_features import scenarios as features
     from .lazy import scenarios
-    return {s.name: s for s in scenarios.SCENARIOS}
+    return {s.name: s for s in (*scenarios.SCENARIOS, *features.SCENARIOS)}
 
 
 def scenarios() -> tuple[str, ...]:
@@ -107,17 +112,46 @@ def addressed(message: Mapping[str, Any], snapshot: Mapping[str, Any]) -> dict[s
     by its id (D70), a change given the workflow's version now (UI3), from
     *snapshot* (a ``SnapshotOf``, as JSON)."""
     ids = {s["name"]: s["id"] for s in snapshot["steps"]}
-    out = dict(message)
-    for field_ in ("step", "target"):
+    out = {k: v for k, v in message.items() if k != "expect"}     # the scenario's, not the message's
+    for field_ in ("step", "target", "first", "last"):
         if isinstance(out.get(field_), str) and out[field_] in ids:
             out[field_] = ids[out[field_]]
+    if isinstance(out.get("remove"), (list, tuple)):
+        out["remove"] = [ids.get(n, n) for n in out["remove"]]
     if out["type"] != "Run" and out["type"] in _CHANGES:
         out["version"] = snapshot["version"]
     return out
 
 
 _CHANGES = {"SetExpression", "AddStep", "RemoveStep", "RenameStep", "MoveStep", "SetNotes",
-            "DefineResource", "Undo", "Redo", "Clear", "Refresh"}
+            "DefineResource", "Undo", "Redo", "Clear", "Refresh", "SetCell", "SetSection",
+            "RemoveSection", "RenameSection"}
+
+#: replies a scenario records (with every one refused): what the app must say the same way
+_RECORDED = {"SnapshotOf", "CheckedProposal", "Sheet", "Refused"}
+
+
+def reply_said(reply: Mapping[str, Any], snapshot: Mapping[str, Any]) -> dict[str, Any]:
+    """A reply as a scenario records it, steps by name (ids are a kernel's
+    own): a refusal's conditions; a snapshot's steps (name, as written) and
+    sections; a proposal's order, ok, problems and each step's status; a
+    sheet's summaries."""
+    names = {s["id"]: s["name"] for s in snapshot["steps"]}
+    t = reply["type"]
+    if t == "Refused":
+        return {"type": t, "conditions": [p["condition"] for p in reply["problems"]]}
+    if t == "SnapshotOf":
+        return {"type": t, "steps": [[s["name"], s["written"]] for s in reply["steps"]],
+                "sections": [{"name": x["name"], "steps": [names.get(i, i) for i in x["steps"]],
+                              "status": x["status"]} for x in reply["sections"]]}
+    if t == "CheckedProposal":
+        return {"type": t, "ok": reply["ok"], "order": list(reply["order"]),
+                "problems": [p["condition"] for p in reply["problems"]],
+                "steps": {x["name"]: x["status"]["word"] for x in reply["steps"]}}
+    if t == "Sheet":
+        return {"type": t, "summaries": [[x["row"], x["column"], x["cell_type"], x["summary"]]
+                                         for x in reply["summaries"]]}
+    return {"type": t}
 
 
 def play(name: str) -> dict[str, dict[str, dict[str, Any]]]:
@@ -125,22 +159,44 @@ def play(name: str) -> dict[str, dict[str, dict[str, Any]]]:
     stage, each step as ``observe`` gives it, and ``calls``, the tool calls
     the stage made for it (from its runs: a reused cell makes none). A
     message refused raises, saying why: a scenario is written to be done."""
+    import shutil
+    import tempfile
+
     from ..engine import Kernel
     sc = scenario(name)
-    k = Kernel(tools=list(sc.tools), resources=list(sc.types), loaded=sc.loaded() if sc.loaded else None)
+    given = dict(tools=list(sc.tools), resources=list(sc.types), loaded=sc.loaded() if sc.loaded else None)
+    folder = tempfile.mkdtemp(prefix="scenario-") + "/wf" if sc.kept else None
+    k = Kernel(**given, folder=folder) if folder else Kernel(**given)
     out = {}
-    for label, messages in sc.stages:
-        seen = max((r.serial for r in k.store.all()), default=0)
-        for m in messages:
-            reply = k.handle(addressed(m, k.handle({"type": "Snapshot"})))
-            if reply["type"] == "Refused":
-                raise ValueError(f"{name}, {label}: {m['type']} refused: {reply['problems']}")
-        w = k.workflow
-        stage = {}
-        for n in w.steps:
-            made = [r for r in k.store.all() if r.identity == w[n].identity and r.serial > seen]
-            stage[n] = {**observe(w, n), "calls": sum(r.calls or 0 for r in made)}
-        out[label] = stage
+    try:
+        for label, messages in sc.stages:
+            seen = max((r.serial for r in k.store.all()), default=0)
+            replies = []
+            for m in messages:
+                if m["type"] == "Restart":                   # closed and opened again (D74)
+                    k.flush()
+                    k = Kernel.open(folder, **given)
+                    continue
+                snap = k.handle({"type": "Snapshot"})
+                reply = k.handle(addressed(m, snap))
+                if (reply["type"] == "Refused") != (m.get("expect") == "Refused"):
+                    raise ValueError(f"{name}, {label}: {m['type']} gave {reply['type']}: "
+                                     f"{reply.get('problems', '')}")
+                if reply["type"] in _RECORDED:
+                    replies.append(reply_said(reply, snap))
+            w = k.workflow
+            stage: dict = {}
+            for n in w.steps:
+                made = [r for r in k.store.all() if r.identity == w[n].identity and r.serial > seen
+                        and r.copy_of is None]               # a rename's copy is no call (D46)
+                stage[n] = {**observe(w, n), "calls": sum(r.calls or 0 for r in made)}
+            if replies:
+                stage["_replies"] = replies
+            out[label] = stage
+    finally:
+        if folder:
+            k.flush()
+            shutil.rmtree(folder.rsplit("/", 1)[0], ignore_errors=True)
     return out
 
 
@@ -155,6 +211,10 @@ def compare_scenario(name: str, got: Mapping[str, Mapping[str, Mapping[str, Any]
             wrong.append(f"{label}: missing")
             continue
         for n, w in want.items():
+            if n == "_replies":                              # a layer that collects replies compares them
+                if "_replies" in g and g["_replies"] != w:
+                    wrong.append(f"{label}: replies {g['_replies']!r}, should be {w!r}")
+                continue
             if n not in g:
                 wrong.append(f"{label}: {n} missing")
                 continue

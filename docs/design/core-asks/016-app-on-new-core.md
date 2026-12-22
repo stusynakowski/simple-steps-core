@@ -50,6 +50,16 @@ after it). Every line was run, each with its tests
    instead of `cell_types.py`'s for a 2.0 workflow; map `chart` to the
    Plotly viewer. `cell_types.py` keeps drawing (thumbnails, full views).
 
+**Each piece has a scenario** (`simple_steps_core.examples`, 2026-12-22):
+`data-entry`, `sections`, `rename-keeps-readers`, `agent-proposal`,
+`restart`, each naming the piece it checks (`Scenario.wires`). They pass in
+core as recorded; the app's `test_each_scenario_through_the_adapter_stage_by_stage`
+replays them, and needs, for these: a message marked `"expect": "Refused"`
+is refused, not a failure; `{"type": "Restart"}` closes the workflow and
+opens it again from its folder (`k.flush()`, `Kernel.open`); the replies
+(`examples.reply_said`) compared as `_replies`. Until a piece is wired, mark
+its scenario an expected failure (by `wires`); wired, it passes.
+
 ## What changed since the app wrote this
 
 The asks were written against app-surface.md at `8c56cef`. Since then the

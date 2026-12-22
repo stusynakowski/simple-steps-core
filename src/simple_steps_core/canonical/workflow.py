@@ -738,7 +738,10 @@ class Workflow:
                              "set_value, …)")
         before = [(k, k._sheet(name)) for k in self._kernels]      # its undo takes it back (D44)
         step.data = out
-        step.source = "inline" if inline_json(out.frame()) is not None else None   # edited: in step
+        text = inline_json(out.frame())
+        step.source = "inline" if text is not None else None   # edited: in step
+        if step.written is not None:                     # what it shows as written says the edit too
+            step.written = None if text is None else f"load_table(data={text!r})"   # (the app's 135 E2)
         self._tell(name)
         self._record("edit", name, None)
         for k, sheet in before:
