@@ -108,11 +108,8 @@ CASES = [
          "gappy.n has a gap, but add_one takes n: int. Use a tool that "
          "accepts int | None.",
          'add_one_or_zero[mod.map()](wf["gappy"])'),
-    Case("table_returns_text", "Columns and types",
-         'describe_text[mod.pipe()](wf["readings"])', "fails", 'table expects a DataFrame back, got str',
-         "mod.pipe() makes the tool's DataFrame the step's grid; this tool "
-         "returns a sentence.",
-         'describe_rows[mod.pipe()](wf["readings"])'),
+    # table_returns_text left (owner, 2026-12-22): a whole-table tool declared to
+    # return one value (describe_text -> str) lands in one cell, as source does (D59)
 
     # ── runs, but warns ──────────────────────────────────────────────────
     Case("argument_hides_column", "Columns and types",

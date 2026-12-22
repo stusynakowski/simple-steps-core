@@ -46,7 +46,7 @@ def test_a_save_is_exact_values_ids_states_lineage(tmp_path):
                            "arr": pd.Series([np.arange(3, dtype="int16"), None], dtype=object),
                            "when": pd.to_datetime(["2026-01-01", None])})
     k.workflow["f"] = 'to_f[mod.calls.each_row(), mod.output.keep_input()](temp_c=wf["p"]["t"])'
-    assert k._state("p") == "invalid"          # only in memory (D16): saved first, then read
+    assert k._state("p") == "completed"        # read from the scratch folder until saved (D16, D78)
     assert k.save(tmp_path) == []
     k._run("f")
     assert k.save(tmp_path) == []

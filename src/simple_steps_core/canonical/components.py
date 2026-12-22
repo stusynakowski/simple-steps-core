@@ -622,7 +622,30 @@ class Tool:
             head = f"core.{self.name}" if self.core else self.name
             raise TypeError(f"{head} has no function to call here; a step is "
                             f"{head}[mod.calls.once()](…)")
+        address = _an_address(list(positional) + list(keywords.values()))
+        if address is not None:                          # never run on an address (owner, 2026-12-22)
+            raise TypeError(f"{self.name} is called on {address}, an address, not its values: a step "
+                            f"has brackets, {self.name}[mod.map()](…) for each row or "
+                            f"{self.name}[mod.pipe()](…) for the whole table")
         return self.fn(*positional, **keywords)
+
+
+def _an_address(values: list) -> str | None:
+    """The first workflow or resource reference among *values* (one level
+    into a list, tuple or dict), as written; None if there is none."""
+    for v in values:
+        inner = list(v.values()) if isinstance(v, dict) else list(v) if isinstance(v, (list, tuple)) else [v]
+        for x in inner:
+            if isinstance(x, Pick):
+                shown = f'wf["{x.step}"]'
+                if isinstance(x.rows, int) and not isinstance(x.rows, bool):
+                    shown += f"[{x.rows}]"
+                if isinstance(x.columns, str):
+                    shown += f'["{x.columns}"]'
+                return shown
+            if isinstance(x, Resource):
+                return f"res[{x.name!r}]"
+    return None
 
 
 class _Core:

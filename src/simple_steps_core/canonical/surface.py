@@ -686,6 +686,10 @@ def _verb(verb: Verb | None, tool: Tool, bindings: dict, schemas: Mapping[str, S
     if verb.name == "pipe":                          # the whole table to the tool, its table back
         nests = [mod.input.nest(n, over="all", form="table")
                  for n, s in bindings.items() if isinstance(s, Pick)]
+        if _returns_a_value(tool):                   # declared to return a value: one cell, as
+            said.append(f"{tool.name} returns {_type_name(tool.returns)}, not a table: "
+                        f"one cell (D41)")           # source does (D59; owner, 2026-12-22)
+            return nests + [mod.calls.once()], bindings
         return nests + [mod.calls.once(), mod.output.unnest(into="table")], bindings
     if verb.name == "collapse":
         by = verb.arg("by")

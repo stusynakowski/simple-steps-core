@@ -51,16 +51,15 @@ def test_python_spelling_is_the_same_step():
 
 
 @pytest.mark.parametrize("frame", [DATES, pd.DataFrame({"n": range(1001)})], ids=["dates", "large"])
-def test_only_in_memory_is_invalid_with_its_readers_until_saved(frame, tmp_path):
+def test_not_inline_is_read_from_the_scratch_folder_until_saved(frame, tmp_path):
+    """D16 with D78: a table that can't be inline is read from a file: the
+    kernel's scratch folder until it's saved, then the folder's."""
     k = Kernel(tools=[double])
     k.workflow["p"] = frame
     k.workflow["q"] = 'double[mod.map()](wf["p"]["n"])' if "n" in frame else 'mod.sort(by="when")(wf["p"])'
-    st = k._state("p")
-    assert st == "invalid" and st.problems[0].condition == "RW1"
-    assert "save" in st.problems[0].fix
-    assert k._state("q") == "invalid" and "'p'" in str(k._state("q").problems[0])
-    assert k._text("p") is None
-    k.save(tmp_path)                                            # written to a file: now read from it
+    assert k._state("p") == "completed" and k._state("q") == "staged"
+    assert k._text("p").startswith(LOAD + f'(path="{k._scratch_folder}')
+    k.save(tmp_path)                                            # written to the folder: now read from it
     assert k._state("p") == "completed" and k._state("q") == "staged"
     assert k._text("p").startswith(LOAD + '(path="tables/') and k._text("p").endswith('table.parquet")')
     loaded = Kernel.load(tmp_path, tools=[double])

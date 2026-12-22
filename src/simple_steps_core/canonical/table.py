@@ -235,7 +235,12 @@ class Table:
             if is_gap(value) or value in others:
                 raise ValueError(f"the key {name!r} is unique and never a gap: {value!r}")
         data = self.data.copy()
-        data.at[cell.row, name] = value
+        try:
+            data.at[cell.row, name] = value
+        except (TypeError, ValueError):                  # a column with a hard type (owner, 2026-12-22)
+            holds = _holds(data[name].dtype)
+            raise TypeError(f"{name!r} holds {holds}, and {value!r} is {_a_value(value)}: type one "
+                            f"of {holds}, or give the step its data again with {name!r} as text") from None
         return replace(self, data=data, states=_without(self.states, rows={cell.row},
                                                         cells={cell}, only_cells=True))
 
@@ -495,3 +500,22 @@ def _same(a: Any, b: Any) -> bool:
         return bool(a == b)
     except Exception:
         return a is b
+
+
+def _holds(dtype: Any) -> str:
+    """What a column with a hard type holds, said plainly."""
+    kind = getattr(dtype, "kind", "")
+    return {"f": "numbers", "i": "whole numbers", "u": "whole numbers", "b": "true or false",
+            "M": "dates", "m": "durations"}.get(kind, "text" if "str" in str(dtype) else str(dtype))
+
+
+def _a_value(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true or false"
+    if isinstance(value, int):
+        return "a whole number"
+    if isinstance(value, float):
+        return "a number"
+    if isinstance(value, str):
+        return "text"
+    return f"a {type(value).__name__}"

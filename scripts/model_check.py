@@ -226,17 +226,17 @@ def _():
     return w["e"].status == "staged" and w["e"].data.sheet.values.tolist() == [["empty"]]
 
 
-@claim("step.md §5", "built", "2 a data step: completed; invalid (RW1) while only in memory (over ~1,000 cells)")
+@claim("step.md §6", "built", "2 a data step: completed; a table too big to be inline is read from the scratch folder (D78)")
 def _():
     k, w = ws(big=pd.DataFrame({"t": range(2000)}), small=pd.DataFrame({"t": [1.0]}))
-    return w["small"].status == "completed" and w["big"].status == "invalid" and \
-        refused(w, "big") == "RW1"
+    return w["small"].status == "completed" and w["big"].status == "completed" and \
+        w._steps["big"].source.startswith(str(k._scratch_folder))
 
 
 @claim("step.md §5", "built", "3 an input is invalid: invalid, RI1")
 def _():
-    k, w = ws(big=pd.DataFrame({"temp": [float(i) for i in range(2000)]}))
-    w["f"] = to_f[mod.map()](wf["big"]["temp"])
+    k, w = ws()
+    w["f"] = to_f[mod.map()](wf["nope"]["temp"])                    # no such step: invalid
     w["l"] = label[mod.map()](f=wf["f"]["f"])
     return refused(w, "l") == "RI1" and w["l"].status.why == "input 'f' is invalid"
 

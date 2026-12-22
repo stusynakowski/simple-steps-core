@@ -273,6 +273,29 @@ class Kernel:
         self._unsaved = False
         save(self, folder, known=self._known)
 
+    def _scratch(self) -> Any:
+        """This kernel's scratch folder, made when first needed: where a
+        table that can't be written inline is kept while there's no folder
+        (owner, 2026-12-22); removed when the kernel is."""
+        if getattr(self, "_scratch_folder", None) is None:
+            import shutil
+            import tempfile
+            import weakref
+            from pathlib import Path
+            self._scratch_folder = Path(tempfile.mkdtemp(prefix="simple-steps-"))
+            weakref.finalize(self, shutil.rmtree, str(self._scratch_folder), True)
+        return self._scratch_folder
+
+    def _in_scratch(self, table: Any) -> str | None:
+        """*table* written to the scratch folder: the file its step reads,
+        or None if it can't be kept in a file either (RW1 then)."""
+        import secrets
+        from .saving import write_table
+        where = self._scratch() / f"{table.id}-{secrets.token_hex(6)}"
+        if write_table(table, where):
+            return None
+        return str(where / "table.parquet")
+
     def flush(self) -> None:
         """Wait until everything is on disk (D74: written in the background
         as it goes). Raises what the writer couldn't do."""

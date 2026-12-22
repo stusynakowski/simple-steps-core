@@ -728,9 +728,20 @@ class Workflow:
             else:
                 step.data = Table.of(frame, id=step.table_id)
             step.empty = False
-        step.source = "inline" if step.data is not None and not step.empty and \
-            inline_json(step.data.frame()) is not None else None
+        step.source = self._source_of(step.data) if step.data is not None and not step.empty else None
         self._steps[name] = step
+
+    def _source_of(self, table: Any) -> str | None:
+        """Where a data step's values are read from (D16): ``"inline"``, in
+        its text, when JSON keeps them exactly; else a file. In a kernel kept
+        in a folder, the folder's (written as it goes, D74); without one, the
+        kernel's scratch folder, as an unsaved spreadsheet works (owner,
+        2026-12-22): ``k.save(folder)`` moves it into the folder saved."""
+        if inline_json(table.frame()) is not None:
+            return "inline"
+        if any(k.folder is not None for k in self._kernels) or not self._kernels:
+            return None                                  # the folder's writer gives it one
+        return self._kernels[0]._in_scratch(table)
 
     def _keep_refused(self, name: str, written: str, problems: Any) -> None:
         """D52: a step core can't accept, kept as written, invalid, with the
@@ -757,7 +768,7 @@ class Workflow:
         before = [(k, k._sheet(name)) for k in self._kernels]      # its undo takes it back (D44)
         step.data = out
         text = inline_json(out.frame())
-        step.source = "inline" if text is not None else None   # edited: in step
+        step.source = "inline" if text is not None else self._source_of(out)   # edited: in step
         if step.written is not None:                     # what it shows as written says the edit too
             step.written = None if text is None else f"load_table(data={text!r})"   # (the app's 135 E2)
         self._tell(name)

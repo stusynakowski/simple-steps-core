@@ -150,8 +150,7 @@ def test_blocked_cells_make_the_step_failed_saying_why():
 def test_an_invalid_input_makes_its_reader_invalid_and_running_it_never_crashes():
     k = Kernel(tools=[to_f, label])
     w = k.workflow
-    w["p"] = pd.DataFrame({"temp": [float(i) for i in range(2000)]})      # only in memory: RW1
-    w["f"] = to_f[mod.map()](wf["p"]["temp"])
+    w["f"] = to_f[mod.map()](wf["nope"]["temp"])                          # no such step: invalid
     w["l"] = label[mod.map()](f=wf["f"]["f"])
     st = w["l"].status
     assert st == "invalid" and st.why == "input 'f' is invalid"

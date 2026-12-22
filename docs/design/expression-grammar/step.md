@@ -592,7 +592,7 @@ kernel. Target.
 In this order, every time it's asked (built):
 
 1. **Empty** (`w["e"] = None`): `staged`, holding one cell `"empty"`.
-2. **A data step:** `completed`; `invalid` (RW1) while its table is only in memory.
+2. **A data step:** `completed`; `invalid` (RW1) only when its table can be kept neither in its text nor in a file (without a folder, the kernel's scratch folder holds it, D78).
 3. **An input is invalid:** `invalid`, "input 'f' is invalid" (RI1); running it runs nothing.
 4. **Its own expression can't work** (its plan has problems, a resource can't be built): `invalid`, each problem with its fix.
 5. **A refusal found by running** (a join's repeated key, JN9): `invalid`, kept under that run key until the step or an input changes, or it's cleared.
