@@ -33,7 +33,7 @@ branch at the same time: commit only your own files there, never `git stash`.
 | Cell summaries (M11; owner, 2026-12-22: name and summary in core, the app keeps drawing; new fields, nothing changes shape): `canonical/cell_types.py`, `CellType(name, matches, summary)`, `Kernel(cell_types=[…])` ahead of the built-ins `image`, `chart`, `table`, `json`, `text`; the app's own texts (all 1,172 cells of the 20 examples agree with its `cell_types.py`; its `plotly` is core's `chart`); `Cell.cell_type`/`.summary` (known cells), `CellOf.cell_type`/`.summary`, `Sheet.summaries` `[{row, column, cell_type, summary}]` | built |
 | Tag `2.0.0a2` (2026-12-22): the four above, contract `2.0.0a2` | **tagged `v2.0.0a2`** |
 | D74 A, kept on disk as it goes (owner, 2026-12-22): `Kernel(folder=…)` writes each output as it lands and the workflow after every change; `Kernel.open(folder, tools=…)` carries on, nothing re-run; one message or run one write, a check none, unused tables removed, the workflow file replaced atomically | built |
-| **Next** | D74 B: the memory limit (`memory_limit`, 1 GB; least recently read leaves memory, read back from disk); the app opening 2.0 workflows with a folder; set one cell (its name is the owner's); then §0's list below |
+| **Next** (D74, reconciled with object-model §18 and data-manager.md, 2026-12-22) | 1. writes in the background; 2. big cells on disk by content hash, a handle in memory (media, and anything over 1 MB); 3. old runs dropped past what undo reaches; then the app opening 2.0 workflows with a folder; set one cell (its name is the owner's) |
 
 
 **The Python API is complete: `scripts/reference_probe.py` reads 54 ✓ of 54.**
