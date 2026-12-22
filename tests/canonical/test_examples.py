@@ -91,3 +91,18 @@ def test_core_itself_never_imports_the_examples():
     source = inspect.getsource(simple_steps_core)
     names = {n.module or "" for n in ast.walk(ast.parse(source)) if isinstance(n, ast.ImportFrom)}
     assert not any("examples" in n for n in names)
+
+
+@pytest.mark.parametrize("name", examples.scenarios())
+def test_each_scenario_gives_what_it_should_stage_by_stage(name):
+    """Workflows changed over time (owner, 2026-12-21): each stage's steps and
+    the tool calls it made (D58: only new or changed cells)."""
+    assert examples.scenario(name).expected, f"{name} has nothing recorded"
+    assert examples.compare_scenario(name, examples.play(name)) == []
+
+
+def test_a_scenario_s_difference_is_said_stage_by_stage():
+    got = examples.play("the-data-grows")
+    got["a row appended"]["d"]["calls"] = 4                       # as if every row ran again
+    assert examples.compare_scenario("the-data-grows", got) == [
+        "a row appended: d calls 4, should be 1"]

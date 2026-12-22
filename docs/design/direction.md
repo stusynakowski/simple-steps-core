@@ -22,8 +22,9 @@ branch at the same time: commit only your own files there, never `git stash`.
 | Robustness: every app example and test workflow in `simple_steps_core.examples` (20), all agree through the adapter; the switch sweep (574 switches, none raises) | built `38ba21c` |
 | D72 (an argument hiding a column refused; `try_except()` = `on_failure(catch=True)`: the error stays in its cell, the step completes, warning) | built `22a2ef7` |
 | Vocabulary checked against names.md, the glossary, rules.md (a fold's step isn't a *reducer*; `catch=`, `calls.fold` added to names.md) | `fae0c73` |
-| **Lazy runs** (D51, D58, D60) | **next**: a per-step memo in the kernel (arguments in, clean outcome out) handed to `run()`; `_Runner._go` reuses a unit whose arguments are unchanged; failed or caught outcomes never reused; a changed expression, tool or resource setting starts it fresh. Today: append one row 6 calls (D58: 2), edit one cell 5 (1), insert at top 6 (1) |
-| **Folds** (D65, D73: `mod.fold(initial=, by=)`, stored `mod.calls.fold(…)`; `collapse` with an `acc` tool and `auto` open into it) | after lazy runs: `acc` is an argument, so the memo reuses a fold's prefix |
+| Lazy runs (D51, D58, D60): a per-step memo in the kernel, handed to `run()`; a unit whose arguments are unchanged is reused, no call; failed or caught never reused; keyed on the tool's code and function, modifiers, literals, resource settings and the files read (not where picks point, D51); a clear or a refresh forgets it. A run's `calls` in its record and `ledger.runs`. `Clear`, `Refresh` messages | built (this session's commits after `fae0c73`). Append a row: 1 call per reading step; edit a cell: 1; insert above a pick: 0 |
+| Scenarios: workflows changed over time, as `k.handle` messages with each stage's record and calls (`examples.scenarios()`, `play`, `compare_scenario`): first row then every row; the data grows and is updated; run again, it fetches more | built; the app replays them through its adapter |
+| **Folds** (D65, D73: `mod.fold(initial=, by=)`, stored `mod.calls.fold(…)`; `collapse` with an `acc` tool and `auto` open into it) | **next**: `acc` is an argument, so the memo reuses a fold's prefix |
 | Tag `2.0.0a1` | last: every check green, the stress run, capabilities in the tag message |
 
 

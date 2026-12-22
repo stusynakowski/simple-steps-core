@@ -28,6 +28,11 @@ def record() -> None:
         module = importlib.import_module(example.write.__module__)
         path = Path(module.__file__).with_name("_expected.py")
         by_file.setdefault(path, {})[name] = examples.run(name)
+    for name in examples.scenarios():                  # workflows changed over time
+        sc = examples.scenario(name)
+        path = Path(importlib.import_module(sc.tools[0].fn.__module__ if hasattr(sc.tools[0], "fn")
+                                            else sc.tools[0].__module__).__file__).with_name("_expected.py")
+        by_file.setdefault(path, {})[name] = examples.play(name)
     for path, found in by_file.items():
         path.write_text('"""What each step of these examples should give, recorded by\n'
                         "scripts/examples.py --record from a run in core and reviewed as a diff:\n"
@@ -48,6 +53,11 @@ def main() -> int:
         wrong = examples.check(name)
         steps = len(examples.get(name).expected)
         print(f"{'✓' if not wrong else '✗'} {name}: {steps} steps"
+              + "".join(f"\n    {w}" for w in wrong[:20]))
+        bad += bool(wrong)
+    for name in examples.scenarios():
+        wrong = examples.compare_scenario(name, examples.play(name))
+        print(f"{'✓' if not wrong else '✗'} {name}: {len(examples.scenario(name).stages)} stages"
               + "".join(f"\n    {w}" for w in wrong[:20]))
         bad += bool(wrong)
     return 1 if bad else 0

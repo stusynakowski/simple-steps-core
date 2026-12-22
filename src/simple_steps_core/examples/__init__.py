@@ -67,6 +67,111 @@ def _all() -> dict[str, Example]:
                                 corrected.EXAMPLE, run_feedback.EXAMPLE, *fixtures.EXAMPLES)}
 
 
+@dataclass(frozen=True)
+class Scenario:
+    """A workflow changed over time (owner, 2026-12-21: "apply a function to
+    the first row and then update the function to apply it to all"; "when we
+    rerun the function it adds more data or updates the table"): stages, each
+    ``(label, messages)``, the messages ``k.handle``'s own (steps named by
+    name; ``addressed`` turns them into ids and versions), and what each step
+    should give after each stage, with the tool calls the stage made (D58)."""
+    name: str
+    title: str
+    about: str
+    tools: tuple[Callable, ...]
+    stages: tuple[tuple[str, tuple[dict, ...]], ...]
+    expected: Mapping[str, Mapping[str, Mapping[str, Any]]]   # stage -> step -> {status, …, calls}
+    types: tuple[type, ...] = ()
+    loaded: Callable[[], dict] | None = None
+
+
+def _all_scenarios() -> dict[str, Scenario]:
+    from .lazy import scenarios
+    return {s.name: s for s in scenarios.SCENARIOS}
+
+
+def scenarios() -> tuple[str, ...]:
+    """Every scenario's name, in order."""
+    return tuple(_all_scenarios())
+
+
+def scenario(name: str) -> Scenario:
+    found = _all_scenarios()
+    if name not in found:
+        raise KeyError(f"no scenario {name!r}: the scenarios are {', '.join(found)}")
+    return found[name]
+
+
+def addressed(message: Mapping[str, Any], snapshot: Mapping[str, Any]) -> dict[str, Any]:
+    """*message* as ``k.handle`` takes it: a step named by its name given
+    by its id (D70), a change given the workflow's version now (UI3), from
+    *snapshot* (a ``SnapshotOf``, as JSON)."""
+    ids = {s["name"]: s["id"] for s in snapshot["steps"]}
+    out = dict(message)
+    for field_ in ("step", "target"):
+        if isinstance(out.get(field_), str) and out[field_] in ids:
+            out[field_] = ids[out[field_]]
+    if out["type"] != "Run" and out["type"] in _CHANGES:
+        out["version"] = snapshot["version"]
+    return out
+
+
+_CHANGES = {"SetExpression", "AddStep", "RemoveStep", "RenameStep", "MoveStep", "SetNotes",
+            "DefineResource", "Undo", "Redo", "Clear", "Refresh"}
+
+
+def play(name: str) -> dict[str, dict[str, dict[str, Any]]]:
+    """Scenario *name* played in core, through ``k.handle``: after each
+    stage, each step as ``observe`` gives it, and ``calls``, the tool calls
+    the stage made for it (from its runs: a reused cell makes none). A
+    message refused raises, saying why: a scenario is written to be done."""
+    from ..engine import Kernel
+    sc = scenario(name)
+    k = Kernel(tools=list(sc.tools), resources=list(sc.types), loaded=sc.loaded() if sc.loaded else None)
+    out = {}
+    for label, messages in sc.stages:
+        seen = max((r.serial for r in k.store.all()), default=0)
+        for m in messages:
+            reply = k.handle(addressed(m, k.handle({"type": "Snapshot"})))
+            if reply["type"] == "Refused":
+                raise ValueError(f"{name}, {label}: {m['type']} refused: {reply['problems']}")
+        w = k.workflow
+        stage = {}
+        for n in w.steps:
+            made = [r for r in k.store.all() if r.identity == w[n].identity and r.serial > seen]
+            stage[n] = {**observe(w, n), "calls": sum(r.calls or 0 for r in made)}
+        out[label] = stage
+    return out
+
+
+def compare_scenario(name: str, got: Mapping[str, Mapping[str, Mapping[str, Any]]]) -> list[str]:
+    """What's wrong with *got* (stage -> step -> {status, columns, rows,
+    calls?}) against scenario *name*'s record: one line per difference. A
+    layer that can't count calls (the app's grid) leaves ``calls`` out."""
+    wrong = []
+    for label, want in scenario(name).expected.items():
+        g = got.get(label)
+        if g is None:
+            wrong.append(f"{label}: missing")
+            continue
+        for n, w in want.items():
+            if n not in g:
+                wrong.append(f"{label}: {n} missing")
+                continue
+            for part in ("status", "columns", "calls"):
+                if part == "calls" and "calls" not in g[n]:
+                    continue
+                if g[n].get(part) != w[part]:
+                    wrong.append(f"{label}: {n} {part} {g[n].get(part)!r}, should be {w[part]!r}")
+            if [_plain_row(r) for r in g[n].get("rows", [])] != w["rows"]:
+                wrong.append(f"{label}: {n} rows {g[n].get('rows')!r}, should be {w['rows']!r}")
+    return wrong
+
+
+def _plain_row(row: Any) -> Any:
+    return plain(row)
+
+
 def names() -> tuple[str, ...]:
     """Every example's name, in order."""
     return tuple(_all())
