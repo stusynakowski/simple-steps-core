@@ -26,7 +26,10 @@ branch at the same time: commit only your own files there, never `git stash`.
 | Scenarios: workflows changed over time, as `k.handle` messages with each stage's record and calls (`examples.scenarios()`, `play`, `compare_scenario`): first row then every row; the data grows and is updated; run again, it fetches more | built; the app replays them through its adapter |
 | Folds (D65, D73: `mod.fold(initial=, by=)`, stored `mod.calls.fold(…)`; `collapse` with an `acc` tool and `auto` open into it): planned as `each_group`/`once`, called row by row carrying `acc`, each call through the memo (append a row: 1 call; an edit at row *i*: from *i* on). The app's waiting steps run: the bar chart, the film strip, orders' `collapse(by=, initial=0)` | built |
 | Tag `2.0.0a1` | **tagged `v2.0.0a1`** (2026-12-21): every check green, the stress run (500 examples, 1.x's and core's property tests), version `2.0.0a1`, capabilities (16 ✓, 3 ✗ planned) in the tag message |
-| **Next, after a1** | the owner's call: the UI sending `core` (sync, run, save); then §0's list below (pieces 9–10, the grammar items) and phases 7–9 |
+| The app on a1 (app `5846cb0`): 2.0 files open, edit, run and save through the routes the browser calls; all 20 examples checked through them (2026-12-22) | the owner's; asks A1, A2 in the app's 016 |
+| A2: a rename keeps its readers (D46): the text you wrote says the new name (`wf["old"]`, its column, `row["old"]`), each reader and its readers stay completed, nothing called | built |
+| A1: sections by message (owner, 2026-12-22): `SetSection {name, first, last}` (ids; a name again replaces it), `RemoveSection`, `RenameSection`, `RunSection {name}` (synchronous, every member's status); `SnapshotOf.sections` (`{name, steps, status, why, needs_run}`); the D71 file's `sections: {name: [step names]}`, read back by `examples.from_saved` | built |
+| **Next** (owner, 2026-12-22) | check a whole proposal (the agent); then §0's list below |
 
 
 **The Python API is complete: `scripts/reference_probe.py` reads 54 ✓ of 54.**

@@ -14,8 +14,9 @@ from typing import Any
 
 from .messages import (AddStep, Check, Checked, CellOf, Clear, DefineResource, Refresh, Describe, Description, Done,
                        GetCell, GetSheet, GetStatus, Message, MessageError, MoveStep, Redo, Refused,
-                       RemoveStep, RenameStep, Run, SetExpression, SetNotes, Sheet, Snapshot, SnapshotOf,
-                       StatusOf, Undo, CONTRACT, from_json, jsonable)
+                       RemoveSection, RemoveStep, RenameSection, RenameStep, Run, RunSection, SetExpression,
+                       SetNotes, SetSection, Sheet, Snapshot, SnapshotOf, StatusOf, Undo, CONTRACT, from_json,
+                       jsonable)
 
 
 def handle(kernel: Any, message: Message | Mapping) -> Message:
@@ -83,7 +84,19 @@ def _snapshot(kernel: Any, message: Snapshot) -> SnapshotOf:
         steps.append({"id": step.identity, "name": name, "status": _status(kernel, name),
                       "written": e.written, "text": e.text,
                       "reads": [w[r].identity for r in e.reads if r in w.steps]})
-    return SnapshotOf(CONTRACT, w.version, tuple(steps), tuple(w.resources))
+    return SnapshotOf(CONTRACT, w.version, tuple(steps), tuple(w.resources), _sections(kernel))
+
+
+def _sections(kernel: Any) -> tuple:
+    """Each section in order (the app's A1): its name, its steps by id, its
+    status (its worst step's), why, and the steps that aren't completed."""
+    w = kernel.workflow
+    out = []
+    for name, section in w.sections.items():
+        st = section.status
+        out.append({"name": name, "steps": [w[m].identity for m in section.steps], "status": str(st),
+                    "why": st.why, "needs_run": [w[m].identity for m in st.needs_run]})
+    return tuple(out)
 
 
 def _get_status(kernel: Any, message: GetStatus) -> StatusOf:
@@ -238,6 +251,31 @@ def _run(kernel: Any, message: Run) -> Done:
     return Done(done.version, done.step, done.status, tuple(_status(kernel, n) for n in w.steps))
 
 
+def _set_section(kernel: Any, message: SetSection) -> Done:
+    kernel.workflow.section(message.name, first=_name(kernel, message.first),
+                            last=_name(kernel, message.last))
+    return _done(kernel, None)
+
+
+def _remove_section(kernel: Any, message: RemoveSection) -> Done:
+    kernel.workflow.unsection(message.name)
+    return _done(kernel, None)
+
+
+def _rename_section(kernel: Any, message: RenameSection) -> Done:
+    kernel.workflow.rename_section(message.name, message.new)
+    return _done(kernel, None)
+
+
+def _run_section(kernel: Any, message: RunSection) -> Done:
+    """Synchronous in a1 (D70): the reply when the section's run ends, every member's status."""
+    w = kernel.workflow
+    if message.name not in w.sections:
+        raise KeyError(f"no section {message.name!r}: the sections are {', '.join(w.sections) or 'none'}")
+    w.sections[message.name].run()
+    return Done(w.version, None, None, tuple(_status(kernel, m) for m in w.sections[message.name].steps))
+
+
 #: each public message → its one handler (K2)
 ROUTES: dict[type, Callable[[Any, Any], Message]] = {
     Snapshot: _snapshot, GetStatus: _get_status, GetSheet: _get_sheet, GetCell: _get_cell,
@@ -245,5 +283,6 @@ ROUTES: dict[type, Callable[[Any, Any], Message]] = {
     SetExpression: _set_expression, AddStep: _add_step, RemoveStep: _remove_step,
     RenameStep: _rename_step, MoveStep: _move_step, SetNotes: _set_notes,
     DefineResource: _define_resource, Undo: _undo, Redo: _redo, Run: _run,
-    Clear: _clear, Refresh: _refresh,
+    Clear: _clear, Refresh: _refresh, SetSection: _set_section, RemoveSection: _remove_section,
+    RenameSection: _rename_section, RunSection: _run_section,
 }

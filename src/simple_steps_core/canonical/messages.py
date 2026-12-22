@@ -171,6 +171,40 @@ class Run(Message):
     version: int | None = None
 
 
+
+@dataclass(frozen=True)
+class SetSection(Message):
+    """Steps *first* to *last* (ids) as one section, *name*; a name again
+    replaces it; a step is in one section (M6, sections.md; the app's A1)."""
+    version: int
+    name: str
+    first: str
+    last: str
+
+
+@dataclass(frozen=True)
+class RemoveSection(Message):
+    """Section *name* removed; its steps stay."""
+    version: int
+    name: str
+
+
+@dataclass(frozen=True)
+class RenameSection(Message):
+    """Section *name* is now *new*; its steps stay in it."""
+    version: int
+    name: str
+    new: str
+
+
+@dataclass(frozen=True)
+class RunSection(Message):
+    """Run section *name*'s steps, in order, and only them: an input outside
+    it is read as it is (D7). Synchronous in a1 (D70): the reply is ``Done``,
+    ``statuses`` every member's."""
+    name: str
+    version: int | None = None
+
 # ── replies ─────────────────────────────────────────────────────────────────
 
 @dataclass(frozen=True)
@@ -201,11 +235,13 @@ class StatusOf(Message):
 @dataclass(frozen=True)
 class SnapshotOf(Message):
     """The workflow at *version*: its steps in order, each ``{id, name,
-    status, written, text, reads}``, and its resources by name."""
+    status, written, text, reads}``, its resources by name, and its sections
+    in order, each ``{name, steps, status, why, needs_run}`` (steps by id)."""
     contract: str
     version: int
     steps: tuple = ()
     resources: tuple = ()
+    sections: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -250,7 +286,7 @@ class Checked(Message):
 PUBLIC: dict[str, type] = {c.__name__: c for c in (
     Snapshot, GetStatus, GetSheet, GetCell, Describe, Check,
     SetExpression, AddStep, RemoveStep, RenameStep, MoveStep, SetNotes, DefineResource, Undo, Redo,
-    Clear, Refresh, Run)}
+    Clear, Refresh, Run, SetSection, RemoveSection, RenameSection, RunSection)}
 #: what comes back
 REPLIES: dict[str, type] = {c.__name__: c for c in (Done, Refused, StatusOf, SnapshotOf, Sheet, CellOf,
                                                      Description, Checked)}

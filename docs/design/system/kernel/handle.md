@@ -40,9 +40,9 @@ them. **Events**: what goes out.
 | `SetExpression(step, text)` | the step's ledger | `Done(version, status)` or `Refused(problems)` |
 | `SetNotes(step, text)` | the step's ledger | `Done` |
 | `AddStep(name, text, at)`, `RemoveStep(step)`, `RenameStep(step, name)`, `MoveStep(step, at)` | the workflow's ledger | `Done`, `Refused` |
-| `DefineSection(…)`, `RemoveSection(…)` | the workflow's ledger | `Done`, `Refused` |
+| `SetSection(name, first, last)`, `RemoveSection(name)`, `RenameSection(name, new)` | the workflow's ledger | `Done`, `Refused` |
 | `DefineResource(name, type, settings)`, `RemoveResource(name)` | the workflow's ledger | `Done`, `Refused` |
-| `Run(target, wait)` (a step, a section, the workflow; `only="failed"`) | run | `JobStarted(job)` |
+| `Run(target, wait)` (a step or the workflow; `only="failed"`), `RunSection(name)` | run | `JobStarted(job)` (a1: `Done(statuses)`, synchronous) |
 | `Cancel(job or step)` | run | `Done` |
 | `Clear(step)`, `Refresh(step)` | the step's ledger | `Done(status)` |
 | `Undo(step or workflow)`, `Redo(…)` | that ledger | `Done(status)` |
@@ -105,15 +105,17 @@ public messages as dataclasses (`canonical/messages.py`, public as
 imports nothing of the kernel). Access: `Snapshot`, `GetStatus`, `GetSheet`,
 `GetCell`, `Describe`; exploring: `Check`; changes, each on a version (UI3):
 `SetExpression`, `AddStep`, `RemoveStep`, `RenameStep`, `MoveStep`,
-`SetNotes`, `DefineResource`, `Undo`, `Redo`; `Run`, synchronous (D70).
+`SetNotes`, `DefineResource`, `Undo`, `Redo`, `Clear`, `Refresh`; `Run`, synchronous (D70).
+Sections (the app's 016 A1, 2026-12-22): `SetSection`, `RemoveSection`,
+`RenameSection`, `RunSection {name}` (synchronous, every member's status),
+`SnapshotOf.sections`, and the D71 file's `sections`.
 Replies: `Done`, `Refused`, `StatusOf`, `SnapshotOf`, `Sheet`, `CellOf`,
 `Description`, `Checked`. KQ1 is closed: steps by id (D70).
 
 Not yet: the Python methods don't build messages (K5: they call the kernel
 directly, and `handle` calls the same code); the internal messages and the
 ledgers' own handlers (pieces 9–10); events, `Cancel`, `Trace`, `GetHistory`,
-`GetRuns`, `Explore`, `TryResource`, sections, `Clear`/`Refresh`,
-`SetLimits` (phase 7 or later).
+`GetRuns`, `Explore`, `TryResource`, `SetLimits` (phase 7 or later).
 
 ## Open
 

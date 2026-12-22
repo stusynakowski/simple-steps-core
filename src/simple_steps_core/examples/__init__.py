@@ -207,10 +207,14 @@ def saved(name: str) -> dict[str, Any]:
     "2.0"``: written in core 2.0's syntax, D71): each step's
     name and expression text, and the resources it defines (``resources``,
     by name: ``{"source": "defined", "type", "settings"}``, or for a
-    ready-made one ``{"source": "loaded", "type", "overrides"}``), made from
-    the Python."""
-    example = get(name)
-    w = open(name).workflow
+    ready-made one ``{"source": "loaded", "type", "overrides"}``), and its
+    sections (``sections``: by name, each its steps' names in order), made
+    from the Python."""
+    return _saved(get(name), open(name).workflow)
+
+
+def _saved(example: Any, w: Any) -> dict[str, Any]:
+    """*w*, example *example*'s workflow as it is now, saved as ``saved`` says."""
     doc = {"format_version": FORMAT, "core": CORE, "id": example.name, "name": example.title,
            "meta": {"about": example.about,
                     "made_from": f"simple_steps_core.examples: {example.name}"},
@@ -229,12 +233,15 @@ def saved(name: str) -> dict[str, Any]:
             found[r] = {"source": "defined", "type": spec.type_name, "settings": settings}
     if found:
         doc["resources"] = found
+    if w.sections:                                      # by name, each its steps in order (the app's A1)
+        doc["sections"] = {s: list(section.steps) for s, section in w.sections.items()}
     return doc
 
 
 def from_saved(doc: Mapping[str, Any], tools: Any = (), types: Any = (), loaded: Any = None):
     """A new kernel from a saved workflow (what ``saved`` writes): its
-    resources defined, then each step assigned from its text, nothing run."""
+    resources defined, then each step assigned from its text, then its
+    sections, nothing run."""
     from ..engine import Kernel
     k = Kernel(tools=list(tools), resources=list(types), loaded=loaded)
     w = k.workflow
@@ -245,6 +252,8 @@ def from_saved(doc: Mapping[str, Any], tools: Any = (), types: Any = (), loaded:
             w.define(r, **spec.get("overrides", {}))
     for step in doc["steps"]:
         w[step["name"]] = step["expression"]
+    for s, members in (doc.get("sections") or {}).items():     # first to last (the app's A1)
+        w.section(s, first=members[0], last=members[-1])
     return k
 
 
