@@ -411,8 +411,9 @@ class Workflow:
         and why for each that didn't complete (view.Ran)."""
         from .step import Status
         from .view import Ran
-        for name in self.steps:
-            self.kernel._run(name)
+        with self.kernel._writes_held():                 # the whole run, one write (D74)
+            for name in self.steps:
+                self.kernel._run(name)
         reader = self._reader()
         return Ran(tuple(Status.of(reader, n) for n in self.steps))
 
@@ -528,7 +529,8 @@ class Workflow:
         kept = [(k, {i: c.copy() for i, c in k._chains.items()}, dict(k._memo),
                  {i: set(s) for i, s in k._hidden.items()}, dict(k._refused)) for k in self._kernels]
         try:
-            yield
+            with self._quiet():
+                yield
         finally:
             for n, st in objects.items():
                 st.__dict__.update(fields[n])
@@ -537,8 +539,22 @@ class Workflow:
              self._chain) = saved
             for k, chains, memo, hidden, refused in kept:
                 k._chains, k._memo, k._hidden, k._refused, k._plans = chains, memo, hidden, refused, {}
-            if self._steps:
-                self._tell(next(iter(self._steps)))
+            with self._quiet():
+                if self._steps:
+                    self._tell(next(iter(self._steps)))
+
+    @contextmanager
+    def _quiet(self) -> Any:
+        """Nothing done inside reaches disk (D74): what's tried and taken
+        back. A change waiting to be written before still is."""
+        waiting = [(k, k._unsaved, k._writing) for k in self._kernels]
+        for k in self._kernels:
+            k._writing = True
+        try:
+            yield
+        finally:
+            for k, unsaved, writing in waiting:
+                k._unsaved, k._writing = unsaved, writing
 
     def check(self, expression: Any) -> Any:
         """What assigning *expression* would give, without assigning it:
@@ -550,6 +566,8 @@ class Workflow:
             name += "_"
         saved = (list(self._log), self.version, self._next_table, self._next_identity,
                  {n: list(m) for n, m in self._sections.items()}, self._chain.copy())
+        quiet = self._quiet()
+        quiet.__enter__()
         try:
             self[name] = expression
             step = self[name]
@@ -565,6 +583,7 @@ class Workflow:
              self._chain) = saved
             if self._steps:
                 self._tell(next(iter(self._steps)))
+            quiet.__exit__(None, None, None)
 
     def _set_notes(self, name: str, text: str) -> None:
         """Step *name*'s notes are *text*: a change, recorded; the sheet is
@@ -900,6 +919,8 @@ class Workflow:
                 identity: str | None = None) -> None:
         import time
         if self._replaying:                          # an undo or redo records itself, once
+            for k in self._kernels:                  # kept on disk as it goes (D74)
+                k._dirty()
             return
         self.version += 1
         staged = name in self._steps
@@ -910,6 +931,8 @@ class Workflow:
             tuple((p.condition, p.message, p.fix) for p in self._problems(name)) if staged else (),
             self._by, time.time(),
             identity or (self._steps[name].identity if staged else None)))
+        for k in self._kernels:                      # kept on disk as it goes (D74), once recorded
+            k._dirty()
 
     def _hold(self, step: _Step) -> None:
         for k in self._kernels[:1]:

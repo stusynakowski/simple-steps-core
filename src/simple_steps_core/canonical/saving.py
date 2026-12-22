@@ -284,8 +284,11 @@ def _lineage_of(j: Any) -> Lineage | None:
 
 # ── a kernel ────────────────────────────────────────────────────────────────
 
-def save(kernel: Any, path: str | Path) -> list[dict]:
-    """*kernel* into the folder *path*; the report: what couldn't be kept."""
+def save(kernel: Any, path: str | Path, known: dict | None = None) -> list[dict]:
+    """*kernel* into the folder *path*; the report: what couldn't be kept.
+    *known* (a kernel kept in its folder, D74): each table already in it, by
+    ``id`` → (the table, its folder); only new tables are written, the
+    workflow file replaced whole, and a table nothing refers to removed."""
     from .kernel import _pick_places
     from .text import _pick_text, to_text
     root = Path(path)
@@ -293,17 +296,26 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
     report: list[dict] = []
     written: dict[int, str] = {}
     count = [0]
+    used: dict[int, tuple] = {}
 
     def keep(t: Table, step: str, what: str) -> str | None:
+        if known is not None and id(t) in known and known[id(t)][0] is t:
+            used[id(t)] = known[id(t)]
+            return known[id(t)][1]
         if id(t) in written:
             return written[id(t)]
         count[0] += 1
-        folder = f"tables/{t.id}-{count[0]}"
+        if known is None:
+            folder = f"tables/{t.id}-{count[0]}"
+        else:                                            # a name never used before in this folder
+            import secrets
+            folder = f"tables/{t.id}-{secrets.token_hex(6)}"
         problems = write_table(t, root / folder)
         if problems:
             report.append({"step": step, "what": what, "reasons": problems})
             return None
         written[id(t)] = folder
+        used[id(t)] = (t, folder)
         return folder
 
     steps = []
@@ -370,15 +382,30 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
                          "identity": e.identity}
                         for e in kernel.workflow._log],
                 "notes": kernel.workflow.notes}
-    (root / "workflow.json").write_text(json.dumps(workflow, indent=1))
-    (root / "report.json").write_text(json.dumps(report, indent=1))
     # a data step that couldn't be kept: its table saved with those cells invalid
     for entry in steps:
         if entry.pop("data_lost", False):
             s = kernel._steps[entry["name"]]
             entry["data"] = _save_invalid(s.data, root, entry["name"], report, count)
-    (root / "workflow.json").write_text(json.dumps(workflow, indent=1))
+    _replace(root / "report.json", json.dumps(report, indent=1))
+    _replace(root / "workflow.json", json.dumps(workflow, indent=1))     # last: it names the tables
+    if known is not None:                                # what it refers to now; the rest removed
+        known.clear()
+        known.update(used)
+        named = {f for _, f in used.values()} | {e["data"] for e in steps if e.get("data")}
+        import shutil
+        for folder in (root / "tables").glob("*") if (root / "tables").exists() else ():
+            if f"tables/{folder.name}" not in named:
+                shutil.rmtree(folder, ignore_errors=True)
     return report
+
+
+def _replace(path: Path, text: str) -> None:
+    """*path*'s text, replaced whole: a reader sees the old file or the new one, never half."""
+    import os
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
 
 
 def _save_invalid(t: Table, root: Path, step: str, report: list, count: list) -> str | None:
@@ -483,4 +510,5 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
     k.store = store
     k._serial = max((r.serial for r in store.all()), default=0)
     k._hidden = {i: set(s) for i, s in w.get("hidden", {}).items()}
+    k._read_from = {id(t): (t, f) for f, t in tables.items()}     # what's in the folder already (D74)
     return k

@@ -34,6 +34,7 @@ from __future__ import annotations
 import hashlib
 import inspect
 from collections.abc import Callable, Iterable, Mapping
+from contextlib import contextmanager
 from dataclasses import field, replace
 from typing import Any
 
@@ -94,17 +95,22 @@ class Kernel:
         message (a dataclass of canonical/messages.py, or its JSON) and its
         reply (the same: a dataclass, or JSON). Steps by identity."""
         from .handle import handle
-        return handle(self, message)
+        with self._writes_held():                       # one message, one write (D74)
+            return handle(self, message)
 
     def __init__(self, workflow: Workflow | None = None, *, tools: Iterable[Any] = (),
                  resources: Iterable[type] = (), loaded: Any = None,
                  live: Mapping[str, Any] | None = None, store: Store | None = None,
-                 attach: bool = True, undo_limit: int = 100, cell_types: Iterable[Any] = ()) -> None:
+                 attach: bool = True, undo_limit: int = 100, cell_types: Iterable[Any] = (),
+                 folder: Any = None) -> None:
         """``Kernel(tools=[…], resources=[types], loaded={…})``: the parent,
         its workflow created with it, ``k.workflow`` (owner, 2026-12-01,
         D37). ``Kernel(workflow=w)``: another kernel running a workflow that
         exists (D28). ``live=``: objects given as they are, by name.
-        ``cell_types=``: yours, tried ahead of the built-ins (cell_types.py, M11)."""
+        ``cell_types=``: yours, tried ahead of the built-ins (cell_types.py, M11).
+        ``folder=``: kept there as it goes (D74): every output written the
+        moment it lands, the workflow after every change; ``Kernel.open``
+        brings it back, nothing re-run."""
         from .catalog import Catalog
         from .cell_types import BUILT_IN, CellType
         for t in cell_types:
@@ -149,6 +155,76 @@ class Kernel:
         self._hidden: dict[str, set[int]] = {}
         self._chains: dict[str, Chain] = {}         # (kind, before, after) per change
         self._memo: dict[str, tuple] = {}            # D58: per step, (what it runs, its memo)
+        # D74: the folder it's kept in, as it goes (None: in memory only)
+        self.folder = None
+        self._known: dict[int, tuple] = {}           # each table in the folder: id → (table, its folder)
+        self._held, self._unsaved, self._writing = 0, False, False
+        if folder is not None:
+            from pathlib import Path
+            folder = Path(folder).expanduser()
+            if (folder / "workflow.json").exists():
+                raise ValueError(f"{str(folder)!r} holds a workflow already: Kernel.open({str(folder)!r}, "
+                                 f"tools=[…]) carries on with it")
+            self._keep_in(folder)
+
+    # ── kept on disk as it goes (D74) ──────────────────────────────────────
+    @classmethod
+    def open(cls, folder: Any, tools: Iterable[Tool | Callable] = (),
+             resources: Iterable[type] = (), loaded: Any = None,
+             live: Mapping[str, Any] | None = None, **settings: Any) -> "Kernel":
+        """The kernel kept in *folder* (``Kernel(folder=…)``), as it was:
+        nothing re-run; it carries on writing there. (``Kernel.load`` reads
+        a saved folder and leaves it as it is.)"""
+        from pathlib import Path
+        from .saving import load
+        folder = Path(folder).expanduser()
+        k = load(folder, tools, live, resources, loaded)
+        for key, value in settings.items():
+            if key == "undo_limit":
+                k.undo_limit = value
+            elif key == "cell_types":
+                from .cell_types import BUILT_IN
+                k.cell_types = tuple(value) + BUILT_IN
+            else:
+                raise TypeError(f"Kernel.open takes undo_limit= and cell_types=, not {key}=")
+        k._known = dict(getattr(k, "_read_from", {}))
+        k._keep_in(folder)
+        return k
+
+    def _keep_in(self, folder: Any) -> None:
+        self.folder = folder
+        self._unsaved = True
+        self._write()
+
+    def _dirty(self) -> None:
+        """Something changed: written now, or when what holds writes ends."""
+        if self.folder is None:
+            return
+        self._unsaved = True
+        if not self._held:
+            self._write()
+
+    def _write(self) -> None:
+        if self.folder is None or not self._unsaved or self._writing:
+            return
+        from .saving import save
+        self._writing = True
+        try:
+            self._unsaved = False
+            save(self, self.folder, known=self._known)
+        finally:
+            self._writing = False
+
+    @contextmanager
+    def _writes_held(self) -> Any:
+        """Changes inside are written once, at the end (a message, a run)."""
+        self._held += 1
+        try:
+            yield
+        finally:
+            self._held -= 1
+            if not self._held:
+                self._write()
 
     # ── resources: built from the workflow's specs, on first use ───────────
     def resource(self, name: str) -> Any:
@@ -309,6 +385,7 @@ class Kernel:
         """The workflow or its outputs changed at *step*: its plan and every
         later step's are worked out again (a plan reads only earlier steps);
         with no step, every plan."""
+        self._dirty()
         if step is None or step not in self._steps:
             if step is None:
                 self._plans = {}
@@ -799,6 +876,7 @@ class Kernel:
         self._serial += 1
         record = replace(record, serial=self._serial)
         self.store.put(record)
+        self._dirty()
         return record
 
     # ── undo and redo (D44, D56; direction.md piece 6) ──────────────────────

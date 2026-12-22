@@ -32,7 +32,8 @@ branch at the same time: commit only your own files there, never `git stash`.
 | Check a whole proposal (owner, 2026-12-22): `w.check_proposal(steps, remove)`, `CheckProposal {steps: [{name, text}], remove: [ids]}` → `CheckedProposal {order, steps, problems, ok}`; the app's final order (a step that exists changes in place, a new one after the step listed before it); each read in that order; a removal leaving a reader said (CP5), with CP1–CP4 (a name twice, not a name, changed and removed, no such step); nothing recorded, nothing runs | built |
 | Cell summaries (M11; owner, 2026-12-22: name and summary in core, the app keeps drawing; new fields, nothing changes shape): `canonical/cell_types.py`, `CellType(name, matches, summary)`, `Kernel(cell_types=[…])` ahead of the built-ins `image`, `chart`, `table`, `json`, `text`; the app's own texts (all 1,172 cells of the 20 examples agree with its `cell_types.py`; its `plotly` is core's `chart`); `Cell.cell_type`/`.summary` (known cells), `CellOf.cell_type`/`.summary`, `Sheet.summaries` `[{row, column, cell_type, summary}]` | built |
 | Tag `2.0.0a2` (2026-12-22): the four above, contract `2.0.0a2` | **tagged `v2.0.0a2`** |
-| **Next** | storage on disk (phase 7, 016 M10): when and how core writes on its own, the owner's call; set one cell (its name is the owner's); then §0's list below |
+| D74 A, kept on disk as it goes (owner, 2026-12-22): `Kernel(folder=…)` writes each output as it lands and the workflow after every change; `Kernel.open(folder, tools=…)` carries on, nothing re-run; one message or run one write, a check none, unused tables removed, the workflow file replaced atomically | built |
+| **Next** | D74 B: the memory limit (`memory_limit`, 1 GB; least recently read leaves memory, read back from disk); the app opening 2.0 workflows with a folder; set one cell (its name is the owner's); then §0's list below |
 
 
 **The Python API is complete: `scripts/reference_probe.py` reads 54 ✓ of 54.**

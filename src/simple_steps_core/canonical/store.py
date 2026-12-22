@@ -1,7 +1,8 @@
 """The data manager (direction.md §2, the tree's ``data manager`` box):
 outputs kept by run key, each a ``Record``. A store is a part that can be
 swapped (hook 6): anything with these methods (``Store``); ``MemoryStore``
-keeps every one in memory. Storage on disk is phase 7."""
+keeps every one in memory. A kernel with a folder also writes each one
+there as it lands (D74, ``Kernel(folder=…)``; saving.py)."""
 
 from __future__ import annotations
 
