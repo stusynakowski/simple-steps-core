@@ -284,11 +284,15 @@ def _lineage_of(j: Any) -> Lineage | None:
 
 # ── a kernel ────────────────────────────────────────────────────────────────
 
-def save(kernel: Any, path: str | Path, known: dict | None = None) -> list[dict]:
+def save(kernel: Any, path: str | Path, known: dict | None = None, later: bool = False,
+         lost: set | None = None) -> Any:
     """*kernel* into the folder *path*; the report: what couldn't be kept.
     *known* (a kernel kept in its folder, D74): each table already in it, by
     ``id`` → (the table, its folder); only new tables are written, the
-    workflow file replaced whole, and a table nothing refers to removed."""
+    workflow file replaced whole, and a table nothing refers to removed.
+    *later* (D74, in the background): the outputs aren't written here; what
+    to write is returned as a job for ``finish`` (a data step is written
+    now: it's small, and its loss is shown in the workflow)."""
     from .kernel import _pick_places
     from .text import _pick_text, to_text
     root = Path(path)
@@ -298,7 +302,12 @@ def save(kernel: Any, path: str | Path, known: dict | None = None) -> list[dict]
     count = [0]
     used: dict[int, tuple] = {}
 
-    def keep(t: Table, step: str, what: str) -> str | None:
+    pending: list = []                                   # (table, folder, step): written by finish
+    if known is not None and lost:                       # a deferred write that failed: not there
+        for key in [k for k, (_, f) in known.items() if f in lost]:
+            del known[key]
+
+    def keep(t: Table, step: str, what: str, defer: bool = False) -> str | None:
         if known is not None and id(t) in known and known[id(t)][0] is t:
             used[id(t)] = known[id(t)]
             return known[id(t)][1]
@@ -310,6 +319,11 @@ def save(kernel: Any, path: str | Path, known: dict | None = None) -> list[dict]
         else:                                            # a name never used before in this folder
             import secrets
             folder = f"tables/{t.id}-{secrets.token_hex(6)}"
+        if defer:
+            pending.append((t, folder, step))
+            written[id(t)] = folder
+            used[id(t)] = (t, folder)
+            return folder
         problems = write_table(t, root / folder)
         if problems:
             report.append({"step": step, "what": what, "reasons": problems})
@@ -352,7 +366,7 @@ def save(kernel: Any, path: str | Path, known: dict | None = None) -> list[dict]
     for r in kernel.store.all():
         name = named.get(r.identity, r.identity)      # a removed step's runs: by its identity
         if True:
-            folder = keep(r.output, name, "an output")
+            folder = keep(r.output, name, "an output", defer=later)
             if folder is None:
                 continue                         # not kept: the step re-runs (promise 4)
             records.append({"run_key": r.run_key, "identity": r.identity, "version": r.version,
@@ -387,13 +401,44 @@ def save(kernel: Any, path: str | Path, known: dict | None = None) -> list[dict]
         if entry.pop("data_lost", False):
             s = kernel._steps[entry["name"]]
             entry["data"] = _save_invalid(s.data, root, entry["name"], report, count)
-    _replace(root / "report.json", json.dumps(report, indent=1))
-    _replace(root / "workflow.json", json.dumps(workflow, indent=1))     # last: it names the tables
-    if known is not None:                                # what it refers to now; the rest removed
+    drop: set = set()
+    if known is not None:                                # what it refers to now; what it no longer does
+        before = {f for _, f in known.values()}
         known.clear()
         known.update(used)
-        named = {f for _, f in used.values()} | {e["data"] for e in steps if e.get("data")}
-        import shutil
+        drop = before - {f for _, f in used.values()} - {e["data"] for e in steps if e.get("data")}
+    job = (root, workflow, report, pending, drop, known is not None and not later)
+    if later:
+        return job
+    finish(job)
+    return report
+
+
+def finish(job: tuple, lost_out: set | None = None) -> list[dict]:
+    """A save's last part (D74: on the kernel's writer, in order): the
+    outputs it deferred written, then the report and the workflow file
+    (last: it names the tables), then, kept in its folder, every table it
+    doesn't name removed. An output that can't be kept is left out of the
+    file, said in the report: its step re-runs (promise 4)."""
+    root, workflow, report, pending, drop, scan = job
+    lost = set()
+    for t, folder, step in pending:
+        problems = write_table(t, root / folder)
+        if problems:
+            report.append({"step": step, "what": "an output", "reasons": problems})
+            lost.add(folder)
+    if lost:
+        workflow = {**workflow, "records": [r for r in workflow["records"] if r["output"] not in lost]}
+        if lost_out is not None:
+            lost_out |= lost
+    _replace(root / "report.json", json.dumps(report, indent=1))
+    _replace(root / "workflow.json", json.dumps(workflow, indent=1))
+    import shutil
+    for folder in drop | lost:                           # what this save no longer refers to
+        shutil.rmtree(root / folder, ignore_errors=True)
+    if scan:                                             # nothing else in flight: anything left over
+        named = {r["output"] for r in workflow["records"]} | \
+                {e["data"] for e in workflow["steps"] if e.get("data")}
         for folder in (root / "tables").glob("*") if (root / "tables").exists() else ():
             if f"tables/{folder.name}" not in named:
                 shutil.rmtree(folder, ignore_errors=True)

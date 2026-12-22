@@ -86,6 +86,48 @@ def tool_code(tool: Tool) -> str:
 from .workflow import INLINE_CELLS, Workflow, _Step, _inline_data, _load, inline_json  # noqa: E402
 
 
+
+class _Writer:
+    """A kernel's writes to its folder (D74), one after another on a thread
+    of their own, so a run isn't kept waiting; ``wait`` until they're done.
+    Every writer is waited for when Python exits."""
+
+    _all: Any = None
+
+    def __init__(self, lost: set) -> None:
+        import queue
+        import threading
+        import weakref
+        self._jobs: Any = queue.Queue()
+        self._lost, self._error = lost, None
+        self._thread = threading.Thread(target=self._work, name="simple-steps-writer", daemon=True)
+        self._thread.start()
+        if _Writer._all is None:
+            import atexit
+            _Writer._all = weakref.WeakSet()
+            atexit.register(lambda: [w.wait(quiet=True) for w in list(_Writer._all)])
+        _Writer._all.add(self)
+
+    def put(self, job: tuple) -> None:
+        self._jobs.put(job)
+
+    def _work(self) -> None:
+        from . import saving
+        while True:
+            job = self._jobs.get()
+            try:
+                saving.finish(job, self._lost)
+            except Exception as e:                       # kept, said at the next wait
+                self._error = e
+            finally:
+                self._jobs.task_done()
+
+    def wait(self, quiet: bool = False) -> None:
+        self._jobs.join()
+        error, self._error = self._error, None
+        if error is not None and not quiet:
+            raise error
+
 class Kernel:
     """One live workflow: its catalog of tools, its resources, its steps in
     order, and the store of their outputs."""
@@ -159,6 +201,8 @@ class Kernel:
         self.folder = None
         self._known: dict[int, tuple] = {}           # each table in the folder: id → (table, its folder)
         self._held, self._unsaved, self._writing = 0, False, False
+        self._writer: _Writer | None = None          # writes in the background, in order (D74)
+        self._lost: set = set()                      # outputs the writer couldn't keep: written again
         if folder is not None:
             from pathlib import Path
             folder = Path(folder).expanduser()
@@ -192,9 +236,18 @@ class Kernel:
         return k
 
     def _keep_in(self, folder: Any) -> None:
+        """Kept in *folder* from now on: written now, whole (anything left
+        over from before removed), then as it goes, in the background."""
+        from .saving import save
         self.folder = folder
-        self._unsaved = True
-        self._write()
+        self._unsaved = False
+        save(self, folder, known=self._known)
+
+    def flush(self) -> None:
+        """Wait until everything is on disk (D74: written in the background
+        as it goes). Raises what the writer couldn't do."""
+        if self._writer is not None:
+            self._writer.wait()
 
     def _dirty(self) -> None:
         """Something changed: written now, or when what holds writes ends."""
@@ -211,9 +264,12 @@ class Kernel:
         self._writing = True
         try:
             self._unsaved = False
-            save(self, self.folder, known=self._known)
+            job = save(self, self.folder, known=self._known, later=True, lost=self._lost)
         finally:
             self._writing = False
+        if self._writer is None:
+            self._writer = _Writer(self._lost)
+        self._writer.put(job)
 
     @contextmanager
     def _writes_held(self) -> Any:
