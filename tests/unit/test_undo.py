@@ -123,6 +123,21 @@ def test_data_edited_is_undone_with_its_run():
     assert f.status == "failed"                               # what it read is back: current again
 
 
+def test_a_cell_edit_is_undone_too():
+    """Found 2026-12-22: ``w.edit`` (a cell of a data step) wasn't in the
+    step's undo, though D44 lists "data edited"."""
+    k, w, f = session()
+    p = w["p"]
+    f.run()
+    shown = values(f)
+    CALLS.clear()
+    w.edit("p", lambda t: t.set_value(0, "temp", 99.0))
+    f.run()
+    assert p.undo() == "completed" and p.data.sheet["temp"].tolist() == [10.0, 30.0, 20.0]
+    assert f.status != "stale" and values(f) == shown              # its run kept: shown, not re-run
+    assert p.redo() == "completed" and p.data.sheet["temp"].tolist()[0] == 99.0
+
+
 def test_the_undo_limit():
     import pytest
     CALLS.clear()

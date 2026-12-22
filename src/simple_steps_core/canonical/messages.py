@@ -369,6 +369,8 @@ def jsonable(value: Any) -> Any:
     never a memory address."""
     if value is None:
         return None
+    if type(value).__name__ == "Stored":                    # a big cell on disk (D74): as its value
+        return value.described
     if type(value).__name__ in ("NAType", "NaTType"):      # pandas' missing markers
         return None
     if isinstance(value, bool):

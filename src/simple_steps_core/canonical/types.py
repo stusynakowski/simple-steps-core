@@ -207,7 +207,11 @@ def _observed(series: pd.Series, present: list) -> Any:
 
 def type_of(value: Any) -> Any:
     """One value's type, as a hint: a list's items' union inside, as
-    ``list[int | str]``; a dict's keys and values likewise; a record its class."""
+    ``list[int | str]``; a dict's keys and values likewise; a record its class;
+    a big cell on disk (D74) the type of the value it stands for."""
+    from .stored import Stored
+    if isinstance(value, Stored):
+        return value.value_type
     pd = sys.modules.get("pandas")                   # a Timestamp comes only once pandas is loaded
     if isinstance(value, list):
         inner = union({type_of(v) for v in value if v is not GAP})

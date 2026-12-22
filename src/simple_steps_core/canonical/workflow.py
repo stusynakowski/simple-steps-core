@@ -736,10 +736,13 @@ class Workflow:
         if not isinstance(out, Table) or out.id != step.table_id:
             raise ValueError("an edit gives the step's table, edited (Table.insert_rows, "
                              "set_value, …)")
+        before = [(k, k._sheet(name)) for k in self._kernels]      # its undo takes it back (D44)
         step.data = out
         step.source = "inline" if inline_json(out.frame()) is not None else None   # edited: in step
         self._tell(name)
         self._record("edit", name, None)
+        for k, sheet in before:
+            k._sheet_changed(name, "edit", sheet)
 
     def _before(self, first: str, then: str) -> None:
         """*first* moved just before *then*, when *then* is a step already."""

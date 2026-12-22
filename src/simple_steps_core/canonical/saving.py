@@ -55,6 +55,9 @@ class CantKeep(Exception):
 # ── tagged JSON: each value names its type ─────────────────────────────────
 
 def tag(v: Any, files: dict[str, bytes]) -> Any:
+    from .stored import Stored
+    if isinstance(v, Stored):                          # a big cell (D74): its file is in media/
+        return {"t": "stored", "v": v.meta()}
     if v is GAP:
         return {"t": "gap"}
     if v is None:
@@ -133,6 +136,9 @@ def untag(v: Any, folder: Path) -> Any:
         return {untag(k, folder): untag(y, folder) for k, y in x}
     if t == "npy":
         return np.load(folder / "files" / x, allow_pickle=False)
+    if t == "stored":                                   # a big cell (D74): its file in the folder's media/
+        from .stored import Stored
+        return Stored.of_meta(x, folder.parent.parent)
     raise ValueError(f"unknown tag {t!r}")
 
 
@@ -182,6 +188,21 @@ def write_table(t: Table, folder: Path) -> list[str]:
     folder.mkdir(parents=True, exist_ok=True)
     frame = t.data.copy()
     frame.index = pd.Index(list(t.row_ids), name="__row_id__")
+    from .stored import Stored
+    root = folder.parent.parent                         # <root>/tables/<this>
+    media = sorted({v.file for col in frame.columns if frame[col].dtype == object
+                    for v in frame[col].tolist() if isinstance(v, Stored)})
+    for col in frame.columns:                           # each big cell's file in root/media (D74)
+        if frame[col].dtype != object:
+            continue
+        for v in frame[col].tolist():
+            if not isinstance(v, Stored):
+                continue
+            if v.root is not None and Path(v.root).resolve() == root.resolve():
+                v.write()                                # its own folder: written now, its value let go
+            elif not (root / "media" / v.file).exists():
+                (root / "media").mkdir(parents=True, exist_ok=True)
+                (root / "media" / v.file).write_bytes(v.raw())
     tagged: list[str] = []
     files: dict[str, bytes] = {}
     out = pd.DataFrame(index=frame.index)
@@ -213,6 +234,7 @@ def write_table(t: Table, folder: Path) -> list[str]:
         "states": [[c.row, c.column, s.state, s.reason, [[x.table, x.row, x.column] for x in s.came_from]]
                    for c, s in t.states.items()],
         "lineage": _lineage_json(t.lineage),
+        "media": media,
     }
     (folder / "meta.json").write_text(json.dumps(meta))
     back = read_table(folder)
@@ -442,6 +464,12 @@ def finish(job: tuple, lost_out: set | None = None) -> list[dict]:
         for folder in (root / "tables").glob("*") if (root / "tables").exists() else ():
             if f"tables/{folder.name}" not in named:
                 shutil.rmtree(folder, ignore_errors=True)
+        used = set()                                     # big cells' files no table names (D74)
+        for meta in (root / "tables").glob("*/meta.json") if (root / "tables").exists() else ():
+            used |= set(json.loads(meta.read_text()).get("media", ()))
+        for f in (root / "media").glob("*") if (root / "media").exists() else ():
+            if f.name not in used:
+                f.unlink(missing_ok=True)
     return report
 
 

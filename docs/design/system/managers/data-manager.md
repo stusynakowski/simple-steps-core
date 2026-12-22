@@ -50,10 +50,12 @@ Evidence: `docs/design/grid-probes/disk_tiers.py`.
 
 D74 (2026-12-22): `Kernel(folder=…)` writes each output and the workflow to
 the folder as it goes, only what's new, and `Kernel.open` carries on with it
-(built: in the background, a writer per kernel, `k.flush()` waits). Still in memory: every
-run's whole table (`MemoryStore`). Decided, to build: big cells (media, and
-anything over 1 MB: `inline`) on disk by content hash with a handle in the
-slot; `depth` = the current run and what undo reaches. Content hash today
+(built: in the background, a writer per kernel, `k.flush()` waits). Big cells (built):
+in a folder, every image and chart and any keepable value over `inline`
+(1 MB) is written once to `media/` by its content and the slot holds a
+`Stored` handle (`canonical/stored.py`), read when a call needs it. Still in
+memory: each run's table of small values and handles (`MemoryStore`).
+`depth` (built): each step keeps its current run and its latest `undo_limit` runs. The byte budgets (`memory`, `disk`) are still to come. Content hash today
 only for files (`kernel.py`) and arrays when saving.
 
 ## Open

@@ -60,6 +60,8 @@ def type_of(value: Any, types: tuple) -> CellType | None:
 def summary_of(value: Any, types: tuple) -> tuple[str | None, str | None]:
     """*value*'s cell type's name and its summary; (None, None) when plain.
     A summary that fails says so, never raises."""
+    if type(value).__name__ == "Stored":                 # a big cell on disk (D74): said without reading
+        return value.cell_type, value.summary
     t = type_of(value, types)
     if t is None:
         return None, None

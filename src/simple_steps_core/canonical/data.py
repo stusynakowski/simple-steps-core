@@ -245,7 +245,9 @@ class Data:
         kind, summary = None, None                       # a marker isn't what it holds: said only when known
         if st.state == "known":
             from .cell_types import BUILT_IN, summary_of
+            from .stored import loaded
             kind, summary = summary_of(value, getattr(v._kernel, "cell_types", BUILT_IN))
+            value = loaded(value)                        # a big cell on disk (D74): read now
         return Cell(st.state, st.reason, tuple(c for c, _ in read), value, call, (self, row, column),
                     kind, summary)
 

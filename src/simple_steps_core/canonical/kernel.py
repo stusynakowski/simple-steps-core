@@ -64,7 +64,8 @@ def _sha(*parts: Any) -> str:
 
 def data_version(table: Table) -> str:
     """A hash of a table's values, names, ids and states."""
-    columns = [(name, [repr(v) for v in table.data[name].tolist()]) for name in table.names]
+    from .stored import version_text                  # an array by its content; a handle as its value
+    columns = [(name, [version_text(v) for v in table.data[name].tolist()]) for name in table.names]
     states = sorted((c.row, c.column, s.state, s.reason) for c, s in table.states.items())
     return _sha(table.id, table.names, table.column_ids, table.row_ids, columns, states)
 
@@ -144,7 +145,7 @@ class Kernel:
                  resources: Iterable[type] = (), loaded: Any = None,
                  live: Mapping[str, Any] | None = None, store: Store | None = None,
                  attach: bool = True, undo_limit: int = 100, cell_types: Iterable[Any] = (),
-                 folder: Any = None) -> None:
+                 folder: Any = None, inline: int = 1_000_000) -> None:
         """``Kernel(tools=[…], resources=[types], loaded={…})``: the parent,
         its workflow created with it, ``k.workflow`` (owner, 2026-12-01,
         D37). ``Kernel(workflow=w)``: another kernel running a workflow that
@@ -152,7 +153,9 @@ class Kernel:
         ``cell_types=``: yours, tried ahead of the built-ins (cell_types.py, M11).
         ``folder=``: kept there as it goes (D74): every output written the
         moment it lands, the workflow after every change; ``Kernel.open``
-        brings it back, nothing re-run."""
+        brings it back, nothing re-run. ``inline=``: in a folder, a cell over
+        this many bytes (and every image and chart) is written there on its
+        own, a handle kept in memory (stored.py)."""
         from .catalog import Catalog
         from .cell_types import BUILT_IN, CellType
         for t in cell_types:
@@ -199,6 +202,10 @@ class Kernel:
         self._memo: dict[str, tuple] = {}            # D58: per step, (what it runs, its memo)
         # D74: the folder it's kept in, as it goes (None: in memory only)
         self.folder = None
+        if not (isinstance(inline, int) and inline >= 0):
+            raise ValueError(f"inline is a size in bytes: a whole number, 0 or more, not {inline!r}")
+        #: a cell over this many bytes, and every image and chart, goes to the folder on its own
+        self.inline = inline
         self._known: dict[int, tuple] = {}           # each table in the folder: id → (table, its folder)
         self._held, self._unsaved, self._writing = 0, False, False
         self._writer: _Writer | None = None          # writes in the background, in order (D74)
@@ -226,11 +233,13 @@ class Kernel:
         for key, value in settings.items():
             if key == "undo_limit":
                 k.undo_limit = value
+            elif key == "inline":
+                k.inline = value
             elif key == "cell_types":
                 from .cell_types import BUILT_IN
                 k.cell_types = tuple(value) + BUILT_IN
             else:
-                raise TypeError(f"Kernel.open takes undo_limit= and cell_types=, not {key}=")
+                raise TypeError(f"Kernel.open takes undo_limit=, cell_types= and inline=, not {key}=")
         k._known = dict(getattr(k, "_read_from", {}))
         k._keep_in(folder)
         return k
@@ -653,7 +662,16 @@ class Kernel:
                      cancel=cancel, table_id=step.table_id,
                      previous=previous.output if previous is not None else None,
                      memo=kept[1] if kept is not None and kept[0] == what else None)
-        self._memo[step.identity] = (what, result.memo)
+        output, memo = result.output, result.memo
+        if self.folder is not None and output is not None:  # big cells to disk, a handle kept (D74)
+            from .run import _Outcome
+            from .stored import spill
+            from .cell_types import summary_of
+            output, made = spill(output, self.inline, lambda v: summary_of(v, self.cell_types), self.folder)
+            if made:                                     # the memo keeps the handles, not the values
+                memo = {k: (_Outcome(made[id(o.value)], o.state) if id(o.value) in made else o)
+                        for k, o in memo.items()}
+        self._memo[step.identity] = (what, memo)
         if result.output is None:
             key = self._run_key(name)
             if key is not None:
@@ -661,7 +679,7 @@ class Kernel:
             return Status(name, "invalid", problems=result.problems, warnings=result.warnings)
         before = self._sheet(name)
         self._put(Record(self._run_key(name), step.identity, self._spec_id(name),
-                              tool_code(e.tool), self._input_versions(name), result.output,
+                              tool_code(e.tool), self._input_versions(name), output,
                               result.warnings, result.problems, result.cancelled,
                               self.workflow.version, at=started, took=time.time() - started,
                               calls=result.calls))
@@ -932,8 +950,30 @@ class Kernel:
         self._serial += 1
         record = replace(record, serial=self._serial)
         self.store.put(record)
+        self._keep_recent(record.identity)
         self._dirty()
         return record
+
+    def _keep_recent(self, identity: str) -> None:
+        """A step keeps its current run and its latest ``undo_limit`` runs;
+        older ones drop out, oldest first (D74: "not keep every"; the
+        data manager's ``depth``). Undo reaching further back runs again."""
+        mine = sorted((r for r in self.store.all() if r.identity == identity), key=lambda r: r.serial)
+        if len(mine) <= self.undo_limit + 1:
+            return
+        shown = {r.serial for r in (self.store.latest(identity),) if r is not None}
+        name = next((n for n, s in self._steps.items() if s.identity == identity), None)
+        if name is not None and self._steps[name].expression is not None:
+            current = self._current(name)
+            if current is not None:
+                shown.add(current.serial)
+        keep = {r.serial for r in mine[-(self.undo_limit + 1):]} | shown
+        gone = {r.serial for r in mine if r.serial not in keep}
+        if gone:
+            self.store.forget(gone)
+            hidden = self._hidden.get(identity)
+            if hidden:
+                hidden -= gone
 
     # ── undo and redo (D44, D56; direction.md piece 6) ──────────────────────
     _SHEET = ("expression", "provisional", "waits_for", "refused", "written", "said", "held", "data", "empty",

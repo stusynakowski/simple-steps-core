@@ -592,6 +592,9 @@ class _Runner:
             for c in cells:
                 v = table.value(c)
                 v = None if is_gap(v) else v               # a tool sees None for a gap (NS10)
+                if form == "array":                       # D74: an array of the values, not handles
+                    from .stored import loaded
+                    v = loaded(v)
                 v, bad = self.converted(a.param, v, c)
                 if bad is not None:
                     return {}, bad
@@ -675,7 +678,8 @@ class _Runner:
         if self.e.tool.resource is not None:                         # a resource's method (M3)
             fn = functools.partial(fn, self.resources[self.e.tool.resource])
         error = None
-        kwargs = {k: for_tool(v) for k, v in kwargs.items()}        # NS10: a tool sees None
+        from .stored import loaded
+        kwargs = {k: for_tool(loaded(v)) for k, v in kwargs.items()}   # NS10: a tool sees None; D74: a big cell read now
         positions: tuple = ()
         how = ""                                                    # D19: how a spread bound it
         if self.spread is not None:                                 # f(**cell) or f(*cell)
