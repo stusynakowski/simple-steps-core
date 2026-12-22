@@ -1,5 +1,5 @@
 """The app's plotly_charts example table-filter-chart: load a table, filter
-it, chart what is left. bar_chart(acc, city, n) is a reducer: folds are
+it, chart what is left. bar_chart(acc, city, n) is a fold's step (rules.md §0.D): folds are
 planned (simple_steps_core.planned, "folds"), and until then the step says so."""
 
 from __future__ import annotations

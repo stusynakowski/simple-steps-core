@@ -78,6 +78,7 @@ dict.
 | `call.each_group(by=…)` | **`calls.each_group(by=…)`** | — |
 | `call.each_combination()` | **`calls.each_combination()`** | a sweep makes one call per **combination** of several settings; *changed on the second look from `each_setting`*, which reads as one call per setting |
 | one call per column | **`calls.each_column()`** | — |
+| one call per row, in order, carrying the value so far | **`calls.fold(initial=…, by=…)`** (D73, owner 2026-12-21); written `mod.fold(…)` | rules.md §0.D's word, "a fold, step by step"; Python's `functools.reduce` is the same idea |
 
 ### 2.3 Input
 
@@ -96,7 +97,7 @@ dict.
 |---|---|---|
 | `timeout(seconds=…)` | **`run.time_limit(seconds=…)`** | plain (NM1); `timeout` a spelling |
 | `progress()` | **`run.progress()`** | — |
-| `on_failure(retry=…, default=…, stop_after=…)` | **`run.on_failure(…)`** | — |
+| `on_failure(retry=…, default=…, stop_after=…)` | **`run.on_failure(…)`**; `catch=True` added (D72, owner 2026-12-21): a call's error kept in its cell, the step carries on | `catch` says what it changes (§2.6) |
 | `cancel()` | **`run.cancel()`** | — |
 | `pace(at_once=…, per_second=…)` | **`run.pace(…)`** | — |
 

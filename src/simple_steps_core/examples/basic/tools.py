@@ -48,7 +48,7 @@ def label_city(city):
 
 
 def add_n(acc, n):
-    """collapse: a two-argument reducer — running sum of n.
+    """a fold's step: the running sum of n, given the sum so far (acc).
 
     Args:
         acc: the running total.

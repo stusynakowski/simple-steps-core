@@ -89,7 +89,7 @@ def above_one(n: float) -> bool:
 def bar_chart(acc, city: str, n: float):
     """collapse: a Plotly bar chart of a whole table, one bar per row.
 
-    A reducer: core calls it once per row with the chart so far, so a table
+    A fold's step: core calls it once per row with the chart so far, so a table
     from another step becomes one figure.
 
     Args:

@@ -175,7 +175,7 @@ def thumbnail(image: np.ndarray, size: int = 32) -> np.ndarray:
 
 @simple_step_tool(category="Images")
 def film_strip(acc, thumb: np.ndarray) -> np.ndarray:
-    """A reducer: the images side by side, in one strip.
+    """A fold's step: the images side by side, in one strip.
 
     Run it with ``mod.collapse()`` over images of the same height, such as
     thumbnails.

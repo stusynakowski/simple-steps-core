@@ -1,7 +1,7 @@
 """The app's image_processing example: a folder of images as a resource
 (``sample_images/``, beside the tools), images as numpy arrays in cells,
-filters and sorts over them. ``strip`` folds the thumbnails into one, a
-reducer: folds are planned (simple_steps_core.planned), so it's invalid
+filters and sorts over them. ``strip`` folds the thumbnails into one (a
+fold, rules.md §0.D): folds are planned (simple_steps_core.planned), so it's invalid
 until then, and says so."""
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 """D52 (owner, 2026-12-13: "invalid is fine"; built 2026-12-21 for 2.0.0a1,
 D69): a step core can't accept is kept as written, ``invalid``, with the
-problem and its fix, as a spreadsheet keeps a formula showing #NAME?. Only
+problem and its fix, as a spreadsheet keeps what was typed, showing #NAME?. Only
 text that isn't Python raises. A planned feature is kept the same (owner,
 2026-12-21)."""
 

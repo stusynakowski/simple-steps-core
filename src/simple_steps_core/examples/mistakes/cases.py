@@ -1,10 +1,10 @@
 """Every mistake in the app's bad_examples, with its correction (the app's
 bad_cases.py, in the new core's syntax; moved into core 2026-12-21).
 
-One entry per case: the formula written wrong, what Simple Steps does with it
+One entry per case: the expression written wrong, what Simple Steps does with it
 (refuses it, warns, or runs it and fails rows), the words it used (the old
 engine's: the new core says it its own way, so they're a guide, not checked),
-why, and the formula written right. The corrected workflow is an example
+why, and the expression written right. The corrected workflow is an example
 (``examples.get("corrected")``); a mistake can't be one, since a refused step
 isn't kept (D52 will keep it, invalid). The app's UI and agent can check each
 case themselves: a mistake goes wrong, its fix runs.
@@ -19,11 +19,11 @@ from dataclasses import dataclass
 class Case:
     id: str          # the step's name in both workflows
     category: str
-    bad: str         # the formula, written wrong
+    bad: str         # the expression, written wrong
     kind: str        # "refused" (can't run), "warns" (runs, with a warning), "fails" (rows fail)
     says: str        # words the refusal, warning or row error contains
     why: str
-    fixed: str       # the formula, written right
+    fixed: str       # the expression, written right
 
 
 #: Good steps both workflows start with; the cases read them.

@@ -228,7 +228,7 @@ def test_the_change_messages_round_trip_through_json():
 
 def test_written_is_what_the_step_holds_through_notes_moves_and_undo():
     """.written was the log's latest line for the step, so an undo, a note or
-    a move showed as its formula (found building the Snapshot, 2026-12-21)."""
+    a move showed as its expression (found building the Snapshot, 2026-12-21)."""
     k, w = session()
     f, text = w["f"].identity, 'to_f[mod.map()](wf["p"]["temp"])'
     k.handle(SetNotes(w.version, f, "a note"))

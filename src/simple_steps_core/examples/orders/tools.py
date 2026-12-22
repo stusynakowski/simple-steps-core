@@ -102,7 +102,7 @@ def with_discount(total: float, percent: float = 10) -> float:
 
 @simple_step_tool(category="Orders")
 def sum_totals(acc, total: float) -> float:
-    """Revenue: the sum of the orders' totals (a reducer, for collapse).
+    """Revenue: the sum of the orders' totals so far (a fold's step, acc the sum so far).
 
     Args:
         acc: the sum so far.
