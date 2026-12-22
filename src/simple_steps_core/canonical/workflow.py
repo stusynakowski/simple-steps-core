@@ -305,7 +305,9 @@ class Workflow:
             raise ValueError(f"a step's name is a Python name, not {new!r}")
         if new in self._steps:
             raise ValueError(f"{new!r} already exists")
-        kept = [(k, k._current(old)) for k in self._kernels]    # what it shows: kept through (D46)
+        # what every step shows, current: kept through (D46; its readers too, the app's A2)
+        kept = [(k, {st.identity: k._current(n) for n, st in self._steps.items()})
+                for k in self._kernels]
         for st in self._steps.values():
             if st.expression is not None:
                 st.expression = _renamed(st.expression, old, new)
@@ -313,6 +315,9 @@ class Workflow:
                 st.provisional = _renamed(st.provisional, old, new)
             if st.waits_for == old:
                 st.waits_for = new
+            st.written = _renamed_text(st.written, old, new)     # what the user reads says it too (A2)
+            if st.refused is not None:
+                st.refused = (_renamed_text(st.refused[0], old, new), st.refused[1])
             st.held = {}                             # held again in its tables, by the kernel
         step.name = new
         self._steps = {(new if n == old else n): st for n, st in self._steps.items()}
@@ -1005,3 +1010,52 @@ def _renamed(value: Any, old: str, new: str, depth: int = 0) -> Any:
             return value
         return dataclasses.replace(value, **changes)
     return value
+
+
+def _renamed_text(text: str | None, old: str, new: str) -> str | None:
+    """*text* as written, with every read of step *old* made a read of *new*
+    (the app's A2): ``wf["old"]``, a column picked after it (``wf["old"][…]
+    ["old"]``), ``row["old"]``; nothing else in it touched, its spelling kept.
+    Text that isn't Python is returned as it is."""
+    import ast
+    if not text or old not in text:
+        return text
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return text
+    spots: set[tuple] = set()
+
+    def mark(node: ast.AST) -> None:
+        if isinstance(node, ast.Constant) and node.value == old:
+            spots.add((node.lineno, node.col_offset, node.end_lineno, node.end_col_offset))
+        elif isinstance(node, (ast.List, ast.Tuple)):
+            for e in node.elts:
+                mark(e)
+
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Subscript):
+            continue
+        chain = [node]
+        while isinstance(chain[-1].value, ast.Subscript):
+            chain.append(chain[-1].value)
+        root, first = chain[-1].value, chain[-1].slice
+        if not (isinstance(root, ast.Name) and isinstance(first, ast.Constant) and first.value == old):
+            continue
+        if root.id == "row" and len(chain) == 1:
+            mark(first)
+        elif root.id == "wf":
+            mark(first)
+            for outer in chain[:-1]:
+                mark(outer.slice)
+    if not spots:
+        return text
+    lines = [ln.encode() for ln in text.splitlines(keepends=True)]
+    for line, start, end_line, end in sorted(spots, reverse=True):
+        if line != end_line:
+            continue
+        raw = lines[line - 1]
+        lit = raw[start:end].decode()
+        quote = lit[-1]
+        lines[line - 1] = raw[:start] + (quote + new + quote).encode() + raw[end:]
+    return b"".join(lines).decode()

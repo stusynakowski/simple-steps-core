@@ -735,25 +735,32 @@ class Kernel:
         versions = self._input_versions(name)
         return None if versions is None else _sha(self._spec_id(name), versions)
 
-    def _renamed(self, old: str, new: str, record: Record | None) -> None:
-        """Step *old* is now *new* (D46): what it showed, current then, is
-        filed again under its new run key, its column renamed; nothing runs."""
-        if record is None:
+    def _renamed(self, old: str, new: str, records: dict[str, Record | None]) -> None:
+        """Step *old* is now *new* (D46): what each step showed, current then
+        (*records*, by identity), is filed again under its run key now, in
+        order, a column named after the step renamed with it: the step and
+        every step reading it, directly or not, stay completed (the app's
+        A2); nothing runs."""
+        if not any(records.values()):
             return
         for st in self._steps.values():                   # a key reads what a step holds: every
             if st.expression is not None and not st.held:  # step is held again (a rename cleared them)
                 self._hold(st)
-        key = self._run_key(new)
-        if key is None:
-            return
-        out = record.output
-        if old in out.names and new not in out.names:
-            out = out.rename_column(old, new)
-        self._put(replace(record, run_key=key, spec_id=self._spec_id(new),
-                               inputs=self._input_versions(new), output=out,
-                               version=self.workflow.version + 1,
-                               copy_of=record.copy_of or record.run_key))
-        self._changed(new)
+        for name, st in self._steps.items():
+            record = records.get(st.identity)
+            if record is None or st.expression is None:
+                continue
+            key = self._run_key(name)
+            if key is None or key == record.run_key:
+                continue
+            out = record.output
+            if old in out.names and new not in out.names:
+                out = out.rename_column(old, new)
+            self._put(replace(record, run_key=key, spec_id=self._spec_id(name),
+                                   inputs=self._input_versions(name), output=out,
+                                   version=self.workflow.version + 1,
+                                   copy_of=record.copy_of or record.run_key))
+            self._changed(name)
 
     def _current(self, name: str) -> Record | None:
         """The kept run for what the step is and reads now, unless it was
