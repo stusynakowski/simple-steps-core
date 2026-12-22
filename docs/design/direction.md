@@ -4,7 +4,28 @@
 fits in one sitting. Everything else under docs/ is reference, opened only
 when a piece below names it.*
 
-## 0. Status, 2026-12-15, evening (read this first)
+## 0. Status, 2026-12-21 (read this first)
+
+**Where we are, and the next step** (kept current after each piece; a new
+session starts here). Target: **`2.0.0a1` by 12-31** (D69). Branches:
+core `core-handover`, the app `core-2.0-a1` (pins core by commit; its
+`main` stays on 1.x, v1.0.3). The owner is changing the app's UI on that
+branch at the same time: commit only your own files there, never `git stash`.
+
+| a1 item | State |
+|---|---|
+| D68 in 2.0 (a whole float reaches an int parameter as an int) | built `fee4ace` |
+| D52 (a refused step kept, `invalid`; only non-Python raises) | built `d0dd470` |
+| `k.handle` (D70: messages by id, versioned changes, `Run` synchronous, JSON Schema, contract `2.0.0a1`) | built `d02ad79`, `5d33287` |
+| D71 (a 2.0 file says `"core": "2.0"`) | built `d017866`; the app's flag asks for it |
+| The app: adapter over messages; `/api/workflow/sync` and `/api/run` with `core: "2.0"` go to 2.0 | built (app `896065f`); the UI must send the file's `core` on those two calls and keep it on save (the owner's side) |
+| Robustness: every app example and test workflow in `simple_steps_core.examples` (20), all agree through the adapter; the switch sweep (574 switches, none raises) | built `38ba21c` |
+| D72 (an argument hiding a column refused; `try_except()` = `on_failure(catch=True)`: the error stays in its cell, the step completes, warning) | built `22a2ef7` |
+| Vocabulary checked against names.md, the glossary, rules.md (a fold's step isn't a *reducer*; `catch=`, `calls.fold` added to names.md) | `fae0c73` |
+| **Lazy runs** (D51, D58, D60) | **next**: a per-step memo in the kernel (arguments in, clean outcome out) handed to `run()`; `_Runner._go` reuses a unit whose arguments are unchanged; failed or caught outcomes never reused; a changed expression, tool or resource setting starts it fresh. Today: append one row 6 calls (D58: 2), edit one cell 5 (1), insert at top 6 (1) |
+| **Folds** (D65, D73: `mod.fold(initial=, by=)`, stored `mod.calls.fold(…)`; `collapse` with an `acc` tool and `auto` open into it) | after lazy runs: `acc` is an argument, so the memo reuses a fold's prefix |
+| Tag `2.0.0a1` | last: every check green, the stress run, capabilities in the tag message |
+
 
 **The Python API is complete: `scripts/reference_probe.py` reads 54 ✓ of 54.**
 Pieces 1–8 below are built (2026-12-07 to 12-14, 24 commits on `core-handover`),
@@ -63,18 +84,8 @@ under every verb (574 switches) complete, fail saying why, or are refused
 saying why; none raises. The app's remaining tests are its own (the server,
 sessions, files, the 1.x formula editor, the agent).
 
-**The target: `2.0.0a1` by 12-31** (D69, owner, 2026-12-21). In order:
-(a) D68 in 2.0 (decided) — **built 2026-12-21**, at call time
-(a gap into a plain `int` fails its cell, R12, until types are checked when
-written, piece 3); (b) D52, a refused step kept as `invalid`
-(decided) — **built 2026-12-21** (a planned feature kept the same; only text
-that isn't Python raises, `NotPython`); (c) `k.handle`, the app's message interface over what's built — **built
-2026-12-21 in core** (D70: steps by id, `Run` synchronous; see
-system/kernel/handle.md's Today), the app's routes still to wire,
-with the app's adapter routes live behind the flag; (d) lazy runs and folds,
-if one behaviour session settles them early; then tag `2.0.0a1`, the
-capabilities list saying what is and isn't built. The list below continues
-after a1, less what a1 took.
+**The target: `2.0.0a1` by 12-31** (D69): the table at the top of §0 is
+its checklist. The list below continues after a1, less what a1 took.
 
 **After a1, in order** (each a piece as §3 says; the owner confirms behaviour in sessions):
 1. **The rest of pieces 9–10**: the layout moved code, it didn't yet change
@@ -83,15 +94,13 @@ after a1, less what a1 took.
    kernel's store), tested with a fake kernel; the data manager holding values
    by id (piece 10). Done when `test_boundaries.py`'s list shrinks (16 pairs
    today; `kernel`↔`workflow` and `kernel`↔`saving` are the ones in this box).
-2. **Lazy runs** (D51, D58, D60, D65): a picked cell stays with its cell; only
-   new or changed cells are computed; `[-1]` is the last row now; folds
-   (reducers `f(acc, row…)`). The waiting reducer steps pass then.
+2. *(Lazy runs and folds moved into a1, D69.)*
 3. **The grammar items**: X1 (plain calls), plan.md pieces 2–3 (shape × type,
-   X2–X8), D52 (every refusal kept as `invalid`), D53 (drop as a drop), D54/D55
-   (`.to_dict()`, `.to_frame()`, `.each()`; fixes lightest first), piece 7
-   (unknowns shown), piece 10 (re-run only failed cells), naming and labelling
-   outputs (D66, D67: `mod.name(...)`, `mod.label(...)`), whole-number columns
-   with gaps (D68).
+   X2–X8; with piece 3, D68's gap into a plain `int` refused when written),
+   D53 (drop as a drop), D54/D55 (`.to_dict()`, `.to_frame()`, `.each()`;
+   fixes lightest first), piece 7 (unknowns shown), piece 10 (re-run only
+   failed cells), naming and labelling outputs (D66, D67: `mod.name(...)`,
+   `mod.label(...)`). (D52 and D68 moved into a1.)
 4. **Tidy**: the 3 handover ✗, 1.x leftovers in the docs.
 
 Then phases 6–9 (plan.md): **6** the app's interface, the UI's extras and the
