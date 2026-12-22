@@ -4,7 +4,8 @@ The engine of the Simple Steps app (separate repo, `Simple_Steps`). 1.x is
 released and the app runs on it; 2.0 is being built on branch `core-handover`,
 its first alpha tagged `v2.0.0a1` (2026-12-21), the second `v2.0.0a2`
 (2026-12-22: renames keep readers, sections by message, the proposal check,
-cell summaries; the contract the app pins).
+cell summaries), the third `v2.0.0a3` (2026-12-22: storage on disk, D74;
+set one cell, D75; the contract the app pins).
 
 **Read [docs/design/direction.md](docs/design/direction.md) first.** It is the
 one page: what we're building, the commitments, how we work, the gate
