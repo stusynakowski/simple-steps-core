@@ -107,7 +107,7 @@ def test_json_in_gives_json_out_the_same_field_for_field():
     k, w = session()
     reply = k.handle({"type": "GetSheet", "step": w["f"].identity, "start": 0, "stop": 1})
     assert reply == {"type": "Sheet", "step": w["f"].identity, "columns": ["f"], "row_count": 3,
-                     "start": 0, "stop": 1, "rows": [[50.0]], "types": ["float"]}
+                     "start": 0, "stop": 1, "rows": [[50.0]], "types": ["float"], "summaries": []}
     snap = k.handle({"type": "Snapshot"})
     assert snap["type"] == "SnapshotOf" and snap["steps"][1]["status"]["type"] == "StatusOf"
     json.dumps(snap)

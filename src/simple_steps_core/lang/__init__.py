@@ -15,10 +15,11 @@ from ..canonical.surface import (copy, cross, fill, join, load_table, melt, open
                                  surface_text, unpivot, zip_)
 from ..canonical.text import TextError, from_text, to_text
 from ..canonical.resources import Env, Loaded, ResourceSpec, ResourceType, env, simple_step_resource
+from ..canonical.cell_types import CellType
 from ..canonical.types import Column, Rows, Schema
 from ..canonical.workflow import Workflow
 
-__all__ = ["Catalog", "Loaded", "Env", "ResourceSpec", "ResourceType", "env", "simple_step_resource", "Workflow", "Parameter", "simple_step_tool", "Column", "Expression", "Group", "Key", "Literal", "Modifier", "Pick", "Problem", "Resource",
+__all__ = ["Catalog", "CellType", "Loaded", "Env", "ResourceSpec", "ResourceType", "env", "simple_step_resource", "Workflow", "Parameter", "simple_step_tool", "Column", "Expression", "Group", "Key", "Literal", "Modifier", "Pick", "Problem", "Resource",
            "Rows", "Schema", "TextError", "Tool", "Window", "check", "cols", "copy", "core", "cross",
            "fill", "from_text", "group", "join", "key", "load_table", "melt", "mod", "open_", "pivot",
            "plan", "read", "res", "row", "stack", "surface_text", "to_text", "unpivot", "wf", "window",

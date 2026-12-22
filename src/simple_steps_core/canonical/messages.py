@@ -256,7 +256,8 @@ class SnapshotOf(Message):
 @dataclass(frozen=True)
 class Sheet(Message):
     """A page of a step's sheet: each row's cells, a known cell as its value
-    (``jsonable``) and any other as ``{"state", "why"}``."""
+    (``jsonable``) and any other as ``{"state", "why"}``; and each known cell
+    richer than text or a number, its cell type and summary (M11)."""
     step: str
     columns: tuple
     row_count: int
@@ -264,6 +265,7 @@ class Sheet(Message):
     stop: int
     rows: tuple = ()
     types: tuple = ()                           # each column's type, by name, as the ledger has it
+    summaries: tuple = ()                       # each typed cell, {row, column, cell_type, summary} (M11)
 
 
 @dataclass(frozen=True)
@@ -275,6 +277,8 @@ class CellOf(Message):
     value: Any = None
     why: str | None = None
     sources: tuple = ()
+    cell_type: str | None = None                # what it holds, said (M11): None for a plain value
+    summary: str | None = None
 
 
 @dataclass(frozen=True)

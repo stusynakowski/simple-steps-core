@@ -113,7 +113,8 @@ def _get_sheet(kernel: Any, message: GetSheet) -> Sheet:
     typed = {str(r["column"]): (None if r["type"] is None else str(r["type"]))
              for _, r in data.ledger.columns.iterrows()}
     start, stop = max(0, message.start), max(0, min(message.stop, len(sheet)))
-    rows = []
+    from .cell_types import summary_of
+    rows, summaries = [], []
     for position in range(start, stop):
         row = []
         for i, column in enumerate(columns):
@@ -121,10 +122,15 @@ def _get_sheet(kernel: Any, message: GetSheet) -> Sheet:
                 state, why = odd[(position, column)]
                 row.append({"state": state, "why": why})
             else:
-                row.append(jsonable(sheet.iat[position, i]))
+                value = sheet.iat[position, i]
+                row.append(jsonable(value))
+                kind, summary = summary_of(value, kernel.cell_types)
+                if kind is not None:
+                    summaries.append({"row": position, "column": column, "cell_type": kind,
+                                      "summary": summary})
         rows.append(row)
     return Sheet(message.step, tuple(columns), len(sheet), start, max(start, stop), tuple(rows),
-                 tuple(typed.get(c) for c in columns))
+                 tuple(typed.get(c) for c in columns), tuple(summaries))
 
 
 def _get_cell(kernel: Any, message: GetCell) -> Message:
@@ -134,7 +140,8 @@ def _get_cell(kernel: Any, message: GetCell) -> Message:
     except KeyError as e:
         return Refused((_problem("H2", str(e.args[0])),))
     return CellOf(message.step, message.row, message.column, c.state,
-                  jsonable(c.value) if c.state == "known" else None, c.why, tuple(c.sources))
+                  jsonable(c.value) if c.state == "known" else None, c.why, tuple(c.sources),
+                  c.cell_type, c.summary)
 
 
 def _describe(kernel: Any, message: Describe) -> Description:

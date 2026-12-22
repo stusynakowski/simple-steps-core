@@ -110,7 +110,8 @@ Sections (the app's 016 A1, 2026-12-22): `SetSection`, `RemoveSection`,
 `RenameSection`, `RunSection {name}` (synchronous, every member's status),
 `SnapshotOf.sections`, and the D71 file's `sections`.
 Replies: `Done`, `Refused`, `StatusOf`, `SnapshotOf`, `Sheet`, `CellOf`,
-`Description`, `Checked`, `CheckedProposal`. KQ1 is closed: steps by id (D70).
+`Description`, `Checked`, `CheckedProposal`. A typed cell's type and summary
+(M11, 2026-12-22): `CellOf.cell_type`, `CellOf.summary`, `Sheet.summaries`. KQ1 is closed: steps by id (D70).
 
 Not yet: the Python methods don't build messages (K5: they call the kernel
 directly, and `handle` calls the same code); the internal messages and the

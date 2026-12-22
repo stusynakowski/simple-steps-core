@@ -99,12 +99,19 @@ class Kernel:
     def __init__(self, workflow: Workflow | None = None, *, tools: Iterable[Any] = (),
                  resources: Iterable[type] = (), loaded: Any = None,
                  live: Mapping[str, Any] | None = None, store: Store | None = None,
-                 attach: bool = True, undo_limit: int = 100) -> None:
+                 attach: bool = True, undo_limit: int = 100, cell_types: Iterable[Any] = ()) -> None:
         """``Kernel(tools=[…], resources=[types], loaded={…})``: the parent,
         its workflow created with it, ``k.workflow`` (owner, 2026-12-01,
         D37). ``Kernel(workflow=w)``: another kernel running a workflow that
-        exists (D28). ``live=``: objects given as they are, by name."""
+        exists (D28). ``live=``: objects given as they are, by name.
+        ``cell_types=``: yours, tried ahead of the built-ins (cell_types.py, M11)."""
         from .catalog import Catalog
+        from .cell_types import BUILT_IN, CellType
+        for t in cell_types:
+            if not isinstance(t, CellType):
+                raise TypeError(f"cell_types takes CellType(name, matches, summary), not {t!r}")
+        #: the cell types, in the order tried: yours, then the built-ins
+        self.cell_types = tuple(cell_types) + BUILT_IN
         if isinstance(workflow, Catalog):               # Kernel(catalog): its workflow from it
             if tools or resources or loaded:
                 raise TypeError("a kernel takes a catalog, or tools=/resources=/loaded=, not both")

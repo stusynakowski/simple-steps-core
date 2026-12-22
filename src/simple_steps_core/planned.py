@@ -70,9 +70,10 @@ FEATURES: dict[str, Feature] = {f.name: f for f in (
             "the order they'd end in, nothing recorded: w.check_proposal(steps, remove), "
             "CheckProposal (a step still reading a removed one said)",
             "the agent's need, 2026-12-21; named 2026-12-22", "after 2.0.0a1", built=True),
-    Feature("cell summary", "a cell's short text and its type's summary (\"64×64 RGB image\", "
-            "\"bar chart · 1 trace\"), for the agent and a Python session; the app keeps "
-            "rendering", "core-handover M11", "with the media cells"),
+    Feature("cell summary", "a cell's type and its summary (\"64×64 RGB image\", "
+            "\"bar chart · 1 trace\"), for the agent and a Python session: Cell.summary, "
+            "CellOf, Sheet.summaries, Kernel(cell_types=[…]); the app keeps rendering",
+            "core-handover M11; owner, 2026-12-22", "after 2.0.0a1", built=True),
     Feature("cancel and progress", "cancel a run, and hear its progress, from the app",
             "plan.md phase 7", "phase 7"),
 )}

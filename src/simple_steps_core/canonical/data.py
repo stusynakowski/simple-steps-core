@@ -39,8 +39,9 @@ class Call:
 class Cell:
     """One cell: its state, why, its sources (the input cells it was made
     from, each as ``step[row].column``); from ``f.data.cell``, its value (a
-    marker when it has none to show), the call that made it, and its
-    lineage: ``.came_from`` and ``.used_by``, by step (piece 8)."""
+    marker when it has none to show), the call that made it, its lineage:
+    ``.came_from`` and ``.used_by``, by step (piece 8); and what it holds,
+    said: ``.cell_type`` and ``.summary`` (M11; None for a plain value)."""
 
     state: str
     why: str | None
@@ -48,6 +49,8 @@ class Cell:
     value: Any = None
     call: Call | None = None
     _at: Any = field(default=None, compare=False, repr=False)     # (its data, row, column)
+    cell_type: str | None = None               # what it holds, said (M11): None for a plain value
+    summary: str | None = None                 # its short line ("64×64 RGB image"); None when plain
 
     @property
     def came_from(self) -> "Lineage":
@@ -239,7 +242,12 @@ class Data:
         expression = v._kernel._expression(self._step.step)
         tool = getattr(getattr(expression, "tool", None), "name", None)
         call = Call(tool, read, st.state, st.reason)
-        return Cell(st.state, st.reason, tuple(c for c, _ in read), value, call, (self, row, column))
+        kind, summary = None, None                       # a marker isn't what it holds: said only when known
+        if st.state == "known":
+            from .cell_types import BUILT_IN, summary_of
+            kind, summary = summary_of(value, getattr(v._kernel, "cell_types", BUILT_IN))
+        return Cell(st.state, st.reason, tuple(c for c, _ in read), value, call, (self, row, column),
+                    kind, summary)
 
     def where(self, state: str) -> "Data":
         """The rows of the selection holding a cell in *state*, as data."""

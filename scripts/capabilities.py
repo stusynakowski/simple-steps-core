@@ -170,14 +170,19 @@ def _():
 
 @can("agent", "check a whole proposal (several steps and removals, in their final order): w.check_proposal, CheckProposal")
 def _():
-    from simple_steps_core import planned
-    return planned.is_built("check a proposal")
+    k, w = session()
+    before = (w.steps, w.version)
+    got = w.check_proposal({"f2": 'to_f[mod.map()](wf["p"]["temp"])'})
+    gone = w.check_proposal(remove=["p"])                       # a step still reads it: said
+    return (got.ok and got.order[-1] == "f2" and not gone.ok
+            and any(p.condition == "CP5" for p in gone.problems) and (w.steps, w.version) == before)
 
 
-@can("agent", "a cell's short summary, e.g. '64×64 RGB image' (handover M11) (planned)")
+@can("agent", "a cell's type and short summary, e.g. '64×64 RGB image' (handover M11): Cell.summary, Sheet.summaries")
 def _():
-    from simple_steps_core import planned
-    return planned.is_built("cell summary")
+    import numpy as np
+    from simple_steps_core.canonical.cell_types import BUILT_IN, summary_of
+    return summary_of(np.zeros((64, 64, 3), np.uint8), BUILT_IN) == ("image", "64×64 RGB image")
 
 
 # ── the app's interface (phase 6) ───────────────────────────────────────────
