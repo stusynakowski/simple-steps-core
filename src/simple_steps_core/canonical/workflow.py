@@ -768,6 +768,23 @@ class Workflow:
             raise KeyError(f"no step {name!r}: the steps are {', '.join(self._steps) or 'none'}")
         return self._steps[name]
 
+    def set_cell(self, name: str, row: int, column: str, value: Any) -> None:
+        """One cell of data step *name* set (``w["p"][row]["column"] = value``;
+        owner, 2026-12-22; the app's 135 E1): typed values only where the
+        step's expression is its values. A computed step's cells are its
+        expression's: refused, saying how to change it or to edit a copy."""
+        step = self._step(name)
+        if step.data is None or step.empty:
+            what = "is empty: write its first value or expression" if step.empty else \
+                "is computed: its cells are made by its expression"
+            raise ValueError(f"{name!r} {what}. Change the expression, or copy what it shows as "
+                             f"values and edit the copy: w[\"{name}_values\"] = w[\"{name}\"].data.sheet")
+        if not (isinstance(row, int) and not isinstance(row, bool)) or not 0 <= row < len(step.data.row_ids):
+            raise IndexError(f"{name!r} has no row {row!r}: its rows are 0 to {len(step.data.row_ids) - 1}")
+        if column not in step.data.names:
+            raise KeyError(f"{name!r} has no column {column!r}: its columns are {', '.join(step.data.names)}")
+        self.edit(name, lambda t: t.set_value(row, column, value))
+
     def _data_step(self, name: str) -> _Step:
         step = self._step(name)
         if step.data is None or step.empty:

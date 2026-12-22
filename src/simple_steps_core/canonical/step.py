@@ -77,6 +77,16 @@ class Step(Pick):
     the values it made, ``.history`` what happened to it, and ``.run()``.
     Narrowed, ``w["f"][0:2]["x"]``, it is still the step, for those cells."""
 
+    def __setitem__(self, part: Any, value: Any) -> None:
+        """``w["p"][row]["column"] = value``: one cell of a data step set, as
+        a step reads it (owner, 2026-12-22); its undo takes it back. A
+        computed step's cells are refused, saying how to change them."""
+        rows = self.rows
+        if not (isinstance(part, str) and isinstance(rows, int) and not isinstance(rows, bool)
+                and self.columns is None):
+            raise TypeError(f'one cell is set as w["{self.step}"][row]["column"] = value')
+        self.of.set_cell(self.step, rows, part, value)
+
     def run(self) -> Any:
         """Run what it reads that isn't current, then it (unless its current
         output is kept already); its status after."""

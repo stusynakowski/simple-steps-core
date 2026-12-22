@@ -9,11 +9,11 @@ app pins. Data only: no pandas, no kernel.
 from .canonical.messages import (CONTRACT, PUBLIC, REPLIES, AddStep, CellOf, Check, Checked, CheckedProposal, CheckProposal, Clear, DefineResource,
                                  Describe, Description, Done, GetCell, GetSheet, GetStatus, Message,
                                  MessageError, MoveStep, Redo, Refresh, Refused, RemoveSection, RemoveStep,
-                                 RenameSection, RenameStep, Run, RunSection, SetExpression, SetSection, SetNotes, Sheet, Snapshot, SnapshotOf, StatusOf, Undo,
+                                 RenameSection, RenameStep, Run, RunSection, SetCell, SetExpression, SetSection, SetNotes, Sheet, Snapshot, SnapshotOf, StatusOf, Undo,
                                  from_json, jsonable, schema, to_json)
 
 __all__ = ["CONTRACT", "PUBLIC", "REPLIES", "AddStep", "CellOf", "Check", "Checked", "CheckedProposal", "CheckProposal", "Clear", "DefineResource",
            "Describe", "Description", "Done", "GetCell", "GetSheet", "GetStatus", "Message",
            "MessageError", "MoveStep", "Redo", "Refresh", "Refused", "RemoveSection", "RemoveStep",
-           "RenameSection", "RenameStep", "Run", "RunSection", "SetExpression", "SetSection", "SetNotes", "Sheet", "Snapshot", "SnapshotOf", "StatusOf", "Undo",
+           "RenameSection", "RenameStep", "Run", "RunSection", "SetCell", "SetExpression", "SetSection", "SetNotes", "Sheet", "Snapshot", "SnapshotOf", "StatusOf", "Undo",
            "from_json", "jsonable", "schema", "to_json"]

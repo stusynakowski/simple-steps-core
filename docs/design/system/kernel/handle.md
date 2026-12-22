@@ -105,7 +105,7 @@ public messages as dataclasses (`canonical/messages.py`, public as
 imports nothing of the kernel). Access: `Snapshot`, `GetStatus`, `GetSheet`,
 `GetCell`, `Describe`; exploring: `Check`, `CheckProposal` (a whole proposal, 2026-12-22); changes, each on a version (UI3):
 `SetExpression`, `AddStep`, `RemoveStep`, `RenameStep`, `MoveStep`,
-`SetNotes`, `DefineResource`, `Undo`, `Redo`, `Clear`, `Refresh`; `Run`, synchronous (D70).
+`SetNotes`, `DefineResource`, `Undo`, `Redo`, `Clear`, `Refresh`, `SetCell` (D75); `Run`, synchronous (D70).
 Sections (the app's 016 A1, 2026-12-22): `SetSection`, `RemoveSection`,
 `RenameSection`, `RunSection {name}` (synchronous, every member's status),
 `SnapshotOf.sections`, and the D71 file's `sections`.

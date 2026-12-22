@@ -42,7 +42,11 @@ after it). Every line was run, each with its tests
 4. **The agent's check (CheckProposal).** `agent/proposals.check_proposal`
    becomes one `CheckProposal`; its problems come back as `CheckedProposal.problems`
    and each step's `status`.
-5. **The grid's summaries (M11).** Read `Sheet.summaries` / `CellOf.summary`
+5. **Typing into a data cell (D75).** Edit mode on a data step sends
+   `SetCell {step, row, column, value}`; a computed step's cell is refused
+   (135 E1), and "Copy as values" (135 E8) is `AddStep` with the step's
+   values as a data step. Built after the note above (D75).
+6. **The grid's summaries (M11).** Read `Sheet.summaries` / `CellOf.summary`
    instead of `cell_types.py`'s for a 2.0 workflow; map `chart` to the
    Plotly viewer. `cell_types.py` keeps drawing (thumbnails, full views).
 

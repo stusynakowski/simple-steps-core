@@ -34,7 +34,7 @@ branch at the same time: commit only your own files there, never `git stash`.
 | Tag `2.0.0a2` (2026-12-22): the four above, contract `2.0.0a2` | **tagged `v2.0.0a2`** |
 | D74 A, kept on disk as it goes (owner, 2026-12-22): `Kernel(folder=…)` writes each output as it lands and the workflow after every change; `Kernel.open(folder, tools=…)` carries on, nothing re-run; one message or run one write, a check none, unused tables removed, the workflow file replaced atomically | built |
 | D74 (reconciled with object-model §18 and data-manager.md, 2026-12-22) | built: writes in the background (`b2739d3`), big cells as `Stored` handles, old runs past `undo_limit` dropped, `w.edit` undone (`4a2a688`); the app pinned to `4a2a688` |
-| **Next** (owner, 2026-12-22: "commit to core whatever features we desire and we will make a note for the application") | the app's side is a note: [016's answers at v2.0.0a2](core-asks/016-app-on-new-core.md) lists the five pieces it wires. Core: set one cell (its name is the owner's: the last capability ✗); the byte budgets (`memory`, `disk`, MQ1–MQ7); then §0's list below (pieces 9–10, the grammar items) |
+| **Next** (owner, 2026-12-22: "commit to core whatever features we desire and we will make a note for the application") | the app's side is a note: [016's answers at v2.0.0a2](core-asks/016-app-on-new-core.md) lists the five pieces it wires. Core: ~~set one cell~~ (D75, built: capabilities 19 ✓ of 19); the byte budgets (`memory`, `disk`, MQ1–MQ7); then §0's list below (pieces 9–10, the grammar items) |
 
 
 **The Python API is complete: `scripts/reference_probe.py` reads 54 ✓ of 54.**

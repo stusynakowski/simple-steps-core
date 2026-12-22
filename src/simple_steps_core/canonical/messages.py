@@ -126,6 +126,17 @@ class MoveStep(Message):
 
 
 @dataclass(frozen=True)
+class SetCell(Message):
+    """One cell of data step *step* set to *value* (row by number, column
+    by name); a computed step's cells are refused (owner, 2026-12-22)."""
+    version: int
+    step: str
+    row: int
+    column: str
+    value: Any = None
+
+
+@dataclass(frozen=True)
 class SetNotes(Message):
     version: int
     step: str
@@ -310,7 +321,7 @@ class CheckedProposal(Message):
 #: what a client may send (UI1): only these are read from JSON
 PUBLIC: dict[str, type] = {c.__name__: c for c in (
     Snapshot, GetStatus, GetSheet, GetCell, Describe, Check, CheckProposal,
-    SetExpression, AddStep, RemoveStep, RenameStep, MoveStep, SetNotes, DefineResource, Undo, Redo,
+    SetExpression, SetCell, AddStep, RemoveStep, RenameStep, MoveStep, SetNotes, DefineResource, Undo, Redo,
     Clear, Refresh, Run, SetSection, RemoveSection, RenameSection, RunSection)}
 #: what comes back
 REPLIES: dict[str, type] = {c.__name__: c for c in (Done, Refused, StatusOf, SnapshotOf, Sheet, CellOf,

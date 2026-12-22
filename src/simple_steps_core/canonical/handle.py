@@ -14,7 +14,7 @@ from typing import Any
 
 from .messages import (AddStep, Check, Checked, CheckedProposal, CheckProposal, CellOf, Clear, DefineResource, Refresh, Describe, Description, Done,
                        GetCell, GetSheet, GetStatus, Message, MessageError, MoveStep, Redo, Refused,
-                       RemoveSection, RemoveStep, RenameSection, RenameStep, Run, RunSection, SetExpression,
+                       RemoveSection, RemoveStep, RenameSection, RenameStep, Run, RunSection, SetCell, SetExpression,
                        SetNotes, SetSection, Sheet, Snapshot, SnapshotOf, StatusOf, Undo, CONTRACT, from_json,
                        jsonable)
 
@@ -189,6 +189,12 @@ def _done(kernel: Any, name: str | None) -> Done:
     return Done(w.version, w[name].identity, _status(kernel, name))
 
 
+def _set_cell(kernel: Any, message: SetCell) -> Done:
+    name = _name(kernel, message.step)
+    kernel.workflow.set_cell(name, message.row, message.column, message.value)
+    return _done(kernel, name)
+
+
 def _set_expression(kernel: Any, message: SetExpression) -> Done:
     name = _name(kernel, message.step)
     kernel.workflow[name] = message.text
@@ -306,7 +312,7 @@ def _run_section(kernel: Any, message: RunSection) -> Done:
 ROUTES: dict[type, Callable[[Any, Any], Message]] = {
     Snapshot: _snapshot, GetStatus: _get_status, GetSheet: _get_sheet, GetCell: _get_cell,
     Describe: _describe, Check: _check, CheckProposal: _check_proposal,
-    SetExpression: _set_expression, AddStep: _add_step, RemoveStep: _remove_step,
+    SetExpression: _set_expression, SetCell: _set_cell, AddStep: _add_step, RemoveStep: _remove_step,
     RenameStep: _rename_step, MoveStep: _move_step, SetNotes: _set_notes,
     DefineResource: _define_resource, Undo: _undo, Redo: _redo, Run: _run,
     Clear: _clear, Refresh: _refresh, SetSection: _set_section, RemoveSection: _remove_section,

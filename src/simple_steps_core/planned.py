@@ -49,9 +49,10 @@ FEATURES: dict[str, Feature] = {f.name: f for f in (
             "D51, D58, D60", "2.0.0a1 (D69)", built=True),
     Feature("folds", "a fold: f(acc, row…) called once per row, in order, acc the value so far "
             "(mod.fold(initial=, by=))", "D65, D73", "2.0.0a1 (D69)", built=True),
-    Feature("set one cell", "change one cell where you see it, one line (its name is the "
-            "owner's to choose)", "scripts/capabilities.py; proposed 2026-12-15",
-            "with lazy runs, once named"),
+    Feature("set one cell", "change one cell of a data step where you see it, one line: "
+            'w["p"][row]["column"] = value, SetCell; a computed step\'s cells refused',
+            "scripts/capabilities.py; proposed 2026-12-15; named 2026-12-22", "after 2.0.0a2",
+            built=True),
     Feature("mod.label", "a label column, the same value on every row: "
             'mod.label(group="control")', "D67", "the grammar items", stub=True),
     Feature("mod.output.label", "mod.label's longhand, an output modifier", "D67",

@@ -131,14 +131,16 @@ def _():
     return CALLS == [30.0]
 
 
-@can("change", "set one cell where you see it, e.g. w['p'].data.cell(r, c).value = v (a proposal: the owner names it)")
+@can("change", "set one cell of a data step where you see it: w['p'][1]['temp'] = 30.0 (SetCell); a computed one refused")
 def _():
     k, w = session()
+    w["p"][1]["temp"] = 30.0
     try:
-        w["p"].data.cell(1, "temp").value = 30.0
-    except Exception:
+        w["f"][0]["f"] = 1.0
         return False
-    return w["p"].data.sheet["temp"].tolist() == [10.0, 30.0, 20.0]
+    except ValueError:
+        pass
+    return w["p"].data.sheet["temp"].tolist() == [10.0, 30.0, 20.0] and w["f"].status == "stale"
 
 
 # ── what the agent asks (the agent lives in the app; owner, 2026-12-21) ─────
