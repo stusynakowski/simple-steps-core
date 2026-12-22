@@ -141,6 +141,7 @@ class Kernel:
         self._serial = 0
         self._hidden: dict[str, set[int]] = {}
         self._chains: dict[str, Chain] = {}         # (kind, before, after) per change
+        self._memo: dict[str, tuple] = {}            # D58: per step, (what it runs, its memo)
 
     # ── resources: built from the workflow's specs, on first use ───────────
     def resource(self, name: str) -> Any:
@@ -416,6 +417,7 @@ class Kernel:
             {r.serial for r in self.store.all() if r.identity == step.identity}
             | ({shown.serial} if shown is not None else set()))   # hidden, not dropped (D44)
         self._refused = {k: v for k, v in self._refused.items() if v[2] != name}
+        self._memo.pop(step.identity, None)             # cleared: the tool is called again (D58)
         self._changed(name)
         if record:
             self._sheet_changed(name, "clear", before)
@@ -505,9 +507,13 @@ class Kernel:
                     "check its settings: w.define(…)"),))
         import time
         started = time.time()
+        what = self._memo_spec(e)                         # D58: reused only for the same work
+        kept = self._memo.get(step.identity)
         result = run(e, inputs, name, resources={**self.resources, **live}, on_event=on_event,
                      cancel=cancel, table_id=step.table_id,
-                     previous=previous.output if previous is not None else None)
+                     previous=previous.output if previous is not None else None,
+                     memo=kept[1] if kept is not None and kept[0] == what else None)
+        self._memo[step.identity] = (what, result.memo)
         if result.output is None:
             key = self._run_key(name)
             if key is not None:
@@ -517,13 +523,31 @@ class Kernel:
         self._put(Record(self._run_key(name), step.identity, self._spec_id(name),
                               tool_code(e.tool), self._input_versions(name), result.output,
                               result.warnings, result.problems, result.cancelled,
-                              self.workflow.version, at=started, took=time.time() - started))
+                              self.workflow.version, at=started, took=time.time() - started,
+                              calls=result.calls))
         self._changed(name)
         if record:
             self._sheet_changed(name, "run", before)
         if result.cancelled:
             return Status(name, "stale", "the last run was cancelled", warnings=result.warnings)
         return self._state(name)
+
+    def _memo_spec(self, e: Any) -> tuple:
+        """What a step's memo is for (D58): its tool's code, its modifiers,
+        its arguments that aren't picks, the settings of the resources it
+        reads, and the contents of the files it reads. Any of them changed,
+        the memo starts fresh; so does a clear or a refresh (a world the
+        kernel can't see, a database or an API, is refreshed by hand). Where a pick points
+        isn't part of it: each call's own key holds the values it read, so a
+        pick rewritten to follow its cell (D51) reuses what it already has."""
+        from .text import _modifier_text
+        settings = tuple((r, repr(self.workflow.spec(r))) for r in sorted(_resources_read(e)))
+        settings += tuple(_files_read(e, self._hashes))   # a file read: its contents (D22)
+        fixed = tuple((k, repr(v)) for k, v in e.bindings if not isinstance(v, Pick))
+        # its code, and the function itself: two closures share their source (the memo
+        # lives in this kernel only, so the function's identity is safe to hold)
+        return ((tool_code(e.tool), id(e.tool.fn)), tuple(_modifier_text(m) for m in e.modifiers),
+                fixed, settings)
 
     # ── saving ──────────────────────────────────────────────────────────────
     def save(self, path: Any) -> list[dict]:

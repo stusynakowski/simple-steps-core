@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from .messages import (AddStep, Check, Checked, CellOf, DefineResource, Describe, Description, Done,
+from .messages import (AddStep, Check, Checked, CellOf, Clear, DefineResource, Refresh, Describe, Description, Done,
                        GetCell, GetSheet, GetStatus, Message, MessageError, MoveStep, Redo, Refused,
                        RemoveStep, RenameStep, Run, SetExpression, SetNotes, Sheet, Snapshot, SnapshotOf,
                        StatusOf, Undo, CONTRACT, from_json, jsonable)
@@ -212,6 +212,18 @@ def _redo(kernel: Any, message: Redo) -> Done:
     return _done(kernel, name)
 
 
+def _clear(kernel: Any, message: Clear) -> Done:
+    name = _name(kernel, message.step)
+    kernel.workflow[name].clear()
+    return _done(kernel, name)
+
+
+def _refresh(kernel: Any, message: Refresh) -> Done:
+    name = _name(kernel, message.step)
+    kernel.workflow[name].refresh()
+    return _done(kernel, name)
+
+
 def _run(kernel: Any, message: Run) -> Done:
     """Synchronous in a1 (D70): the reply when the run ends, every step's status."""
     w = kernel.workflow
@@ -233,4 +245,5 @@ ROUTES: dict[type, Callable[[Any, Any], Message]] = {
     SetExpression: _set_expression, AddStep: _add_step, RemoveStep: _remove_step,
     RenameStep: _rename_step, MoveStep: _move_step, SetNotes: _set_notes,
     DefineResource: _define_resource, Undo: _undo, Redo: _redo, Run: _run,
+    Clear: _clear, Refresh: _refresh,
 }

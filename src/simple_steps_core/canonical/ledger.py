@@ -127,16 +127,16 @@ class Ledger:
                 because = "a later run replaced it"
             rows.append((r.run_key[:12], current, because,
                          None if r.at is None else datetime.datetime.fromtimestamp(r.at),
-                         r.took, len(r.output),
+                         r.took, r.calls, len(r.output),
                          cells - sum(n for s, n in states.items() if s != "known"),
                          states.get("failed", 0), states.get("blocked", 0)))
         if shown is None:
             status = self._data._step.status
             rows.append(("plan", False, status.why if status == "stale" else None,
-                         None, None, None, None, None, None))
-        out = pd.DataFrame(rows, columns=["run", "current", "stale because", "when", "took",
+                         None, None, None, None, None, None, None))
+        out = pd.DataFrame(rows, columns=["run", "current", "stale because", "when", "took", "calls",
                                           "rows", "known", "failed", "blocked"])
-        return out.astype({c: "Int64" for c in ("rows", "known", "failed", "blocked")})
+        return out.astype({c: "Int64" for c in ("calls", "rows", "known", "failed", "blocked")})
 
     @property
     def read(self) -> pd.DataFrame:

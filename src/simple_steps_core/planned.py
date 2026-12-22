@@ -46,7 +46,7 @@ FEATURES: dict[str, Feature] = {f.name: f for f in (
             "plan.md phase 6; 016 M8", "phase 6, 2.0.0a1", built=True),
     Feature("lazy runs", "a changed cell makes only the cells that read it stale, and only "
             "those are computed again; [-1] is the last row now",
-            "D51, D58, D60", "direction.md §0, after the restructure"),
+            "D51, D58, D60", "2.0.0a1 (D69)", built=True),
     Feature("folds", "a reducer that carries an accumulator: f(acc, row…)",
             "D65", "with lazy runs"),
     Feature("set one cell", "change one cell where you see it, one line (its name is the "

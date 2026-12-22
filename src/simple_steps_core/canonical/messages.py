@@ -147,6 +147,22 @@ class Redo(Message):
 
 
 @dataclass(frozen=True)
+class Clear(Message):
+    """Forget step *step*'s outputs (kept for undo, D44) and its memo: it's
+    staged again, nothing runs."""
+    version: int
+    step: str
+
+
+@dataclass(frozen=True)
+class Refresh(Message):
+    """Clear step *step*, then run it: the tool called again though nothing
+    in its recipe changed (a source whose world changed). Synchronous (D70)."""
+    version: int
+    step: str
+
+
+@dataclass(frozen=True)
 class Run(Message):
     """Run step *target* (what it reads first), or the whole workflow when
     None. Synchronous in a1: the reply comes when the run ends (D70)."""
@@ -233,7 +249,8 @@ class Checked(Message):
 #: what a client may send (UI1): only these are read from JSON
 PUBLIC: dict[str, type] = {c.__name__: c for c in (
     Snapshot, GetStatus, GetSheet, GetCell, Describe, Check,
-    SetExpression, AddStep, RemoveStep, RenameStep, MoveStep, SetNotes, DefineResource, Undo, Redo, Run)}
+    SetExpression, AddStep, RemoveStep, RenameStep, MoveStep, SetNotes, DefineResource, Undo, Redo,
+    Clear, Refresh, Run)}
 #: what comes back
 REPLIES: dict[str, type] = {c.__name__: c for c in (Done, Refused, StatusOf, SnapshotOf, Sheet, CellOf,
                                                      Description, Checked)}

@@ -345,6 +345,7 @@ def save(kernel: Any, path: str | Path) -> list[dict]:
                 continue                         # not kept: the step re-runs (promise 4)
             records.append({"run_key": r.run_key, "identity": r.identity, "version": r.version,
                             "copy_of": r.copy_of, "at": r.at, "took": r.took, "serial": r.serial,
+                            "calls": r.calls,
                             "spec_id": r.spec_id, "tool": r.tool,
                             "inputs": _plain(r.inputs), "output": folder, "warnings": list(r.warnings),
                             "problems": [[p.condition, p.message, p.fix] for p in r.problems],
@@ -476,8 +477,9 @@ def load(path: str | Path, tools: Iterable[Tool | Callable] = (),
         identity = r.get("identity") or identity_of.get(r.get("step"), r.get("step"))
         store.put(Record(r["run_key"], identity, r["spec_id"], r["tool"], _tuples(r["inputs"]),
                          table(r["output"]), tuple(r["warnings"]),
-                         tuple(Problem(*p) for p in r["problems"]), r["cancelled"], r.get("version", 0),
-                         r.get("copy_of"), r.get("at"), r.get("took"), r.get("serial", 0)))
+                         tuple(Problem(*p) for p in r["problems"]), r["cancelled"],
+                         version=r.get("version", 0), copy_of=r.get("copy_of"), at=r.get("at"),
+                         serial=r.get("serial", 0), took=r.get("took"), calls=r.get("calls")))
     k.store = store
     k._serial = max((r.serial for r in store.all()), default=0)
     k._hidden = {i: set(s) for i, s in w.get("hidden", {}).items()}

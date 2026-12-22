@@ -38,7 +38,7 @@ import functools
 import typing
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from dataclasses import replace as replace_lineage
 from types import MappingProxyType
 from typing import Any
@@ -96,6 +96,8 @@ class Run:
     warnings: tuple[str, ...] = ()
     cancelled: bool = False
     calls: int = 0
+    #: D58: each clean call's outcome by its arguments, for the next run to reuse
+    memo: dict = field(default_factory=dict, compare=False, repr=False)
 
 
 def schemas_of(tables: Mapping[str, Table]) -> dict[str, Schema]:
@@ -162,12 +164,14 @@ def run(expression: Expression, inputs: Mapping[str, Table], step: str, *,
         resources: Mapping[str, Any] | None = None,
         on_event: Callable[[Event], None] | None = None,
         cancel: Cancel | None = None, table_id: str | None = None,
-        previous: Table | None = None) -> Run:
+        previous: Table | None = None, memo: Mapping | None = None) -> Run:
     """Run *expression* as step *step* on the tables in *inputs*. Given the
     step's *previous* output, a row made from the same place (the same input
     row, group key, or item) keeps its row id, and a column of the same name
     its column id, so a pick of a computed step's rows follows them across
-    reruns (identity.md §2)."""
+    reruns (identity.md §2). Given *memo*, the last run's clean outcomes by
+    their arguments (D58, lazy runs), a call whose arguments are the same
+    isn't made again: its outcome is reused."""
     schemas = schemas_of(inputs)
     pl, planner = planned(expression, schemas, step)
     if not pl.valid:
@@ -239,7 +243,7 @@ def run(expression: Expression, inputs: Mapping[str, Table], step: str, *,
                                   for d in differs), tuple(warnings), cancelled, calls)
     return _Runner(planner.e, inputs, step, pl, planner, resources, on_event,
                    cancel or Cancel(), table_id or (previous.id if previous is not None
-                                                    else uuid.uuid4().hex), previous).go()
+                                                    else uuid.uuid4().hex), previous, memo).go()
 
 
 def _cant_run_yet(e: Expression) -> tuple[Problem, ...]:
@@ -257,6 +261,23 @@ def _cant_run_yet(e: Expression) -> tuple[Problem, ...]:
 
 
 # ── a unit's outcome ────────────────────────────────────────────────────────
+
+def _memo_key(kwargs: Mapping) -> str | None:
+    """A call's arguments as one comparable text (D58), or None when one of
+    them can't be compared (an object JSON can't describe): that call is
+    always made."""
+    from .messages import jsonable
+    out = {}
+    for k, v in kwargs.items():
+        j = jsonable(v)
+        if isinstance(j, dict) and set(j) == {"kind"}:            # opaque: never reused
+            return None
+        out[k] = [type(v).__name__, j]
+    try:
+        return json.dumps(out, sort_keys=True, default=str)
+    except (TypeError, ValueError):
+        return None
+
 
 def _takes_int(t: Any) -> bool:
     """Whether a parameter declared *t* takes an int: ``int`` or ``int |
@@ -301,8 +322,9 @@ class _StepFails(Exception):
 
 class _Runner:
     def __init__(self, e, inputs, step, pl, planner, resources, on_event, cancel, table_id,
-                 previous=None):
+                 previous=None, memo=None):
         self.previous = previous
+        self.memo_in, self.memo_out = dict(memo or {}), {}
         self.e, self.inputs, self.step, self.plan, self.p = e, inputs, step, pl, planner
         self.resources, self.on_event, self.cancel, self.table_id = resources, on_event, cancel, table_id
         self.calls_kind = planner.calls
@@ -436,8 +458,14 @@ class _Runner:
             if blocked is not None:
                 outcome = _Outcome(None, blocked)
             else:
-                outcome = self.call(kwargs)
-                calls += 1
+                key = _memo_key(kwargs)
+                if key is not None and key in self.memo_in:     # D58: the same arguments: reused
+                    outcome = self.memo_in[key]
+                else:
+                    outcome = self.call(kwargs)
+                    calls += 1
+                if key is not None and outcome.state is None:    # only a clean outcome is kept
+                    self.memo_out[key] = outcome
             if outcome.state is not None and outcome.state.state == "failed":
                 failures += 1
             outcomes.append(outcome)
@@ -449,7 +477,8 @@ class _Runner:
             self.on_event(Event("cancelled" if cancelled else "done",
                                 reached if cancelled else len(units), len(units)))
         output, problems = self.land(table, rows, units, outcomes)
-        return Run(output, self.plan, problems, tuple(self.warnings), cancelled, calls)
+        return Run(output, self.plan, problems, tuple(self.warnings), cancelled, calls,
+                   {} if cancelled else self.memo_out)
 
     def matching(self, step: str, src: Table) -> dict[int, int]:
         """Each row of the call's rows, the same row of *step* (relate)."""

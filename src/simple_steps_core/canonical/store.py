@@ -35,6 +35,7 @@ class Record:
     at: float | None = None                    # when it ran (seconds since the epoch)
     serial: int = 0                            # its place in the order runs were kept (the kernel's)
     took: float | None = None                  # how long it ran, in seconds
+    calls: int | None = None                   # the tool calls it made (D58: a reused cell makes none)
 
 
 class Store(Protocol):
