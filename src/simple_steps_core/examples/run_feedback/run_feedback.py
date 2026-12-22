@@ -1,13 +1,13 @@
 """What a run reports beyond its output (the app's test_run_feedback.py, its
 spec 009): a source, a map, a map whose argument hides a column, a map
 whose rows fail and nothing catches, and the same caught, with and without a
-default. Recorded as core 2.0 does it; where 1.x differed (the app's tests):
+default. Where 2.0 differs from 1.x (the app's tests), as decided (D72):
 
 - ``paris``: 1.x ran it with a warning ("overrides the 'city' column"); 2.0
-  refuses it (RP2: every argument given, nothing gives the rows), an open
-  question (mistakes' argument_hides_column);
-- ``caught``: 1.x said failed but caught; 2.0 completes it, the cell the
-  default None.
+  refuses it (RP2: every argument given, nothing gives the rows);
+- ``caught``: ``try_except()`` catches each call's error: the cell keeps its
+  error, the step completes with a warning saying how many (1.x: "failed,
+  but caught").
 """
 
 from __future__ import annotations

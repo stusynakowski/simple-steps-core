@@ -18,10 +18,6 @@ TOOLS = list(corrected.TOOLS)
 
 #: cases that wait on a decision, and what each waits on
 WAITING = {
-    "not_a_literal": "a table given whose parameters all come by keyword: once per row (the old "
-                     "engine) or refused (today)? Its fix, greet(wf['readings'], name='ADA'), is refused",
-    "argument_hides_column": "the same question: label(wf['readings'], city='Paris') ran once per row "
-                             "with a warning in the old engine; today it's refused",
     "nullable_column": "a gap into add_one(n: int) fails its cell today (R12, D68); D68 refuses it "
                        "when written, once argument types are checked (plan piece 3, after a1)",
 }

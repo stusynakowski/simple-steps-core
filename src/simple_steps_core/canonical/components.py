@@ -57,7 +57,7 @@ WORDS: typing.Mapping[str, typing.Mapping[str, tuple[str, ...]]] = MappingProxyT
     "run": MappingProxyType({
         "time_limit": ("seconds", "minutes", "per"),
         "progress": ("per",),
-        "on_failure": ("retry", "default", "stop_after", "per"),
+        "on_failure": ("retry", "default", "stop_after", "catch", "per"),
         "cancel": ("per",),
         "pace": ("at_once", "per_second", "per"),
     }),

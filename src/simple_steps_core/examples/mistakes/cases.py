@@ -83,8 +83,9 @@ CASES = [
          'mod.sort(by="n")(wf["readings"])'),
     Case("not_a_literal", "Tools and modifiers",
          'greet[mod.map()](wf["readings"], name=str.upper("ada"))', "refused", "str.upper is not a tool",
-         "An argument is a literal or a step — the formula bar runs no code.",
-         'greet[mod.map()](wf["readings"], name="ADA")'),
+         "An argument is a literal or a step — the formula bar runs no code. Every argument "
+         "given, nothing gives the rows, so the fix is one call (D72).",
+         'greet[mod.source()](name="ADA")'),
 
     # ── columns and types ────────────────────────────────────────────────
     Case("missing_column", "Columns and types",
@@ -114,9 +115,10 @@ CASES = [
          'describe_rows[mod.pipe()](wf["readings"])'),
 
     # ── runs, but warns ──────────────────────────────────────────────────
-    Case("argument_hides_column", "Runs, but warns",
-         'label[mod.map()](wf["readings"], city="Paris")', "warns", "city='Paris' overrides the 'city' column of 'readings' for every row",
-         "city=\"Paris\" is used for every row, so the city column is ignored.",
+    Case("argument_hides_column", "Columns and types",
+         'label[mod.map()](wf["readings"], city="Paris")', "refused", "no argument gives them",
+         "city=\"Paris\" would be used for every row and the city column ignored: refused, not "
+         "warned (D72; 1.x ran it with a warning).",
          'label[mod.map()](wf["readings"])'),
 
     # ── runs, but rows fail ──────────────────────────────────────────────

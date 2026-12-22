@@ -288,4 +288,8 @@ EXPECTED: dict = {'table-tools': {'numbers': {'status': 'completed', 'columns': 
                                    'rows': [[1, 10], [2, 20], [3, 30], [2, 20]]},
                         'failure': {'status': 'completed',
                                     'columns': ['failure'],
-                                    'rows': [[100], [None], [300], [None]]}}}
+                                    'rows': [[100],
+                                             [{'state': 'failed', 'why': 'ValueError: twos are not allowed'}],
+                                             [300],
+                                             [{'state': 'failed',
+                                               'why': 'ValueError: twos are not allowed'}]]}}}

@@ -125,7 +125,7 @@ numbered condition, found while building `check` (phase 3). **Decided**
 | **RF6** | `nest`, `convert`, `as_keywords`, `as_positions` on a parameter bound to a value | refused: write the value as it should arrive |
 | **RF7** | `convert` with no `to=` | refused |
 | **RF8** | a value outside its word's set: `place` `"row"`, `"new_row"`, `"group_rows"`; `unnest(into=)` `"rows"`, `"columns"`; `nest(over=)` `"all"`, `"group"`, `group(by=…)`, `window(n)`; `nest(form=)` list, dict, table, array; `rename` a name, list or dict | refused, naming the set |
-| **RF9** | execution's values: `time_limit` one of `seconds=`, `minutes=`; `on_failure` one of `retry=`, `default=`, `stop_after=`; `pace` one of `at_once=`, `per_second=`; counts whole, numbers above 0 | refused |
+| **RF9** | execution's values: `time_limit` one of `seconds=`, `minutes=`; `on_failure` one of `retry=`, `default=`, `catch=`, `stop_after=` (`catch=` only `True`, never with `default=`: D72); `pace` one of `at_once=`, `per_second=`; counts whole, numbers above 0 | refused |
 | **RF10** | `place` and `keep_if` both written | refused: both say where it lands |
 
 Also, with R25: **`per=` is written** on `time_limit`, `progress` and

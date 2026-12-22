@@ -488,7 +488,9 @@ def _wrap(v: Verb, said: list) -> list[Modifier]:
     if v.name == "timeout":
         return [mod.run.time_limit(seconds=v.arg("seconds"), per="call")]
     if v.name == "try_except":
-        return [mod.run.on_failure(default=v.arg("default"), per="call")]
+        if any(k == "default" for k, _ in v.args):     # a value in its place, shown
+            return [mod.run.on_failure(default=v.arg("default"), per="call")]
+        return [mod.run.on_failure(catch=True, per="call")]   # the error kept, caught (D72)
     if v.name == "breaker":
         return [mod.run.on_failure(stop_after=v.arg("after", 5), per="step")]
     if v.name == "expect":

@@ -376,7 +376,14 @@ class Kernel:
             blocked = [s for s in states if s.state == "blocked"]
             cells = len(current.output) * len(current.output.names)
             of = f"of {cells} cell{'s' if cells != 1 else ''}"
-            reason = None
+            reason, caught = None, None
+            e = self._expression(name)
+            catches = e is not None and any(m.word == "on_failure" and m.arg("catch") is True
+                                            for m in e.of_class("run"))
+            if failed and catches:                      # D72: its own calls' errors caught, kept
+                why, _ = Counter(s.reason for s in failed).most_common(1)[0]
+                caught = f"{len(failed)} {of} failed (caught): {why}"
+                failed = []
             if failed:                                  # the cells' errors, summarised (the app's M12)
                 why, _ = Counter(s.reason for s in failed).most_common(1)[0]
                 reason = f"{len(failed)} {of} failed: {why}"
@@ -385,8 +392,9 @@ class Kernel:
             elif blocked:
                 why, _ = Counter(s.reason for s in blocked).most_common(1)[0]
                 reason = f"{len(blocked)} {of} blocked: {why}"
+            warnings = tuple(current.warnings) + ((caught,) if caught else ())
             return Status(name, "failed" if reason else "completed", reason,
-                             warnings=current.warnings, problems=current.problems)
+                             warnings=warnings, problems=current.problems)
         latest = self._latest(self._steps[name].identity)
         if latest is None:
             return Status(name, "staged", warnings=pl.warnings)

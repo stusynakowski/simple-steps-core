@@ -63,10 +63,12 @@ DATA = {"readings", "records", "a_list", "a_dict", "a_scalar", "city_info", "mor
 
 #: why a step's shape differs from the old engine's, each decided; compared by values then
 #: (the old engine's '#step' lineage columns are dropped first: lineage isn't data unless copied)
-NAMED_BY_STEP = {"robust", "failure", "gathered", "total_n", "first_n", "last_n"}        # a step names its column
+NAMED_BY_STEP = {"robust", "gathered", "total_n", "first_n", "last_n"}        # a step names its column
 EXPAND_KEEPS_INPUT = {"bursts": "item", "coords": "coords", "auto_expand": "auto_expand",
                       "from_list": "from_list"}                            # V10: the input beside
 SPREAD_KEEPS_INPUT = {"spread": ["axis", "val"]}
+#: try_except() keeps each call's error in its cell (D72), where the old engine left NaN
+CAUGHT_KEEPS_ERROR = {"failure"}
 
 
 def run_all(k: Kernel) -> Kernel:
@@ -135,6 +137,9 @@ def test_each_step_means_what_the_app_s_formula_meant(python):
         elif n in SPREAD_KEEPS_INPUT:
             spread_columns = SPREAD_KEEPS_INPUT[n]
             assert shown(mine[spread_columns]) == shown(theirs[spread_columns]), n
+        elif n in CAUGHT_KEEPS_ERROR:
+            for m_row, t_row in zip(shown(mine)[1], shown(theirs)[1]):
+                assert m_row == t_row or ([str(v) for v in t_row] == ["nan"] and m_row[0].startswith("✗ ")), (n, m_row, t_row)
         elif n in NAMED_BY_STEP:
             assert shown(mine)[1] == shown(theirs)[1], n
         else:

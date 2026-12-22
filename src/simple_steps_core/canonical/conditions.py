@@ -244,15 +244,22 @@ def _run_values(m: Modifier, per: str, out: list) -> None:
             out.append(Problem("RF9", "mod.run.time_limit takes seconds= or minutes=, one of them"))
         number("seconds"), number("minutes")
     elif m.word == "on_failure":
-        if all(m.arg(n) is None for n in ("retry", "default", "stop_after")) \
+        if all(m.arg(n) is None for n in ("retry", "default", "stop_after", "catch")) \
                 and not any(k == "default" for k, _ in m.args):
-            out.append(Problem("RF9", "mod.run.on_failure says what to do: retry=, default= "
-                                      "or stop_after="))
+            out.append(Problem("RF9", "mod.run.on_failure says what to do: retry=, default=, "
+                                      "catch= or stop_after="))
+        if m.arg("catch") is not None and m.arg("catch") is not True:
+            out.append(Problem("RF9", "catch= is True: a call's error is kept in its cell, and the "
+                                      "step carries on (D72)", "leave catch= out, or write catch=True"))
+        if m.arg("catch") is True and any(k == "default" for k, _ in m.args):
+            out.append(Problem("RF9", "catch= keeps a call's error in its cell; default= replaces it",
+                               "one of them"))
         if per == "call" and m.arg("stop_after") is not None:
             out.append(Problem("R25c", "stop_after= counts failed calls across the step",
                                'write it per="step"'))
-        if per == "step" and (m.arg("retry") is not None or any(k == "default" for k, _ in m.args)):
-            out.append(Problem("R25c", "retry= and default= act on each call",
+        if per == "step" and (m.arg("retry") is not None or m.arg("catch") is not None
+                              or any(k == "default" for k, _ in m.args)):
+            out.append(Problem("R25c", "retry=, default= and catch= act on each call",
                                'write them per="call"'))
         number("retry", whole=True), number("stop_after", whole=True)
     elif m.word == "pace":
