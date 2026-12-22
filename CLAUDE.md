@@ -1,7 +1,8 @@
 # simple-steps-core
 
 The engine of the Simple Steps app (separate repo, `Simple_Steps`). 1.x is
-released and the app runs on it; 2.0 is being built on branch `core-handover`.
+released and the app runs on it; 2.0 is being built on branch `core-handover`,
+its first alpha tagged `v2.0.0a1` (2026-12-21: the contract the app pins).
 
 **Read [docs/design/direction.md](docs/design/direction.md) first.** It is the
 one page: what we're building, the commitments, how we work, the gate

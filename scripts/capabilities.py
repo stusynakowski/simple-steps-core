@@ -159,17 +159,13 @@ def _():
 
 @can("agent", "check one proposed step, nothing recorded: w.check(text), invalid with its problems")
 def _():
-    from simple_steps_core.lang import TextError
     k, w = session()
     before = (w.steps, w.version)
     ok = w.check('to_f[mod.map()](wf["p"]["temp"])').status == "staged"
     bad = w.check('to_f[mod.map()](wf["nope"]["temp"])')
-    try:
-        w.check('to_g[mod.map()](wf["p"]["temp"])')
-        refused = False
-    except TextError:
-        refused = True
-    return ok and bad.status == "invalid" and refused and (w.steps, w.version) == before
+    typo = w.check('to_g[mod.map()](wf["p"]["temp"])').status       # D52: invalid, not raised
+    return (ok and bad.status == "invalid" and typo == "invalid"
+            and "no tool 'to_g'" in str(typo.problems[0]) and (w.steps, w.version) == before)
 
 
 @can("agent", "check a whole proposal (several steps and removals, in their final order) (planned)")

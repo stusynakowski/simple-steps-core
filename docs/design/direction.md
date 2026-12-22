@@ -25,7 +25,8 @@ branch at the same time: commit only your own files there, never `git stash`.
 | Lazy runs (D51, D58, D60): a per-step memo in the kernel, handed to `run()`; a unit whose arguments are unchanged is reused, no call; failed or caught never reused; keyed on the tool's code and function, modifiers, literals, resource settings and the files read (not where picks point, D51); a clear or a refresh forgets it. A run's `calls` in its record and `ledger.runs`. `Clear`, `Refresh` messages | built (this session's commits after `fae0c73`). Append a row: 1 call per reading step; edit a cell: 1; insert above a pick: 0 |
 | Scenarios: workflows changed over time, as `k.handle` messages with each stage's record and calls (`examples.scenarios()`, `play`, `compare_scenario`): first row then every row; the data grows and is updated; run again, it fetches more | built; the app replays them through its adapter |
 | Folds (D65, D73: `mod.fold(initial=, by=)`, stored `mod.calls.fold(…)`; `collapse` with an `acc` tool and `auto` open into it): planned as `each_group`/`once`, called row by row carrying `acc`, each call through the memo (append a row: 1 call; an edit at row *i*: from *i* on). The app's waiting steps run: the bar chart, the film strip, orders' `collapse(by=, initial=0)` | built |
-| **Tag `2.0.0a1`** | **next**: every check green, the stress run (500 examples), the version set, capabilities in the tag message |
+| Tag `2.0.0a1` | **tagged `v2.0.0a1`** (2026-12-21): every check green, the stress run (500 examples, 1.x's and core's property tests), version `2.0.0a1`, capabilities (16 ✓, 3 ✗ planned) in the tag message |
+| **Next, after a1** | the owner's call: the UI sending `core` (sync, run, save); then §0's list below (pieces 9–10, the grammar items) and phases 7–9 |
 
 
 **The Python API is complete: `scripts/reference_probe.py` reads 54 ✓ of 54.**
