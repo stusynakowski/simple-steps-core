@@ -83,7 +83,7 @@ class Scenario:
     expected: Mapping[str, Mapping[str, Mapping[str, Any]]]   # stage -> step -> {status, …, calls}
     types: tuple[type, ...] = ()
     loaded: Callable[[], dict] | None = None
-    #: played in a folder (D74), so a stage may restart it: ``{"type": "Restart"}``
+    #: played in a folder (D74), so a stage may reload it: ``{"type": "Reload"}``
     kept: bool = False
     #: the piece of the app's wiring it checks (core-asks/016), None for one the app passes already
     wires: str | None = None
@@ -125,7 +125,7 @@ def addressed(message: Mapping[str, Any], snapshot: Mapping[str, Any]) -> dict[s
 
 _CHANGES = {"SetExpression", "AddStep", "RemoveStep", "RenameStep", "MoveStep", "SetNotes",
             "DefineResource", "Undo", "Redo", "Clear", "Refresh", "SetCell", "SetSection",
-            "RemoveSection", "RenameSection"}
+            "RemoveSection", "RenameSection", "Restart"}
 
 #: replies a scenario records (with every one refused): what the app must say the same way
 _RECORDED = {"SnapshotOf", "CheckedProposal", "Sheet", "Refused"}
@@ -173,7 +173,7 @@ def play(name: str) -> dict[str, dict[str, dict[str, Any]]]:
             seen = max((r.serial for r in k.store.all()), default=0)
             replies = []
             for m in messages:
-                if m["type"] == "Restart":                   # closed and opened again (D74)
+                if m["type"] == "Reload":                    # closed, opened again from its folder (D76)
                     k.flush()
                     k = Kernel.open(folder, **given)
                     continue

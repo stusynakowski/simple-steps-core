@@ -14,7 +14,7 @@ from typing import Any
 
 from .messages import (AddStep, Check, Checked, CheckedProposal, CheckProposal, CellOf, Clear, DefineResource, Refresh, Describe, Description, Done,
                        GetCell, GetSheet, GetStatus, Message, MessageError, MoveStep, Redo, Refused,
-                       RemoveSection, RemoveStep, RenameSection, RenameStep, Run, RunSection, SetCell, SetExpression,
+                       RemoveSection, RemoveStep, RenameSection, RenameStep, Restart, Run, RunSection, SetCell, SetExpression,
                        SetNotes, SetSection, Sheet, Snapshot, SnapshotOf, StatusOf, Undo, CONTRACT, from_json,
                        jsonable)
 
@@ -258,9 +258,19 @@ def _redo(kernel: Any, message: Redo) -> Done:
 
 
 def _clear(kernel: Any, message: Clear) -> Done:
+    w = kernel.workflow
+    if message.step is None:                            # every computed step (D76)
+        w.clear()
+        return Done(w.version, None, None, tuple(_status(kernel, n) for n in w.steps))
     name = _name(kernel, message.step)
-    kernel.workflow[name].clear()
+    w[name].clear()
     return _done(kernel, name)
+
+
+def _restart(kernel: Any, message: Restart) -> Done:
+    w = kernel.workflow
+    kernel.restart()
+    return Done(w.version, None, None, tuple(_status(kernel, n) for n in w.steps))
 
 
 def _refresh(kernel: Any, message: Refresh) -> Done:
@@ -315,6 +325,6 @@ ROUTES: dict[type, Callable[[Any, Any], Message]] = {
     SetExpression: _set_expression, SetCell: _set_cell, AddStep: _add_step, RemoveStep: _remove_step,
     RenameStep: _rename_step, MoveStep: _move_step, SetNotes: _set_notes,
     DefineResource: _define_resource, Undo: _undo, Redo: _redo, Run: _run,
-    Clear: _clear, Refresh: _refresh, SetSection: _set_section, RemoveSection: _remove_section,
+    Clear: _clear, Restart: _restart, Refresh: _refresh, SetSection: _set_section, RemoveSection: _remove_section,
     RenameSection: _rename_section, RunSection: _run_section,
 }

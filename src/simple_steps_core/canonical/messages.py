@@ -169,9 +169,16 @@ class Redo(Message):
 @dataclass(frozen=True)
 class Clear(Message):
     """Forget step *step*'s outputs (kept for undo, D44) and its memo: it's
-    staged again, nothing runs."""
+    staged again, nothing runs. With no step, every computed step's (D76)."""
     version: int
-    step: str
+    step: str | None = None
+
+
+@dataclass(frozen=True)
+class Restart(Message):
+    """The kernel started again (D76): every output and cache dropped, the
+    expressions and metadata kept, every computed step staged; not undone."""
+    version: int
 
 
 @dataclass(frozen=True)
@@ -322,7 +329,7 @@ class CheckedProposal(Message):
 PUBLIC: dict[str, type] = {c.__name__: c for c in (
     Snapshot, GetStatus, GetSheet, GetCell, Describe, Check, CheckProposal,
     SetExpression, SetCell, AddStep, RemoveStep, RenameStep, MoveStep, SetNotes, DefineResource, Undo, Redo,
-    Clear, Refresh, Run, SetSection, RemoveSection, RenameSection, RunSection)}
+    Clear, Restart, Refresh, Run, SetSection, RemoveSection, RenameSection, RunSection)}
 #: what comes back
 REPLIES: dict[str, type] = {c.__name__: c for c in (Done, Refused, StatusOf, SnapshotOf, Sheet, CellOf,
                                                      Description, Checked, CheckedProposal)}

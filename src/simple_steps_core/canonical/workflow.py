@@ -404,6 +404,19 @@ class Workflow:
             if before is not None and before == after:
                 self._sections[before].append(step)
 
+    def clear(self) -> Any:
+        """Every computed step cleared, as each one's ``clear``: its outputs
+        hidden (each step's undo shows them again), staged; data steps as
+        they are (D76). What each step is after (view.Ran)."""
+        from .step import Status
+        from .view import Ran
+        with self.kernel._writes_held():
+            for name, st in self._steps.items():
+                if st.expression is not None:
+                    self.kernel._clear(name)
+        reader = self._reader()
+        return Ran(tuple(Status.of(reader, n) for n in self.steps))
+
     def run(self) -> Any:
         """Every step, in order, on the workflow's own kernel; carries on past
         a failure (D50): a step reading a failed one runs on the cells that

@@ -42,9 +42,11 @@ def kept(folder, **settings):
 
 
 def reopen(k, folder):
-    """What's in *folder* once *k*'s writes are done (D74: in the background)."""
+    """What's in *folder* once *k*'s writes are done (D74: in the background),
+    read as a copy (``Kernel.load``): *k* still holds the folder, and a second
+    kernel opening it would take it over (D76: a reload trims its runs)."""
     k.flush()
-    return Kernel.open(folder, tools=[double]).workflow
+    return Kernel.load(folder, tools=[double]).workflow
 
 
 def same(a, b):

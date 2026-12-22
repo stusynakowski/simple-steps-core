@@ -241,8 +241,29 @@ class Kernel:
             else:
                 raise TypeError(f"Kernel.open takes undo_limit=, cell_types= and inline=, not {key}=")
         k._known = dict(getattr(k, "_read_from", {}))
+        k._as_it_is_now()
         k._keep_in(folder)
         return k
+
+    def _as_it_is_now(self) -> None:
+        """Reloaded, a session is as it is now (owner, 2026-12-22: a
+        spreadsheet's convention: undo doesn't survive a reload): each step
+        keeps the run it shows and its latest; every other run, and the runs
+        of removed steps, dropped (D76)."""
+        here = {s.identity: n for n, s in self._steps.items()}
+        keep: set = set()
+        for identity, name in here.items():
+            latest = self.store.latest(identity)
+            if latest is not None:
+                keep.add(latest.serial)
+            if self._steps[name].expression is not None:
+                current = self._current(name)
+                if current is not None:
+                    keep.add(current.serial)
+        gone = {r.serial for r in self.store.all() if r.serial not in keep}
+        if gone:
+            self.store.forget(gone)
+        self._hidden = {}
 
     def _keep_in(self, folder: Any) -> None:
         """Kept in *folder* from now on: written now, whole (anything left
@@ -571,6 +592,22 @@ class Kernel:
         if record:
             self._sheet_changed(name, "clear", before)
             self.workflow._record("clear", name, f"w[{name!r}].clear()")
+
+    def restart(self) -> None:
+        """The kernel started again (owner, 2026-12-22: "flushing the pipe and
+        everything is staged… restarting the kernel with all of the current
+        expressions and meta data"): every output, the memory of each call,
+        the live resources (built again when next used) and the steps' undo
+        dropped; the steps, their expressions, data, sections, notes and
+        resource settings kept; every computed step staged. Not undone (D76).
+        In a folder, its outputs leave the folder too."""
+        for identity in {r.identity for r in self.store.all()}:
+            self.store.drop(identity)
+        self._memo, self._hidden, self._chains = {}, {}, {}
+        self._refused, self._plans, self._hashes = {}, {}, {}
+        self._live, self._failed = {}, {}
+        self.workflow._record("restart", "", "k.restart()")
+        self._changed()
 
     def _run_section(self, name: str) -> dict[str, Status]:
         """Section *name*'s steps, in order, and only them (the app's C54):

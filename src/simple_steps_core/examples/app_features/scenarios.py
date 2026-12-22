@@ -4,8 +4,9 @@ them to the front end to make sure that works"). Each is one of the pieces
 the app wires next (core-asks/016, "At v2.0.0a2 and D74"): it passes in core
 as written, and in the app once that piece is wired. Each stage is
 ``k.handle``'s messages, steps by name; a message marked ``"expect":
-"Refused"`` should be refused; ``{"type": "Restart"}`` closes the workflow
-and opens it again from its folder. The record says what every step gives
+"Refused"`` should be refused; ``{"type": "Reload"}`` closes the workflow
+and opens it again from its folder (``Restart`` is the kernel's own message:
+every output dropped, all staged). The record says what every step gives
 after each stage, the tool calls it made, and the replies that matter."""
 
 from __future__ import annotations
@@ -128,12 +129,14 @@ SCENARIOS = (
         wires="016 piece 4: the agent's CheckProposal",
     ),
     Scenario(
-        name="restart",
-        title="Kept on disk: a restart loses nothing",
-        about="Images made and measured in a workflow kept in a folder; closed and opened again: every "
-              "step completed, nothing re-run, the images read from disk and summarised without being "
-              "read; a cell typed after: what reads it runs again, every cell of it, since lazy runs' "
-              "memory of each call (D58) isn't kept in the folder yet (D74; the app's M10, M11).",
+        name="reload",
+        title="Reload and restart",
+        about="Images made and measured in a workflow kept in a folder. Reloaded (closed, opened "
+              "again from its folder): as it is now, every step completed, nothing re-run, the images "
+              "summarised without being read; a cell typed after: what reads it runs again, every cell "
+              "of it, since lazy runs' memory of each call (D58) isn't kept in the folder yet. Then "
+              "restarted (Restart): the same expressions, every output dropped, all staged; run, all "
+              "computed again (D74, D76; the app's M10, M11).",
         tools=(swatch, brightness),
         kept=True,
         stages=(
@@ -141,13 +144,15 @@ SCENARIOS = (
                                            _add("im", 'swatch[mod.map()](wf["p"])'),
                                            _add("b", 'brightness[mod.map()](wf["im"])'), _run(),
                                            {"type": "GetSheet", "step": "im", "start": 0, "stop": 3})),
-            ("restarted", ({"type": "Restart"}, _SNAPSHOT,
-                           {"type": "GetSheet", "step": "im", "start": 0, "stop": 3})),
+            ("reloaded", ({"type": "Reload"}, _SNAPSHOT,
+                          {"type": "GetSheet", "step": "im", "start": 0, "stop": 3})),
             ("run again", (_run(),)),
             ("a cell typed, then run", ({"type": "SetCell", "step": "p", "row": 0, "column": "n", "value": 40},
                                         _run())),
+            ("restarted", ({"type": "Restart"},)),
+            ("run after the restart", (_run(),)),
         ),
-        expected=EXPECTED.get("restart", {}),
-        wires="016 piece 1: a folder per 2.0 workflow, and the grid's summaries (piece 6)",
+        expected=EXPECTED.get("reload", {}),
+        wires="016 piece 1: a folder per 2.0 workflow, reload and restart; the grid's summaries (piece 6)",
     ),
 )
