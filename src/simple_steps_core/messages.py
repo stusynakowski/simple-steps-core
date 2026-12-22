@@ -6,13 +6,13 @@ app pins. Data only: no pandas, no kernel.
     from simple_steps_core.messages import GetStatus, schema, CONTRACT
 """
 
-from .canonical.messages import (CONTRACT, PUBLIC, REPLIES, AddStep, CellOf, Check, Checked, Clear, DefineResource,
+from .canonical.messages import (CONTRACT, PUBLIC, REPLIES, AddStep, CellOf, Check, Checked, CheckedProposal, CheckProposal, Clear, DefineResource,
                                  Describe, Description, Done, GetCell, GetSheet, GetStatus, Message,
                                  MessageError, MoveStep, Redo, Refresh, Refused, RemoveSection, RemoveStep,
                                  RenameSection, RenameStep, Run, RunSection, SetExpression, SetSection, SetNotes, Sheet, Snapshot, SnapshotOf, StatusOf, Undo,
                                  from_json, jsonable, schema, to_json)
 
-__all__ = ["CONTRACT", "PUBLIC", "REPLIES", "AddStep", "CellOf", "Check", "Checked", "Clear", "DefineResource",
+__all__ = ["CONTRACT", "PUBLIC", "REPLIES", "AddStep", "CellOf", "Check", "Checked", "CheckedProposal", "CheckProposal", "Clear", "DefineResource",
            "Describe", "Description", "Done", "GetCell", "GetSheet", "GetStatus", "Message",
            "MessageError", "MoveStep", "Redo", "Refresh", "Refused", "RemoveSection", "RemoveStep",
            "RenameSection", "RenameStep", "Run", "RunSection", "SetExpression", "SetSection", "SetNotes", "Sheet", "Snapshot", "SnapshotOf", "StatusOf", "Undo",

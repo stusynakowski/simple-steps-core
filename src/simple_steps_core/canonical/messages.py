@@ -75,6 +75,15 @@ class Check(Message):
     text: str
 
 
+
+@dataclass(frozen=True)
+class CheckProposal(Message):
+    """What a proposal would give, nothing recorded: *steps*, each ``{name,
+    text}`` (a name that exists changes that step; a new one goes after the
+    step listed before it), and the steps to *remove*, by id (D70)."""
+    steps: tuple = ()
+    remove: tuple = ()
+
 # ── changes (public; recorded; each made on a version, UI3) ────────────────
 
 @dataclass(frozen=True)
@@ -282,14 +291,26 @@ class Checked(Message):
     status: StatusOf | None = None
 
 
+@dataclass(frozen=True)
+class CheckedProposal(Message):
+    """A proposal checked: the step names in their *order* after it, each
+    proposed step ``{name, id, text, written, status}`` (id None for a new
+    one), and the proposal's own *problems*; *ok* when none and no proposed
+    step is invalid."""
+    order: tuple
+    steps: tuple = ()
+    problems: tuple = ()
+    ok: bool = True
+
+
 #: what a client may send (UI1): only these are read from JSON
 PUBLIC: dict[str, type] = {c.__name__: c for c in (
-    Snapshot, GetStatus, GetSheet, GetCell, Describe, Check,
+    Snapshot, GetStatus, GetSheet, GetCell, Describe, Check, CheckProposal,
     SetExpression, AddStep, RemoveStep, RenameStep, MoveStep, SetNotes, DefineResource, Undo, Redo,
     Clear, Refresh, Run, SetSection, RemoveSection, RenameSection, RunSection)}
 #: what comes back
 REPLIES: dict[str, type] = {c.__name__: c for c in (Done, Refused, StatusOf, SnapshotOf, Sheet, CellOf,
-                                                     Description, Checked)}
+                                                     Description, Checked, CheckedProposal)}
 
 
 # ── JSON, both ways (UI2) ───────────────────────────────────────────────────

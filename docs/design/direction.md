@@ -29,7 +29,8 @@ branch at the same time: commit only your own files there, never `git stash`.
 | The app on a1 (app `5846cb0`): 2.0 files open, edit, run and save through the routes the browser calls; all 20 examples checked through them (2026-12-22) | the owner's; asks A1, A2 in the app's 016 |
 | A2: a rename keeps its readers (D46): the text you wrote says the new name (`wf["old"]`, its column, `row["old"]`), each reader and its readers stay completed, nothing called | built |
 | A1: sections by message (owner, 2026-12-22): `SetSection {name, first, last}` (ids; a name again replaces it), `RemoveSection`, `RenameSection`, `RunSection {name}` (synchronous, every member's status); `SnapshotOf.sections` (`{name, steps, status, why, needs_run}`); the D71 file's `sections: {name: [step names]}`, read back by `examples.from_saved` | built |
-| **Next** (owner, 2026-12-22) | check a whole proposal (the agent); then §0's list below |
+| Check a whole proposal (owner, 2026-12-22): `w.check_proposal(steps, remove)`, `CheckProposal {steps: [{name, text}], remove: [ids]}` → `CheckedProposal {order, steps, problems, ok}`; the app's final order (a step that exists changes in place, a new one after the step listed before it); each read in that order; a removal leaving a reader said (CP5), with CP1–CP4 (a name twice, not a name, changed and removed, no such step); nothing recorded, nothing runs | built |
+| **Next** | cell summaries (M11), the last agent ✗; then set one cell (its name is the owner's); then §0's list below |
 
 
 **The Python API is complete: `scripts/reference_probe.py` reads 54 ✓ of 54.**

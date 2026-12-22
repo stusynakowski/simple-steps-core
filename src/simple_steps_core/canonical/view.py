@@ -49,6 +49,27 @@ class Check:
         return f"{self.expression!r}\n{self.status!r}"
 
 
+@dataclass(frozen=True)
+class ProposalCheck:
+    """``w.check_proposal(steps, remove)``: what the proposal would give,
+    nothing kept: ``.order`` (the step names after it), ``.steps`` (each
+    proposed step's ``Check``, by name), ``.problems`` (the proposal's own,
+    as a whole), ``.ok`` (no problem, and no proposed step invalid)."""
+
+    order: tuple
+    steps: dict
+    problems: tuple
+
+    @property
+    def ok(self) -> bool:
+        return not self.problems and all(c.status != "invalid" for c in self.steps.values())
+
+    def __repr__(self) -> str:
+        lines = [f"{n}: {c.status!r}" for n, c in self.steps.items()]
+        lines += [f"{p.condition}: {p.message}" for p in self.problems]
+        return "\n".join(lines) or "an empty proposal"
+
+
 class SectionStatus(Status):
     """A section read as one big step: its worst step's status (invalid,
     failed, stale, staged, completed), ``.needs_run`` (the steps that

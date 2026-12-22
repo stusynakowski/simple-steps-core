@@ -103,14 +103,14 @@ them. **Events**: what goes out.
 public messages as dataclasses (`canonical/messages.py`, public as
 `simple_steps_core.messages`) and their router (`canonical/handle.py`, which
 imports nothing of the kernel). Access: `Snapshot`, `GetStatus`, `GetSheet`,
-`GetCell`, `Describe`; exploring: `Check`; changes, each on a version (UI3):
+`GetCell`, `Describe`; exploring: `Check`, `CheckProposal` (a whole proposal, 2026-12-22); changes, each on a version (UI3):
 `SetExpression`, `AddStep`, `RemoveStep`, `RenameStep`, `MoveStep`,
 `SetNotes`, `DefineResource`, `Undo`, `Redo`, `Clear`, `Refresh`; `Run`, synchronous (D70).
 Sections (the app's 016 A1, 2026-12-22): `SetSection`, `RemoveSection`,
 `RenameSection`, `RunSection {name}` (synchronous, every member's status),
 `SnapshotOf.sections`, and the D71 file's `sections`.
 Replies: `Done`, `Refused`, `StatusOf`, `SnapshotOf`, `Sheet`, `CellOf`,
-`Description`, `Checked`. KQ1 is closed: steps by id (D70).
+`Description`, `Checked`, `CheckedProposal`. KQ1 is closed: steps by id (D70).
 
 Not yet: the Python methods don't build messages (K5: they call the kernel
 directly, and `handle` calls the same code); the internal messages and the

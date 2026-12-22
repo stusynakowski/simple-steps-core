@@ -168,7 +168,7 @@ def _():
             and "no tool 'to_g'" in str(typo.problems[0]) and (w.steps, w.version) == before)
 
 
-@can("agent", "check a whole proposal (several steps and removals, in their final order) (planned)")
+@can("agent", "check a whole proposal (several steps and removals, in their final order): w.check_proposal, CheckProposal")
 def _():
     from simple_steps_core import planned
     return planned.is_built("check a proposal")

@@ -7,6 +7,8 @@ change. Nothing here runs a tool or reads an output."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Iterable
 
@@ -444,6 +446,99 @@ class Workflow:
         self._record("notes", "", f"w.notes = {text!r}")
         self._did("notes", "", lambda: self._back(lambda: setattr(self, "_notes", was)),
                   lambda: self._back(lambda: setattr(self, "_notes", text)))
+
+    def check_proposal(self, steps: Any = (), remove: Any = ()) -> Any:
+        """What a proposal would give, nothing kept (owner, 2026-12-22: the
+        agent's need): *steps*, each a name and its text (a dict, or pairs),
+        and the steps to *remove*. A step that exists changes in place; a
+        new one goes after the step listed before it, or at the end. Each is
+        read in that final order, so it may read the proposal's own earlier
+        steps. ``.order``, ``.steps`` (each a ``Check``, by name),
+        ``.problems`` (what's wrong with the proposal as a whole: a name
+        twice, a removal of no step, a step still reading a removed one),
+        ``.ok``. Nothing is recorded, nothing runs."""
+        from .step import Status
+        from .text import NotPython
+        from .view import Check, ProposalCheck
+        pairs = [(str(n), t) for n, t in (steps.items() if isinstance(steps, Mapping) else steps)]
+        remove = [str(r) for r in remove]
+        problems: list = []
+        seen: set = set()
+        for n, _ in pairs:
+            if n in seen:
+                problems.append(Problem("CP1", f"the proposal lists {n!r} twice", "list each step once"))
+            elif not n.isidentifier():
+                problems.append(Problem("CP2", f"{n!r} isn't a step name: a Python name",
+                                        "letters, digits and _, not starting with a digit"))
+            elif n in remove:
+                problems.append(Problem("CP3", f"the proposal both changes and removes {n!r}",
+                                        "change it or remove it"))
+            seen.add(n)
+        for r in remove:
+            if r not in self._steps:
+                problems.append(Problem("CP4", f"there's no step {r!r} to remove",
+                                        f"the steps are {', '.join(self._steps) or 'none'}"))
+        if problems:
+            return ProposalCheck(tuple(self._steps), {}, tuple(problems))
+        order = [n for n in self._steps if n not in remove]          # the app's _final_order
+        anchor = order[-1] if order else None
+        for n, _ in pairs:
+            if n not in order:
+                order.insert(order.index(anchor) + 1 if anchor in order else len(order), n)
+            anchor = n
+        text = dict(pairs)
+        checks: dict = {}
+        with self._trial():
+            for r in remove:
+                self.remove(r, force=True)
+            for n in order:
+                if n not in text:
+                    continue
+                try:
+                    if n in self._steps:
+                        self[n] = text[n]
+                    else:
+                        self.insert(order.index(n), n, text[n])
+                except NotPython as e:                   # Python's own error: said, for this step
+                    checks[n] = Check(None, Status(n, "invalid", problems=(
+                        Problem("RT0", str(e), "write it as Python"),)), None)
+            for n in order:
+                if n in text and n not in checks:
+                    step = self[n]
+                    checks[n] = Check(step.expression, step.status, step.data.sheet)
+            for n in order:
+                if n in text:
+                    continue
+                gone = [r for r in remove if r in _steps_read(self._steps[n])]
+                if gone:
+                    problems.append(Problem("CP5", f"removing {gone[0]!r} leaves {n!r} reading it",
+                                            f"change {n!r} in the proposal, or remove it too"))
+        return ProposalCheck(tuple(order), {n: checks[n] for n, _ in pairs}, tuple(problems))
+
+    @contextmanager
+    def _trial(self) -> Any:
+        """Changes made inside are undone after, as if never made: the steps
+        (each as it was, the same object), the log, version, sections, undo
+        chains, and each kernel's plans, chains, memo and hidden runs."""
+        import copy as _copy
+        objects = dict(self._steps)
+        fields = {n: {**_copy.copy(st).__dict__, "held": dict(st.held)} for n, st in objects.items()}
+        saved = (list(self._log), self.version, self._next_table, self._next_identity,
+                 {n: list(m) for n, m in self._sections.items()}, self._chain.copy())
+        kept = [(k, {i: c.copy() for i, c in k._chains.items()}, dict(k._memo),
+                 {i: set(s) for i, s in k._hidden.items()}, dict(k._refused)) for k in self._kernels]
+        try:
+            yield
+        finally:
+            for n, st in objects.items():
+                st.__dict__.update(fields[n])
+            self._steps = objects
+            (self._log, self.version, self._next_table, self._next_identity, self._sections,
+             self._chain) = saved
+            for k, chains, memo, hidden, refused in kept:
+                k._chains, k._memo, k._hidden, k._refused, k._plans = chains, memo, hidden, refused, {}
+            if self._steps:
+                self._tell(next(iter(self._steps)))
 
     def check(self, expression: Any) -> Any:
         """What assigning *expression* would give, without assigning it:

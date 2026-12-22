@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from .messages import (AddStep, Check, Checked, CellOf, Clear, DefineResource, Refresh, Describe, Description, Done,
+from .messages import (AddStep, Check, Checked, CheckedProposal, CheckProposal, CellOf, Clear, DefineResource, Refresh, Describe, Description, Done,
                        GetCell, GetSheet, GetStatus, Message, MessageError, MoveStep, Redo, Refused,
                        RemoveSection, RemoveStep, RenameSection, RenameStep, Run, RunSection, SetExpression,
                        SetNotes, SetSection, Sheet, Snapshot, SnapshotOf, StatusOf, Undo, CONTRACT, from_json,
@@ -154,6 +154,25 @@ def _check(kernel: Any, message: Check) -> Message:
                    StatusOf("", str(st), st.why, _problems(st.problems), tuple(str(x) for x in st.warnings)))
 
 
+def _check_proposal(kernel: Any, message: CheckProposal) -> CheckedProposal:
+    w = kernel.workflow
+    ids = {w[n].identity: n for n in w.steps}
+    missing = [i for i in message.remove if i not in ids]
+    if missing:
+        raise _NoStep(f"no step with id {missing[0]!r}")
+    steps = [(str(s["name"]), s["text"]) for s in message.steps]
+    got = w.check_proposal(steps, [ids[i] for i in message.remove])
+    out = []
+    for n, c in got.steps.items():
+        st = c.status
+        out.append({"name": n, "id": w[n].identity if n in w.steps else None,
+                    "text": c.expression.text if c.expression is not None else None,
+                    "written": c.expression.written if c.expression is not None else None,
+                    "status": StatusOf(w[n].identity if n in w.steps else "", str(st), st.why,
+                                       _problems(st.problems), tuple(str(x) for x in st.warnings))})
+    return CheckedProposal(got.order, tuple(out), _problems(got.problems), got.ok)
+
+
 # ── changes ─────────────────────────────────────────────────────────────────
 
 def _done(kernel: Any, name: str | None) -> Done:
@@ -279,7 +298,7 @@ def _run_section(kernel: Any, message: RunSection) -> Done:
 #: each public message → its one handler (K2)
 ROUTES: dict[type, Callable[[Any, Any], Message]] = {
     Snapshot: _snapshot, GetStatus: _get_status, GetSheet: _get_sheet, GetCell: _get_cell,
-    Describe: _describe, Check: _check,
+    Describe: _describe, Check: _check, CheckProposal: _check_proposal,
     SetExpression: _set_expression, AddStep: _add_step, RemoveStep: _remove_step,
     RenameStep: _rename_step, MoveStep: _move_step, SetNotes: _set_notes,
     DefineResource: _define_resource, Undo: _undo, Redo: _redo, Run: _run,
