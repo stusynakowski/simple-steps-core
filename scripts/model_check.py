@@ -358,12 +358,8 @@ def _():
 def _():
     k, w = ws(p=pd.DataFrame({"a": [1.0], "b": [2.0], "x": [1.0]}))
     w["s"] = f2[mod.map()](wf["p"]["x"], wf["p"]["b"])
-    try:
-        w["t"] = f2[mod.map()](wf["p"]["x"], wf["p"]["b"], 1.0, 2.0)
-        too_many = False
-    except ValueError as e:
-        too_many = "R8" in str(e)
-    return w["s"].expression.text.endswith('(a=wf["p"]["x"], b=wf["p"]["b"])') and too_many
+    too_many = assign(w, "t", f2[mod.map()](wf["p"]["x"], wf["p"]["b"], 1.0, 2.0))   # kept, invalid (D52)
+    return w["s"].expression.text.endswith('(a=wf["p"]["x"], b=wf["p"]["b"])') and too_many == "R8"
 
 
 @claim("rules.md §0", "built", "③ per-row arguments from unrelated rows: refused")
@@ -454,7 +450,7 @@ def _():
 
 
 # rules.md rule 2: which references follow their rows (O1 open)
-@claim("step.md §5", "target", "a refusal is always kept on the step as invalid, never raised at assignment")
+@claim("step.md §6", "built", "a refusal is always kept on the step as invalid, never raised at assignment (D52)")
 def _():
     k, w = ws(p=pd.DataFrame({"temp": [1.0], "offset": [2.0]}))
     return assign(w, "s", offset[mod.map()](wf["p"])) == "R6"

@@ -85,7 +85,7 @@ def test_written_in_a_step_it_is_kept_invalid_saying_so_and_never_runs(name):
 
 def test_is_built_answers_for_listed_names_and_refuses_a_guess():
     assert planned.is_built("k.handle") is True
-    assert planned.is_built("re-run failed cells") is False
+    assert planned.is_built("plain calls") is False
     with pytest.raises(KeyError, match="isn't a listed feature"):
         planned.is_built("k.hndle")
 

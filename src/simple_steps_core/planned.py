@@ -65,8 +65,10 @@ FEATURES: dict[str, Feature] = {f.name: f for f in (
             "plan.md piece 4", stub=True),
     Feature("plain calls", "a plain call reading the workflow is a step (X1)", "cleanup.md X1",
             "the grammar items"),
-    Feature("re-run failed cells", "run again only the cells that failed", "plan.md piece 10",
-            "the grammar items"),
+    Feature("re-run failed cells", "run again only the cells that failed, caught or blocked, "
+            "every other cell kept: f.run(only=\"failed\"), w.run(only=\"failed\"), "
+            "Run {target, only: \"failed\"}", "plan.md piece 10, D77",
+            "the grammar items", built=True),
     Feature("check a proposal", "check several steps and removals together, each read in "
             "the order they'd end in, nothing recorded: w.check_proposal(steps, remove), "
             "CheckProposal (a step still reading a removed one said)",

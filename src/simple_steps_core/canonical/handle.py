@@ -283,12 +283,11 @@ def _run(kernel: Any, message: Run) -> Done:
     """Synchronous in a1 (D70): the reply when the run ends, every step's status."""
     w = kernel.workflow
     if message.target is None:
-        for name in w.steps:                            # carries on past a failure (D50)
-            kernel._run(name)
+        w.run(only=message.only)                        # carries on past a failure (D50)
         name = None
     else:
         name = _name(kernel, message.target)
-        kernel._run(name)
+        w[name].run(only=message.only)
     done = _done(kernel, name)
     return Done(done.version, done.step, done.status, tuple(_status(kernel, n) for n in w.steps))
 

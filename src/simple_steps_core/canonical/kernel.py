@@ -652,13 +652,38 @@ class Kernel:
             return Status(name, st, st.why, st.problems, tuple(st.warnings) + tuple(said))
         return self._run_once(name, on_event=on_event, cancel=cancel, **again)
 
+    def _has_failed(self, name: str) -> bool:
+        """Its sheet holds a failed cell, caught or not, or a blocked one
+        (plan.md piece 10): what ``run(only="failed")`` calls again."""
+        step = self._steps[name]
+        if step.expression is None:
+            return False
+        shown = self._current(name) or self._latest(step.identity)
+        return shown is not None and shown.output is not None and any(
+            s.state in ("failed", "blocked") for s in shown.output.states.values())
+
+    def _run_failed(self, name: str) -> Status:
+        """``run(only="failed")`` (plan.md piece 10; owner, 2026-12-22): its
+        failed cells, caught ones too, and blocked ones called again, every
+        other cell kept (the memo, D58). A step without one is left as it
+        is; a stale one runs first what it reads. Its readers turn stale,
+        as any change makes them; one change, undone as a run."""
+        if not self._has_failed(name):
+            return self._state(name)
+        if self._state(name) in ("stale", "staged"):
+            return self._run(name)
+        return self._run_once(name, reuse=False, again=True)
+
     def _run_once(self, name: str, *, on_event: Callable[[Event], None] | None = None,
                   cancel: Cancel | None = None, reuse: bool = True,
-                  record: bool = True) -> Status:
-        """Run *name* itself, its inputs as they are now."""
+                  record: bool = True, again: bool = False) -> Status:
+        """Run *name* itself, its inputs as they are now; *again*: though its
+        output is current (its failed cells, plan.md piece 10)."""
         step = self._step(name)
         st = self._state(name)
-        if getattr(self, "_as_read", False) and st == "stale":
+        if again:
+            pass
+        elif getattr(self, "_as_read", False) and st == "stale":
             key = self._run_key(name)                      # as read: done already under this key?
             if key is not None and self._current(name) is not None:
                 return st

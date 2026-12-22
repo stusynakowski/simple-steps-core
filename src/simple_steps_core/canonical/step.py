@@ -87,10 +87,17 @@ class Step(Pick):
             raise TypeError(f'one cell is set as w["{self.step}"][row]["column"] = value')
         self.of.set_cell(self.step, rows, part, value)
 
-    def run(self) -> Any:
+    def run(self, only: str | None = None) -> Any:
         """Run what it reads that isn't current, then it (unless its current
-        output is kept already); its status after."""
-        self.of.kernel._run(self.step)
+        output is kept already); its status after. ``only="failed"``: its
+        failed cells, caught or blocked ones too, called again, every other
+        cell kept; nothing if it has none (plan.md piece 10)."""
+        if only is None:
+            self.of.kernel._run(self.step)
+        elif only == "failed":
+            self.of.kernel._run_failed(self.step)
+        else:
+            raise ValueError(f'run(only=…) takes "failed", not {only!r}')
         return self.status
 
     def clear(self) -> Any:

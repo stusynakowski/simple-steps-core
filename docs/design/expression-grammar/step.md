@@ -674,7 +674,10 @@ step is staged), and the cleanup items closed: X9, X10, X12, X17–X25.
   markers where there's no value.
 - The ledger holds the sheet's state and the mappings, never values; it
   presents the sheet. Its parts are DataFrames, reached through the hierarchy.
-- Re-running only the failed cells, `run(only="failed")`: yes, planned.
+- Re-running only the failed cells, `run(only="failed")`: built (D77). Caught
+  and blocked cells too; every other cell kept; its readers turn stale. On
+  the workflow, each step with one, in order; a plain `run()` of a failed
+  step calls nothing.
 - Typing over a computed cell: refused; only its expression changes it
   (methods that add to a step may come later).
 - Tools with side effects: later; until then tools are assumed pure and

@@ -192,10 +192,13 @@ class Refresh(Message):
 @dataclass(frozen=True)
 class Run(Message):
     """Run step *target* (what it reads first), or the whole workflow when
-    None. Synchronous in a1: the reply comes when the run ends (D70)."""
+    None. Synchronous in a1: the reply comes when the run ends (D70).
+    *only* ``"failed"``: just the failed, caught and blocked cells called
+    again, every other cell kept (plan.md piece 10)."""
     target: str | None = None
     wait: bool = True
     version: int | None = None
+    only: str | None = None
 
 
 

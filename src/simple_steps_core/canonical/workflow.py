@@ -417,16 +417,21 @@ class Workflow:
         reader = self._reader()
         return Ran(tuple(Status.of(reader, n) for n in self.steps))
 
-    def run(self) -> Any:
+    def run(self, only: str | None = None) -> Any:
         """Every step, in order, on the workflow's own kernel; carries on past
         a failure (D50): a step reading a failed one runs on the cells that
         worked, one reading an invalid one can't run. What came of each,
-        and why for each that didn't complete (view.Ran)."""
+        and why for each that didn't complete (view.Ran). ``only="failed"``:
+        each step with a failed, caught or blocked cell, in order, those
+        cells called again (plan.md piece 10); every other step as it is."""
         from .step import Status
         from .view import Ran
+        if only not in (None, "failed"):
+            raise ValueError(f'run(only=…) takes "failed", not {only!r}')
+        go = self.kernel._run if only is None else self.kernel._run_failed
         with self.kernel._writes_held():                 # the whole run, one write (D74)
             for name in self.steps:
-                self.kernel._run(name)
+                go(name)
         reader = self._reader()
         return Ran(tuple(Status.of(reader, n) for n in self.steps))
 

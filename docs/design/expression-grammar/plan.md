@@ -36,7 +36,7 @@ items X9, X10, X12, X17–X25. Every check green: see the roadmap's count.
 | **6** | **Data:** the same data given again keeps its row ids (Q4); a big DataFrame written to a file at once (Q8); a rename keeps the output, its column renamed (W8); `drop` stored as a drop | X11, X15, X16 | O3 |
 | **7** | **Unknowns shown:** columns unknown until a run said, and why; observing never erases a declared type (`Optional[float]` stays); zero rows keep the plan's types | X26, X27, X28 | — |
 | **9** | **Refused one way:** every refusal kept on the step as `invalid`, never raised at assignment | — | O7 |
-| **10** | **Re-run only what failed:** `w["f"].run(only="failed")` keeps the good cells and calls the failed ones again, one output (the app's K15) | — | — |
+| **10** | **Re-run only what failed:** `w["f"].run(only="failed")` keeps the good cells and calls the failed ones again, one output (the app's K15). **Built** 2026-12-22 (D77) | — | — |
 | **8** | **The words:** "result" → "output" in core's docstrings, comments and messages (the save report says "an output"). **Built** 2026-12-01 | — | — |
 
 Then the phases from [the order of work as it was](../../old/new-core/app-surface-order-of-work.md), unchanged in
