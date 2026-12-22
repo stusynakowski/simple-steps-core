@@ -6,6 +6,46 @@
 > edited here). "Built" was checked by running it on 2026-12-01; "target" is
 > decided and in core's [plan](../expression-grammar/plan.md).
 
+## At `v2.0.0a2` and D74 (2026-12-22): what's built, and what the app wires
+
+Core on `core-handover` at `4a2a688` (tag `v2.0.0a2` is `d5a0874`; D74
+after it). Every line was run, each with its tests
+(`tests/canonical/test_*.py` named below). The app pins `4a2a688` (app
+`759d32c`, branch `function-data-ui`).
+
+**Built since 2026-12-01** (the asks it answers):
+
+| Ask | Built | Tests |
+|---|---|---|
+| **M8**, M14: one interface, a contract | `k.handle(message)`: messages by step id (D70), each change on a version, replies `Done` / `Refused`; `simple_steps_core.messages.schema()`, contract `2.0.0a2` | `test_handle.py` |
+| **A2** (M7): a rename leaves readers naming the old step | a rename rewrites every reader's text (`wf["old"]`, a column picked after it, `row["old"]`) and keeps each reader, and theirs, `completed`; nothing re-runs (D46) | `test_rename_readers.py` |
+| **A1** (M6): sections through messages and the 2.0 file | `SetSection {name, first, last}` (ids), `RemoveSection {name}`, `RenameSection {name, new}`, each on a version; `RunSection {name}` (synchronous, `Done.statuses` every member's); `SnapshotOf.sections` `[{name, steps, status, why, needs_run}]`; the D71 file's `sections: {name: [step names]}`, read by `examples.from_saved` | `test_section_messages.py` |
+| the agent: check a whole proposal | `CheckProposal {steps: [{name, text}], remove: [ids]}` → `CheckedProposal {order, steps, problems, ok}`; Python `w.check_proposal(steps, remove)`; the app's final order; CP1–CP5, CP5 a removal leaving a reader; nothing recorded | `test_check_proposal.py` |
+| **M11**: cell types and summaries | `CellOf.cell_type`, `.summary`; `Sheet.summaries` `[{row, column, cell_type, summary}]` (rows unchanged); `Kernel(cell_types=[CellType(name, matches, summary)])` ahead of `image`, `chart`, `table`, `json`, `text`; the app's own texts (all 1,172 example cells agree). **Core's `chart` is the app's `plotly`** | `test_cell_summaries.py` |
+| **M10**: a store on disk (D74) | `Kernel(folder=…)`: each output written as it lands, the workflow after every change, in the background (`k.flush()` waits; Python's exit does); `Kernel.open(folder, tools=…)` carries on, nothing re-run; big cells (every image and chart, any keepable value over `inline`, 1 MB) in `media/` as `Stored` handles, read when a call needs them; a step keeps its current run and its latest `undo_limit` runs | `test_kept_on_disk.py`, `test_big_cells.py`, `test_old_runs.py` |
+
+**For the app to wire** (none needs core to change; in this order):
+
+1. **A folder per 2.0 workflow (M10, 138 B2).** Open a 2.0 workflow's kernel
+   with `Kernel(…, folder=<the workflow's folder>)` the first time, and with
+   `Kernel.open(folder, tools=…, resources=…, loaded=…)` after (138 B2:
+   `<workflow>.simple-steps/` beside its file). Call `k.flush()` when a
+   workflow is put away and when the server stops; `kernels._V2` then holds
+   nothing core doesn't. `Kernel(folder=…)` on a folder that holds a
+   workflow is refused, saying to open it.
+2. **Sections on open (A1).** `core2.open_workflow` sends one `SetSection`
+   per entry of the file's `sections`; the section menu reads
+   `SnapshotOf.sections` and sends the four section messages; a section's
+   run is `RunSection`.
+3. **Send a rename alone (A2).** `RenameStep` rewrites the readers; the app
+   no longer re-sends their text, and the grid shows no re-run.
+4. **The agent's check (CheckProposal).** `agent/proposals.check_proposal`
+   becomes one `CheckProposal`; its problems come back as `CheckedProposal.problems`
+   and each step's `status`.
+5. **The grid's summaries (M11).** Read `Sheet.summaries` / `CellOf.summary`
+   instead of `cell_types.py`'s for a 2.0 workflow; map `chart` to the
+   Plotly viewer. `cell_types.py` keeps drawing (thumbnails, full views).
+
 ## What changed since the app wrote this
 
 The asks were written against app-surface.md at `8c56cef`. Since then the
