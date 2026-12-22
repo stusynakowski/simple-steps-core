@@ -66,7 +66,10 @@ def test_no_step_given_is_a_source():
     assert to_text(o.expression) == 'make[mod.calls.once(), mod.output.unnest(into="table")]()'
 
 
-def test_a_fold_is_refused_naming_the_fix():
+def test_a_fold_opens_as_a_fold_saying_why():
+    """D73 (owner, 2026-12-21): auto on a tool whose first parameter is the
+    value so far opens as a fold (was refused, RP0, until folds were built)."""
     o = open_(Tool.of(fold)[mod.auto()](Pick("p", columns="temp")), SCHEMAS, "s")
-    assert o.expression is None and o.problems[0].condition == "RP0"
-    assert "collapse" in o.problems[0].fix
+    assert o.expression is not None and not o.problems
+    assert [m.word for m in o.expression.of_class("calls")] == ["fold"]
+    assert any("auto: fold" in s for s in o.said)

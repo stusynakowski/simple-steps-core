@@ -325,6 +325,7 @@ class _Runner:
                  previous=None, memo=None):
         self.previous = previous
         self.memo_in, self.memo_out = dict(memo or {}), {}
+        self.fold = getattr(planner, "fold", None)   # D73: (initial, acc's name), or None
         self.e, self.inputs, self.step, self.plan, self.p = e, inputs, step, pl, planner
         self.resources, self.on_event, self.cancel, self.table_id = resources, on_event, cancel, table_id
         self.calls_kind = planner.calls
@@ -457,6 +458,9 @@ class _Runner:
             kwargs, blocked = self.arguments(unit, members, table, rows)
             if blocked is not None:
                 outcome = _Outcome(None, blocked)
+            elif self.fold is not None:                # D73: row by row, carrying acc
+                outcome, made = self.folded(kwargs)
+                calls += made
             else:
                 key = _memo_key(kwargs)
                 if key is not None and key in self.memo_in:     # D58: the same arguments: reused
@@ -479,6 +483,36 @@ class _Runner:
         output, problems = self.land(table, rows, units, outcomes)
         return Run(output, self.plan, problems, tuple(self.warnings), cancelled, calls,
                    {} if cancelled else self.memo_out)
+
+    def folded(self, kwargs: dict) -> tuple["_Outcome", int]:
+        """A fold's unit (D73): the tool called once per row, in order, its
+        first parameter the value so far (``initial`` at the first row), the
+        other arguments that row's; the last value is the unit's. Each call
+        goes through ``call`` (retry, default, catch) and the memo (D58: the
+        value so far is an argument, so an unchanged prefix isn't called
+        again). A call that fails ends the unit, saying which row."""
+        initial, acc_name = self.fold
+        lists = {k: (list(v) if isinstance(v, (list, tuple)) or hasattr(v, "tolist") else None)
+                 for k, v in kwargs.items()}
+        nested = [k for k, v in lists.items() if v is not None]
+        length = len(lists[nested[0]]) if nested else 0
+        acc, made = initial, 0
+        for i in range(length):
+            row = {k: (lists[k][i] if k in nested else v) for k, v in kwargs.items()}
+            args = {acc_name: acc, **row}
+            key = _memo_key(args)
+            if key is not None and key in self.memo_in:
+                outcome = self.memo_in[key]
+            else:
+                outcome = self.call(args)
+                made += 1
+            if key is not None and outcome.state is None:
+                self.memo_out[key] = outcome
+            if outcome.state is not None and outcome.state.state != "known":
+                why = outcome.state.reason
+                return _Outcome(None, CellState(outcome.state.state, f"at row {i}: {why}")), made
+            acc = outcome.value
+        return _Outcome(acc, None), made
 
     def matching(self, step: str, src: Table) -> dict[int, int]:
         """Each row of the call's rows, the same row of *step* (relate)."""

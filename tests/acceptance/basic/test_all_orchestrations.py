@@ -104,16 +104,16 @@ def test_text_and_saved_and_loaded_are_the_same(python, tmp_path):
             loaded.workflow[n].data.sheet), n
 
 
-def test_the_fold_is_the_sum_methods_and_auto_refuses_it(python):
+def test_the_fold_is_the_sum_methods_and_auto_folds_it(python):
     readings = pd.DataFrame({"city": ["SF", "NYC", "SF", "LA"], "n": [1, 2, 3, 2]})
     per_city = python.workflow["per_city"].data.sheet
     assert dict(zip(per_city["bucket"], per_city["per_city"])) == readings.groupby("city")["n"].sum().to_dict()
     assert python.workflow["sum_n"].data.sheet["sum_n"].tolist() == [readings["n"].sum()]
     k = Kernel(tools=VERB_TOOLS + [T.add_n])
     k.workflow["readings"] = readings
-    k.workflow["auto_collapse"] = 'add_n[mod.auto()](wf["readings"])'   # refused: kept, invalid (D52)
-    st = k.workflow["auto_collapse"].status
-    assert st == "invalid" and re.search("RP0.*accumulator", str(st.problems[0]))
+    k.workflow["auto_collapse"] = 'add_n[mod.auto()](wf["readings"])'   # a fold (D73)
+    k.workflow["auto_collapse"].run()
+    assert k.workflow["auto_collapse"].data.sheet["auto_collapse"].tolist() == [readings["n"].sum()]
 
 
 def test_each_step_means_what_the_app_s_formula_meant(python):

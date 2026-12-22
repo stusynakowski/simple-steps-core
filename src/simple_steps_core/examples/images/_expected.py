@@ -157,4 +157,9 @@ EXPECTED: dict = {'images': {'files': {'status': 'completed',
                                   'shape': [32, 32, 3],
                                   'dtype': 'uint8',
                                   'sha1': '5df158282cc5'}]]},
-            'strip': {'status': 'invalid', 'columns': [], 'rows': []}}}
+            'strip': {'status': 'completed',
+                      'columns': ['strip'],
+                      'rows': [[{'kind': 'array',
+                                 'shape': [32, 160, 3],
+                                 'dtype': 'uint8',
+                                 'sha1': '4d69008c25f0'}]]}}}

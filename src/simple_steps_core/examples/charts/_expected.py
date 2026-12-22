@@ -56,4 +56,10 @@ EXPECTED: dict = {'rich-cells': {'readings': {'status': 'completed',
                         'big': {'status': 'completed',
                                 'columns': ['city', 'n'],
                                 'rows': [['NYC', 4], ['LA', 2], ['Austin', 5], ['Denver', 3]]},
-                        'chart': {'status': 'invalid', 'columns': [], 'rows': []}}}
+                        'chart': {'status': 'completed',
+                                  'columns': ['chart'],
+                                  'rows': [[{'kind': 'figure',
+                                             'data': [{'x': ['NYC', 'LA', 'Austin', 'Denver'],
+                                                       'y': [4, 2, 5, 3],
+                                                       'type': 'bar'}],
+                                             'layout': {'title': {'text': 'Readings above one'}}}]]}}}

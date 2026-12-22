@@ -41,7 +41,8 @@ from .types import Schema
 
 #: The shorthands, each a verb: its settings. HOW says how a tool is called
 #: (one per call); WRAPS add to it (any number); TABLE verbs take a pick.
-HOW = {"map": (), "filter": (), "expand": ("keep",), "collapse": ("by",), "assign": (),
+HOW = {"map": (), "filter": (), "expand": ("keep",), "collapse": ("by", "initial"), "assign": (),
+       "fold": ("initial", "by"),               # D73: f(acc, …) row by row, carrying acc
        "sweep": None, "pipe": (), "source": (),
        # owner, 2026-12-01: "yes"
        "transform": ("by",), "rolling": ("n", "by"), "expanding": ("by",), "auto": ()}
@@ -387,6 +388,18 @@ def open_(w: Any, schemas: Mapping[str, Schema], step: str) -> Opened:
         verb = _auto(w, said, problems)
         if verb is None:
             return Opened(None, tuple(said), tuple(problems))
+    first = w.tool.parameters[0].name if w.tool.parameters else None
+    if verb is not None and verb.name == "collapse":
+        if first in ACCUMULATOR_NAMES:                       # D73: a fold, said
+            said.append(f"collapse: a fold, as {w.tool.name}'s first parameter, {first!r}, names "
+                        f"the value so far (D73)")
+            verb = Verb("fold", verb.args)
+        elif verb.arg("initial") is not None:
+            problems.append(Problem("RP0", f"collapse(initial=…) is a fold, and {w.tool.name}'s first "
+                                           f"parameter, {first!r}, isn't the value so far",
+                                    "a fold's tool is f(acc, …); for a tool taking a list, leave "
+                                    "initial= out"))
+            return Opened(None, tuple(said), tuple(problems))
     if verb is not None and verb.name == "sweep":
         w = _sweep_values(verb, w)
     if verb is not None and verb.name == "pipe" and w.positional and w.tool.parameters:
@@ -395,7 +408,8 @@ def open_(w: Any, schemas: Mapping[str, Schema], step: str) -> Opened:
         w = Written(w.tool, w.parts, (), ((first, w.positional[0]), *w.keywords))
     packs: dict[str, Any] = {}
     flags: dict[str, bool] = {}
-    bindings = _bind(w, schemas, said, problems, packs, flags)
+    skip = {first} if verb is not None and verb.name == "fold" and first is not None else set()
+    bindings = _bind(w, schemas, said, problems, packs, flags, skip)
     computed = {n: c for n, c in packs.items() if isinstance(c, Computed)}
     packs = {n: c for n, c in packs.items() if isinstance(c, Packed)}
     steps, lookups = _computed_steps(computed, bindings, step, said, problems)
@@ -448,7 +462,6 @@ def _auto(w: Written, said: list, problems: list) -> Verb | None:
     tool = w.tool
     params = [p for p in tool.parameters]
     given = {k for k, _ in w.keywords}
-    needed = [p.name for p in params if p.required and p.name not in given]
     if not any(isinstance(v, Pick) for v in (*w.positional, *(v for _, v in w.keywords))):
         said.append("auto: source, as it reads no step")
         return Verb("source")
@@ -456,10 +469,10 @@ def _auto(w: Written, said: list, problems: list) -> Verb | None:
     if first is not None and first.name not in given and first.type is pd.DataFrame:
         said.append(f"auto: pipe, as {first.name!r} is a DataFrame: the tool gets the whole table")
         return Verb("pipe")
-    if len(needed) >= 2 and needed[0] in ACCUMULATOR_NAMES:
-        problems.append(Problem("RP0", f"auto: {needed[0]!r} names an accumulator, a fold, which "
-                                       f"comes later", "write mod.collapse(…) with a tool taking a list"))
-        return None
+    if params and params[0].name in ACCUMULATOR_NAMES and params[0].name not in given:
+        said.append(f"auto: fold, as its first parameter, {params[0].name!r}, names the value so far "
+                    f"(D73): one call per row, in order")
+        return Verb("fold")
     returns = tool.returns
     origin = typing.get_origin(returns) or returns
     if returns is bool:
@@ -530,9 +543,10 @@ def _value_text(value: Any) -> str:
 
 
 def _bind(w: Written, schemas: Mapping[str, Schema], said: list, problems: list,
-          packs: dict | None = None, flags: dict | None = None) -> dict[str, Any]:
+          packs: dict | None = None, flags: dict | None = None,
+          skip: set | frozenset = frozenset()) -> dict[str, Any]:
     tool = w.tool
-    params = list(tool.parameters)
+    params = [p for p in tool.parameters if p.name not in skip]     # a fold's acc is its own
     bound: dict[str, Any] = {}
     packs = {} if packs is None else packs
 
@@ -687,6 +701,21 @@ def _verb(verb: Verb | None, tool: Tool, bindings: dict, schemas: Mapping[str, S
             said.append(f"by ← {_shown(by)}, the step the arguments come from")
         mods = [mod.input.nest(n, over="group") for n, s in bindings.items() if isinstance(s, Pick)]
         return mods + [mod.calls.each_group(by=by), mod.output.place("new_row")], bindings
+    if verb.name == "fold":                                       # D73: row by row, carrying acc
+        by = verb.arg("by")
+        picks = [s for s in bindings.values() if isinstance(s, Pick)]
+        if by is None:
+            mods = [mod.input.nest(n, over="all") for n, s in bindings.items() if isinstance(s, Pick)]
+            return mods + [mod.calls.fold(initial=verb.arg("initial"))], bindings
+        if not picks:
+            problems.append(Problem("RP2", "fold(by=…) groups rows, and no argument gives them"))
+            return None
+        if isinstance(by, str):
+            by = Pick(picks[0].step, picks[0].rows, by)
+            said.append(f"by ← {_shown(by)}, the step the arguments come from")
+        mods = [mod.input.nest(n, over="group") for n, s in bindings.items() if isinstance(s, Pick)]
+        return mods + [mod.calls.fold(initial=verb.arg("initial"), by=by),
+                       mod.output.place("new_row")], bindings
     if verb.name in ("transform", "rolling", "expanding"):      # each row, beside it, over a scope
         from .components import Group, Window
         picks = [s for s in bindings.values() if isinstance(s, Pick)]
@@ -845,11 +874,10 @@ def read(text: str, tools: Any = ()) -> Any:
     property: ``read(text) == eval(text)`` with core's names in scope, or
     both refuse. *tools*: the catalog's tools, by name."""
     import ast
-    from .text import TextError, _catalog
+    from .text import NotPython, _catalog
     try:
         tree = ast.parse(text.strip(), mode="eval")
     except SyntaxError as e:
-        from .text import NotPython
         raise NotPython(f"not Python: {e.msg}", (e.offset or 1) - 1) from None
     return _SurfaceReader(_catalog(tools)).statement(tree.body)
 

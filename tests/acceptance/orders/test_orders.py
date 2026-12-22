@@ -93,12 +93,18 @@ def test_saved_and_loaded_the_same(ran, tmp_path):
         assert check(w[step].data.sheet) is True, step
 
 
-def test_the_reducer_waits_for_folds():
+def test_the_app_s_fold_gives_the_same_revenue_as_the_sum():
+    """The app's per_city, sum_totals(acc, total) folded per city with
+    collapse(by=, initial=0), is a fold now (D73): the same revenue as the
+    reference workflow's sum."""
     k = Kernel(Catalog(tools=TOOLS))
     k.workflow["orders"] = SAVED["steps"][0]["expression"]
-    k.workflow["per_city"] = 'sum_totals[mod.collapse(by="city", initial=0)](wf["orders"])'
-    st = k.workflow["per_city"].status                       # refused: kept, invalid (D52)
-    assert st == "invalid" and "collapse takes by, not 'initial'" in str(st.problems[0])
+    k.workflow["totals"] = 'line_total[mod.map(), mod.name("total")](wf["orders"])'
+    k.workflow["with_totals"] = 'zip_(wf["orders"], wf["totals"])'
+    k.workflow["per_city"] = 'sum_totals[mod.collapse(by="city", initial=0)](wf["with_totals"])'
+    k.workflow.run()
+    assert k.workflow["per_city"].status == "completed"
+    assert sorted(k.workflow["per_city"].data.sheet["per_city"]) == CITY_REVENUE
 
 
 #: from the app's runme.py: what a model writes, and what the check must say

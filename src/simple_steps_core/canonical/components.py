@@ -53,6 +53,7 @@ WORDS: typing.Mapping[str, typing.Mapping[str, tuple[str, ...]]] = MappingProxyT
         "each_group": ("by",),
         "each_combination": ("of",),
         "each_column": (),
+        "fold": ("initial", "by"),                  # D73: one call per row, carrying acc
     }),
     "run": MappingProxyType({
         "time_limit": ("seconds", "minutes", "per"),

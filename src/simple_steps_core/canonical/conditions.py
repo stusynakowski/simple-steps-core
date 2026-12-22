@@ -70,7 +70,7 @@ def _calls(e: Expression, out: list) -> str | None:
         out.append(Problem("RF1", "no call modifier: how many calls is never left out "
                                   "of the canonical form",
                            "write one: mod.calls.once(), each_row(), each_group(by=…), "
-                           "each_combination() or each_column()"))
+                           "each_combination(), each_column() or fold(initial=…)"))
         return None
     if len(written) > 1:
         out.append(Problem("RF1", "more than one call modifier: "
@@ -85,6 +85,17 @@ def _calls(e: Expression, out: list) -> str | None:
     if call.word == "each_group" and not isinstance(by, Pick):
         out.append(Problem("RF2", "each_group needs its key, by= a pick of the column",
                            'mod.calls.each_group(by=wf["p"]["ward"])'))
+    if call.word == "fold":                        # D73: checked as the shape it has
+        if by is not None and not isinstance(by, Pick):
+            out.append(Problem("RF2", "a fold's by= is a pick of the column",
+                               'mod.calls.fold(initial=0, by=wf["p"]["ward"])'))
+        params = list(e.tool.parameters) if _knows_signature(e.tool) else []
+        if _knows_signature(e.tool) and (not params or params[0].name in {n for n, _ in e.bindings}):
+            out.append(Problem("RF2", f"a fold gives its tool's first parameter the value so far; "
+                                      f"{e.tool.name}'s first parameter is "
+                                      f"{params[0].name + ', bound' if params else 'missing'}",
+                               "a fold's tool is f(acc, …): acc first, never bound"))
+        return "each_group" if by is not None else "once"
     return call.word
 
 
@@ -97,9 +108,13 @@ def _bindings(e: Expression, out: list, calls: str | None = None) -> None:
     bound = {n for n, _ in e.bindings}
     spreads = {m.arg("param") for m in e.of_class("input") if m.word in ("as_keywords", "as_positions")
                and isinstance(m.arg("param"), str)}                     # else RF5 refuses it
-    for p in tool.parameters:
+    calls_written = e.of_class("calls")
+    folding = bool(calls_written) and calls_written[0].word == "fold"
+    for i, p in enumerate(tool.parameters):
         if spreads:
             break                 # a spread may give any parameter: checked when each call is made
+        if folding and i == 0:
+            continue                              # a fold's own: the value so far (D73)
         if calls == "each_column" and p.name == "column":
             continue                              # core gives it the column's name (PC1)
         if p.required and p.name not in bound:

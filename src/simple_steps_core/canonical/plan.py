@@ -60,10 +60,32 @@ def planned(expression: Expression, inputs: Mapping[str, Schema], step: str
     problems = list(check(expression))
     if problems:
         return Plan(None, tuple(problems)), None
+    calls = expression.of_class("calls")
+    if calls and calls[0].word == "fold" and (expression.tool.core or not expression.tool.parameters):
+        return Plan(None, (Problem("RF2", f"a fold calls a tool f(acc, …), the value so far first; "
+                                          f"{expression.tool.name} isn't one",
+                                   "fold a tool of yours whose first parameter is acc"),)), None
+    expression, fold = _fold_as_shape(expression)
     expression, by_read = _key_read(expression)
     planner = _Planner(expression, inputs, step)
     planner.by_read = by_read
+    planner.fold = fold
     return planner.run(), planner
+
+
+def _fold_as_shape(e: Expression) -> tuple[Expression, tuple | None]:
+    """D73: ``calls.fold(initial=…, by=…)`` planned and landed as the shape
+    it has, ``each_group(by=…)`` or ``once()``; ``(initial, acc's name)``
+    kept for the run, which calls the tool row by row within each unit."""
+    from .components import Modifier
+    calls = e.of_class("calls")
+    if not (calls and calls[0].word == "fold"):
+        return e, None
+    by = calls[0].arg("by")
+    shaped = (Modifier("calls", "each_group", (("by", by),)) if by is not None
+              else Modifier("calls", "once", ()))
+    mods = tuple(shaped if m is calls[0] else m for m in e.modifiers)
+    return Expression(e.tool, mods, e.bindings), (calls[0].arg("initial"), e.tool.parameters[0].name)
 
 
 def _key_read(e: Expression) -> tuple[Expression, str | None]:

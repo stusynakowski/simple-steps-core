@@ -47,8 +47,8 @@ FEATURES: dict[str, Feature] = {f.name: f for f in (
     Feature("lazy runs", "a changed cell makes only the cells that read it stale, and only "
             "those are computed again; [-1] is the last row now",
             "D51, D58, D60", "2.0.0a1 (D69)", built=True),
-    Feature("folds", "a reducer that carries an accumulator: f(acc, row…)",
-            "D65", "with lazy runs"),
+    Feature("folds", "a fold: f(acc, row…) called once per row, in order, acc the value so far "
+            "(mod.fold(initial=, by=))", "D65, D73", "2.0.0a1 (D69)", built=True),
     Feature("set one cell", "change one cell where you see it, one line (its name is the "
             "owner's to choose)", "scripts/capabilities.py; proposed 2026-12-15",
             "with lazy runs, once named"),
