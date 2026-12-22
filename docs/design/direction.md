@@ -31,7 +31,8 @@ branch at the same time: commit only your own files there, never `git stash`.
 | A1: sections by message (owner, 2026-12-22): `SetSection {name, first, last}` (ids; a name again replaces it), `RemoveSection`, `RenameSection`, `RunSection {name}` (synchronous, every member's status); `SnapshotOf.sections` (`{name, steps, status, why, needs_run}`); the D71 file's `sections: {name: [step names]}`, read back by `examples.from_saved` | built |
 | Check a whole proposal (owner, 2026-12-22): `w.check_proposal(steps, remove)`, `CheckProposal {steps: [{name, text}], remove: [ids]}` → `CheckedProposal {order, steps, problems, ok}`; the app's final order (a step that exists changes in place, a new one after the step listed before it); each read in that order; a removal leaving a reader said (CP5), with CP1–CP4 (a name twice, not a name, changed and removed, no such step); nothing recorded, nothing runs | built |
 | Cell summaries (M11; owner, 2026-12-22: name and summary in core, the app keeps drawing; new fields, nothing changes shape): `canonical/cell_types.py`, `CellType(name, matches, summary)`, `Kernel(cell_types=[…])` ahead of the built-ins `image`, `chart`, `table`, `json`, `text`; the app's own texts (all 1,172 cells of the 20 examples agree with its `cell_types.py`; its `plotly` is core's `chart`); `Cell.cell_type`/`.summary` (known cells), `CellOf.cell_type`/`.summary`, `Sheet.summaries` `[{row, column, cell_type, summary}]` | built |
-| **Next** | set one cell where you see it (its name is the owner's: the last capability ✗); then §0's list below |
+| Tag `2.0.0a2` (2026-12-22): the four above, contract `2.0.0a2` | **tagged `v2.0.0a2`** |
+| **Next** | storage on disk (phase 7, 016 M10): when and how core writes on its own, the owner's call; set one cell (its name is the owner's); then §0's list below |
 
 
 **The Python API is complete: `scripts/reference_probe.py` reads 54 ✓ of 54.**
