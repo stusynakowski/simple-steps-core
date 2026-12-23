@@ -212,7 +212,7 @@ def _():
 @can("app", "the messages' JSON Schema, generated, with the contract version the app pins")
 def _():
     from simple_steps_core.messages import CONTRACT, schema
-    return schema()["contract"] == CONTRACT == "2.0.0a4"
+    return schema()["contract"] == CONTRACT == "2.0.0a5"
 
 
 @can("app", "one message interface for the app: k.handle(message) (phase 6, 2.0.0a1)")

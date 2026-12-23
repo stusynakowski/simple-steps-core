@@ -1,10 +1,10 @@
 # Spec sheet: what simple-steps-core 2.0 does
 
-*As of 2026-12-22, `core-handover` (2.0.0a4, and D80).
+*As of 2026-12-23, `core-handover` (2.0.0a5).
 Every ✓ was run; · is decided and planned; — is not planned yet. The
 checks that keep this true: `scripts/reference_probe.py` (54 names),
-`scripts/capabilities.py` (19), `scripts/model_check.py` (42 claims),
-`scripts/examples.py` (every example and scenario), 2329 tests.*
+`scripts/capabilities.py` (20), `scripts/model_check.py` (42 claims),
+`scripts/examples.py` (every example and scenario), 2338 tests.*
 
 The model in one breath: a **kernel** holds one **workflow** of named,
 ordered **steps**. A step is **data** (values you typed or loaded) or

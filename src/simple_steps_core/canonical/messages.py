@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 #: the contract the app pins (interface.md UI8)
-CONTRACT = "2.0.0a4"
+CONTRACT = "2.0.0a5"
 
 
 class MessageError(ValueError):

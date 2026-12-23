@@ -7,7 +7,9 @@ its first alpha tagged `v2.0.0a1` (2026-12-21), the second `v2.0.0a2`
 cell summaries), the third `v2.0.0a3` (2026-12-22: storage on disk, D74;
 set one cell, D75; the contract the app pins), the fourth `v2.0.0a4`
 (2026-12-22: reload and restart, D76; re-run only the failed cells, D77; no
-silent errors, D78; a Series is a column and `cell()`, D79).
+silent errors, D78; a Series is a column and `cell()`, D79), the fifth
+`v2.0.0a5` (2026-12-23: one undo as Ctrl-Z, `Undo` with no step, D80;
+pasted rows by name).
 
 **Read [docs/design/direction.md](docs/design/direction.md) first.** It is the
 one page: what we're building, the commitments, how we work, the gate
