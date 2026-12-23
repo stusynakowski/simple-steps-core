@@ -1,6 +1,6 @@
 # Spec sheet: what simple-steps-core 2.0 does
 
-*As of 2026-12-22, `core-handover` after `77c716e` (2.0.0a3 + D77–D79).
+*As of 2026-12-22, `core-handover` (2.0.0a4, and D80).
 Every ✓ was run; · is decided and planned; — is not planned yet. The
 checks that keep this true: `scripts/reference_probe.py` (54 names),
 `scripts/capabilities.py` (19), `scripts/model_check.py` (42 claims),
@@ -106,8 +106,10 @@ a computed cell refused, naming the fix; a value its column's type can't hold
 refused plainly, D75, D78) · `w.edit(name, lambda t: …)` (insert, delete,
 reorder rows; add, drop, rename columns; ids kept) · `w.insert`, `w.move`,
 `w.rename` (readers rewritten, nothing re-run, D46), `w.remove` (refused while
-read, `force=True`) · `undo` / `redo` per step and per workflow (`undo_limit`,
-D49) · notes on steps and the workflow · sections: `w.section(name, first=,
+read, `force=True`) · **`k.undo()` / `k.redo()`: the last thing done anywhere, as Ctrl-Z**
+(a cell, a run, a step added; one message or call is one undo, D80); `undo` /
+`redo` per step and the workflow's own (`undo_limit`, D49, D57) · pasted
+rows line up by column name · notes on steps and the workflow · sections: `w.section(name, first=,
 last=)`, `unsection`, `rename_section`.
 
 ## 6. Resources
@@ -138,7 +140,7 @@ reader said (CP1–CP5).
 `Refused`); a generated JSON Schema; the contract version the app pins.
 
 - **Read:** `Snapshot`, `GetStatus`, `GetSheet`, `GetCell`, `Describe`, `Check`, `CheckProposal`
-- **Change:** `SetExpression`, `AddStep`, `RemoveStep`, `RenameStep`, `MoveStep`, `SetCell`, `SetNotes`, `DefineResource`, `Undo`, `Redo`
+- **Change:** `SetExpression`, `AddStep`, `RemoveStep`, `RenameStep`, `MoveStep`, `SetCell`, `SetNotes`, `DefineResource`, `Undo`, `Redo` (no step: the last thing done anywhere; `only: "workflow"`: the workflow's own)
 - **Run:** `Run {target, only}`, `Refresh`, `Clear`, `Restart`, `RunSection`
 - **Sections:** `SetSection`, `RemoveSection`, `RenameSection`
 - **Replies:** `Done`, `Refused`, `StatusOf`, `SnapshotOf`, `Sheet`, `CellOf`, `Description`, `Checked`, `CheckedProposal`
@@ -157,4 +159,3 @@ through the app.
 | · | lazy runs remembering calls across a reload; byte budgets (MQ1–MQ7) | after the MVP |
 | · | each step owning its history; values by id (pieces 9–10) | after the MVP |
 | · | the old engine leaves; `2.0.0` | phases 8–9 |
-| — | undo with nothing left says so (provisional) | next pass |

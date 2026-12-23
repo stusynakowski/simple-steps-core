@@ -143,6 +143,17 @@ def _():
     return w["p"].data.sheet["temp"].tolist() == [10.0, 30.0, 20.0] and w["f"].status == "stale"
 
 
+@can("change", "undo the last thing done anywhere, as Ctrl-Z: k.undo() / k.redo(), Undo with no step (D80)")
+def _():
+    k, w = session()
+    w["p"][1]["temp"] = 30.0
+    w.run()
+    k.undo(), k.undo()                                   # the run, then the cell
+    back = w["p"].data.sheet["temp"].tolist() == [10.0, 95.0, 20.0]
+    k.redo()
+    return back and w["p"].data.sheet["temp"].tolist()[1] == 30.0 and w.steps == ("p", "f")
+
+
 # ── what the agent asks (the agent lives in the app; owner, 2026-12-21) ─────
 @can("agent", "the tools, each with its summary, doc and parameters: k.catalog.describe()['tools']")
 def _():

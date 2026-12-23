@@ -155,15 +155,22 @@ class DefineResource(Message):
 
 @dataclass(frozen=True)
 class Undo(Message):
-    """Undo step *step*'s latest change (D44), or the workflow's when None (D57)."""
+    """Undo step *step*'s latest change (D44); with no step, the last thing
+    done anywhere, as Ctrl-Z (``k.undo()``, owner 2026-12-22); *only*
+    ``"workflow"``: the workflow's own latest action (D57)."""
     version: int
     step: str | None = None
+    only: str | None = None
 
 
 @dataclass(frozen=True)
 class Redo(Message):
+    """Redo step *step*'s latest undone change; with no step, what the last
+    Undo with no step took back (``k.redo()``); *only* ``"workflow"``: the
+    workflow's own (D57)."""
     version: int
     step: str | None = None
+    only: str | None = None
 
 
 @dataclass(frozen=True)

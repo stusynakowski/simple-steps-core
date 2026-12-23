@@ -24,18 +24,28 @@ class Chain:
 
     def __init__(self) -> None:
         self._changes: list[Any] = []
+        self._stamps: list[int] = []                 # the action each change was part of (k.undo)
         self._undone = 0
 
-    def add(self, change: Any, limit: int) -> bool:
-        """*change* kept as the latest; whether the oldest fell off."""
+    def add(self, change: Any, limit: int, stamp: int = 0) -> bool:
+        """*change* kept as the latest, part of action *stamp*; whether the
+        oldest fell off."""
         if self._undone:
             del self._changes[len(self._changes) - self._undone:]
+            del self._stamps[len(self._stamps) - self._undone:]
             self._undone = 0
         self._changes.append(change)
+        self._stamps.append(stamp)
         if len(self._changes) <= limit:
             return False
         del self._changes[:len(self._changes) - limit]
+        del self._stamps[:len(self._stamps) - limit]
         return True
+
+    def top(self) -> int | None:
+        """The action of the latest change not yet undone; None if none."""
+        i = len(self._changes) - 1 - self._undone
+        return self._stamps[i] if i >= 0 else None
 
     def undo(self, apply: Callable[[Any], bool]) -> bool:
         """The latest change not yet undone, given to *apply*; counted
@@ -59,7 +69,7 @@ class Chain:
 
     def copy(self) -> "Chain":
         out = Chain()
-        out._changes, out._undone = list(self._changes), self._undone
+        out._changes, out._stamps, out._undone = list(self._changes), list(self._stamps), self._undone
         return out
 
     def __iter__(self):

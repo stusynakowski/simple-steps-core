@@ -92,12 +92,13 @@ class Step(Pick):
         output is kept already); its status after. ``only="failed"``: its
         failed cells, caught or blocked ones too, called again, every other
         cell kept; nothing if it has none (plan.md piece 10)."""
-        if only is None:
-            self.of.kernel._run(self.step)
-        elif only == "failed":
-            self.of.kernel._run_failed(self.step)
-        else:
+        if only not in (None, "failed"):
             raise ValueError(f'run(only=…) takes "failed", not {only!r}')
+        with self.of.kernel._writes_held():              # one action, what it reads too (k.undo)
+            if only is None:
+                self.of.kernel._run(self.step)
+            else:
+                self.of.kernel._run_failed(self.step)
         return self.status
 
     def clear(self) -> Any:
@@ -105,7 +106,8 @@ class Step(Pick):
         running it; run nothing. It is staged again, its readers stale; undo
         shows what it hid (D44). The whole step's, whatever the selection.
         Its status after."""
-        self.of.kernel._clear(self.step)
+        with self.of.kernel._writes_held():
+            self.of.kernel._clear(self.step)
         return self.status
 
     def refresh(self) -> Any:
@@ -113,7 +115,8 @@ class Step(Pick):
         in its recipe changed (a source whose world changed: a database, an
         API, a file replaced in place; a tool that isn't deterministic).
         Its status after."""
-        self.of.kernel._refresh(self.step)
+        with self.of.kernel._writes_held():
+            self.of.kernel._refresh(self.step)
         return self.status
 
     def undo(self) -> Any:

@@ -328,6 +328,8 @@ class Kernel:
     def _writes_held(self) -> Any:
         """Changes inside are written once, at the end (a message, a run)."""
         self._held += 1
+        if self._held == 1:
+            self._action = None                          # one action: its changes share a stamp
         try:
             yield
         finally:
@@ -627,6 +629,7 @@ class Kernel:
         for identity in {r.identity for r in self.store.all()}:
             self.store.drop(identity)
         self._memo, self._hidden, self._chains = {}, {}, {}
+        self._redo_actions = []
         self._refused, self._plans, self._hashes = {}, {}, {}
         self._live, self._failed = {}, {}
         self.workflow._record("restart", "", "k.restart()")
@@ -1077,7 +1080,7 @@ class Kernel:
         sheet rested on before and after; a new change ends any redo."""
         identity = self._steps[name].identity
         chain = self._chains.setdefault(identity, Chain())
-        if chain.add((kind, before, self._sheet(name)), self.undo_limit):
+        if chain.add((kind, before, self._sheet(name)), self.undo_limit, self._stamp()):
             self._forget_unreachable(identity)
 
     def _forget_unreachable(self, identity: str) -> None:
@@ -1102,6 +1105,64 @@ class Kernel:
         later = {r.serial for r in self.store.all() if r.serial > upto}
         self._hidden[step.identity] = set(hidden) | later
         self.workflow._tell(name)
+
+    def _stamp(self) -> int:
+        """The action a change is part of: one per message, run or Python
+        call (everything inside one ``_writes_held``); a new one ends what
+        ``k.redo()`` could do again."""
+        if self._held and getattr(self, "_action", None) is not None:
+            return self._action
+        self._stamps_made = getattr(self, "_stamps_made", 0) + 1
+        self._redo_actions = []
+        if self._held:
+            self._action = self._stamps_made
+        return self._stamps_made
+
+    def _chains_now(self) -> list[tuple[str | None, Any]]:
+        """Every undo chain of a step that exists, and the workflow's (None)."""
+        here = {s.identity: n for n, s in self._steps.items()}
+        return [(None, self.workflow._chain)] + [(here[i], c) for i, c in self._chains.items() if i in here]
+
+    def undo(self) -> bool:
+        """The last thing done, anywhere, taken back, as a spreadsheet's
+        Ctrl-Z (owner, 2026-12-22): a cell typed, a run, a step added or
+        renamed; everything one message or call did, together. Nothing,
+        quietly, when there is none (D56). ``f.undo()`` and ``w.undo()``
+        stay as they are (D57). Whether it did."""
+        tops = [c.top() for _, c in self._chains_now()]
+        latest = max((t for t in tops if t is not None), default=None)
+        if latest is None:
+            return False
+        done: list = []
+        with self._writes_held():
+            self._action = -1                            # undoing records no new action
+            for name, chain in sorted(self._chains_now(), key=lambda nc: nc[0] is None):
+                while chain.top() == latest:            # the steps' first, then the workflow's
+                    ok = self.workflow._undo_one() if name is None else self._undo(name)
+                    if not ok:
+                        break
+                    done.append(name if name is None else self._steps[name].identity)
+        if done:
+            self._redo_actions = getattr(self, "_redo_actions", []) + [done]
+        return bool(done)
+
+    def redo(self) -> bool:
+        """What ``k.undo()`` took back last, done again, until a new change;
+        nothing, quietly, when there is none. Whether it did."""
+        actions = getattr(self, "_redo_actions", [])
+        if not actions:
+            return False
+        done = actions.pop()
+        here = {s.identity: n for n, s in self._steps.items()}
+        with self._writes_held():
+            self._action = -1
+            for target in reversed(done):
+                if target is None:
+                    self.workflow._redo_one()
+                elif target in here:
+                    self._redo(here[target])
+        self._redo_actions = actions
+        return True
 
     def _undo(self, name: str) -> bool:
         """Step *name*'s sheet as it was before its latest change not yet

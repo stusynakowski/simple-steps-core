@@ -240,8 +240,10 @@ def _define_resource(kernel: Any, message: DefineResource) -> Done:
 
 
 def _undo(kernel: Any, message: Undo) -> Done:
+    if message.only not in (None, "workflow"):
+        raise ValueError(f'Undo only= takes "workflow", not {message.only!r}')
     if message.step is None:
-        kernel.workflow.undo()
+        kernel.workflow.undo() if message.only == "workflow" else kernel.undo()
         return _done(kernel, None)
     name = _name(kernel, message.step)
     kernel.workflow[name].undo()
@@ -249,8 +251,10 @@ def _undo(kernel: Any, message: Undo) -> Done:
 
 
 def _redo(kernel: Any, message: Redo) -> Done:
+    if message.only not in (None, "workflow"):
+        raise ValueError(f'Redo only= takes "workflow", not {message.only!r}')
     if message.step is None:
-        kernel.workflow.redo()
+        kernel.workflow.redo() if message.only == "workflow" else kernel.redo()
         return _done(kernel, None)
     name = _name(kernel, message.step)
     kernel.workflow[name].redo()

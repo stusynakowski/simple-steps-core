@@ -249,6 +249,8 @@ class Table:
         row keeps its id, whatever its number becomes."""
         if not 0 <= at <= len(self):
             raise IndexError(f"insert at {at}: the table has {len(self)} rows")
+        if sorted(rows.columns) == sorted(self.names):    # the same columns, lined up by name
+            rows = rows[list(self.names)]                # (owner, 2026-12-22)
         if list(rows.columns) != list(self.names):
             raise ValueError(f"inserted rows have the table's columns, {list(self.names)}, "
                              f"not {list(rows.columns)}")

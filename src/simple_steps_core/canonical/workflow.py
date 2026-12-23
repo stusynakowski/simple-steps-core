@@ -909,24 +909,30 @@ class Workflow:
         resources. Never a step's own changes (``f.undo()``). Nothing
         happens when there is none, or when it would take away a step
         other steps now read: undo them first (D56, D57)."""
+        self._undo_one()
+
+    def _undo_one(self) -> bool:
         def apply(action: tuple) -> bool:
             kind, label, back, _ = action
             if not back():
                 return False
             self._record("undo", label, f"w.undo()  # {kind}")
             return True
-        self._chain.undo(apply)
+        return self._chain.undo(apply)
 
     def redo(self) -> None:
         """The latest action undone, done again, until a new action; nothing
         happens when there is none."""
+        self._redo_one()
+
+    def _redo_one(self) -> bool:
         def apply(action: tuple) -> bool:
             kind, label, _, again = action
             if not again():
                 return False
             self._record("redo", label, f"w.redo()  # {kind}")
             return True
-        self._chain.redo(apply)
+        return self._chain.redo(apply)
 
     def _did(self, kind: str, label: str, back: Callable[[], bool],
              again: Callable[[], bool]) -> None:
@@ -935,7 +941,8 @@ class Workflow:
         if self._replaying:
             return
         self._chain.add((kind, label, back, again),
-                        self._kernels[0].undo_limit if self._kernels else 100)
+                        self._kernels[0].undo_limit if self._kernels else 100,
+                        self._kernels[0]._stamp() if self._kernels else 0)
 
     def _back(self, act: Callable[[], Any]) -> bool:
         """*act* done as an undo or redo: recorded once, by the caller."""
