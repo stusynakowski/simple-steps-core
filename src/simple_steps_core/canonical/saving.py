@@ -99,6 +99,19 @@ def tag(v: Any, files: dict[str, bytes]) -> Any:
         name = hashlib.sha256(data).hexdigest()[:32] + ".npy"
         files[name] = data
         return {"t": "npy", "v": name}
+    if isinstance(v, (pd.DataFrame, pd.Series)):          # a table in a cell (owner, 2026-12-22: cell())
+        frame = v.to_frame(name="__series__") if isinstance(v, pd.Series) else v
+        buf = io.BytesIO()
+        try:
+            frame.to_parquet(buf)
+        except Exception as e:
+            raise CantKeep(f"a {type(v).__name__} in a cell can't be kept: {e}") from None
+        data = buf.getvalue()
+        name = hashlib.sha256(data).hexdigest()[:32] + ".parquet"
+        files[name] = data
+        if isinstance(v, pd.Series):
+            return {"t": "series", "v": name, "name": v.name if isinstance(v.name, str) else None}
+        return {"t": "frame", "v": name}
     raise CantKeep(f"a {type(v).__name__} can't be kept (give it a way to be saved, or re-run)")
 
 
@@ -136,6 +149,10 @@ def untag(v: Any, folder: Path) -> Any:
         return {untag(k, folder): untag(y, folder) for k, y in x}
     if t == "npy":
         return np.load(folder / "files" / x, allow_pickle=False)
+    if t == "frame":
+        return pd.read_parquet(folder / "files" / x)
+    if t == "series":
+        return pd.read_parquet(folder / "files" / x)["__series__"].rename(v.get("name"))
     if t == "stored":                                   # a big cell (D74): its file in the folder's media/
         from .stored import Stored
         return Stored.of_meta(x, folder.parent.parent)

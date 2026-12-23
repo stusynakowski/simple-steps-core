@@ -630,6 +630,19 @@ class Tool:
         return self.fn(*positional, **keywords)
 
 
+@dataclass(frozen=True)
+class OneCell:
+    """``cell(value)``: *value* kept whole as a data step's one cell (a
+    Series, a table, a list), not opened into rows and columns."""
+    value: Any
+
+
+def cell(value: Any) -> OneCell:
+    """``w["s"] = cell(df["n"])``: the value as one cell, kept whole (owner,
+    2026-12-22). Without it a Series is a one-column table, a table its rows."""
+    return OneCell(value)
+
+
 def _an_address(values: list) -> str | None:
     """The first workflow or resource reference among *values* (one level
     into a list, tuple or dict), as written; None if there is none."""

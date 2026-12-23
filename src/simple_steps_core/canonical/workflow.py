@@ -722,7 +722,14 @@ class Workflow:
         elif isinstance(value, Table):
             step.data, step.empty, step.table_id = value, False, value.id
         else:
-            frame = value if isinstance(value, pd.DataFrame) else pd.DataFrame({name: [value]})
+            from .components import OneCell
+            if isinstance(value, OneCell):               # cell(v): v kept whole, one cell (owner, 2026-12-22)
+                frame = pd.DataFrame({name: pd.Series([value.value], dtype=object)})
+            elif isinstance(value, pd.Series):           # a column: a one-column table, by its name
+                column = value.name if isinstance(value.name, str) and value.name else name
+                frame = value.to_frame(name=column).reset_index(drop=True)
+            else:
+                frame = value if isinstance(value, pd.DataFrame) else pd.DataFrame({name: [value]})
             if step.data is not None and not step.empty:
                 step.data = step.data.replace(frame)
             else:

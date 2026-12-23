@@ -5,7 +5,7 @@ canonical form and its text, the resolver, the conditions, and the plan from
 schemas. A test keeps it from importing pandas, numpy or the old engine."""
 
 from ..canonical.components import (Expression, Group, Key, Literal, Modifier, Parameter, Pick,
-                                    Resource, Tool, Window, core, group, key, mod, res,
+                                    Resource, Tool, Window, cell, core, group, key, mod, res,
                                     simple_step_tool, wf, window)
 from ..canonical.catalog import Catalog
 from ..canonical.conditions import Problem, check
@@ -20,7 +20,7 @@ from ..canonical.types import Column, Rows, Schema
 from ..canonical.workflow import Workflow
 
 __all__ = ["Catalog", "CellType", "Loaded", "Env", "ResourceSpec", "ResourceType", "env", "simple_step_resource", "Workflow", "Parameter", "simple_step_tool", "Column", "Expression", "Group", "Key", "Literal", "Modifier", "Pick", "Problem", "Resource",
-           "Rows", "Schema", "TextError", "Tool", "Window", "check", "cols", "copy", "core", "cross",
+           "Rows", "Schema", "TextError", "Tool", "Window", "cell", "check", "cols", "copy", "core", "cross",
            "fill", "from_text", "group", "join", "key", "load_table", "melt", "mod", "open_", "pivot",
            "plan", "read", "res", "row", "stack", "surface_text", "to_text", "unpivot", "wf", "window",
            "zip_"]

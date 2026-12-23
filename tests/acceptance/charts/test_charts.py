@@ -81,12 +81,9 @@ def test_the_filter():
 
 def test_rich_cells_saved_and_loaded(rich, tmp_path):
     report = rich.save(tmp_path)
-    # a cell holding a table can't be kept yet (cell types: phase 7): said, and it re-runs
-    assert [(r["step"], "a DataFrame can't be kept" in r["reasons"][0]) for r in report] == \
-        [("profiles", True)]
+    assert report == []                                  # a table in a cell is kept too (D79)
     w = Kernel.load(tmp_path, tools=TOOLS).workflow
     assert w["bright"].data.sheet["brightness"].tolist() == [62.67, 82.67, 102.67, 82.67]
     assert [s.shape for s in w["swatches"].data.sheet["swatch"]] == [(16, 16, 3)] * 4
-    assert w["profiles"].status == "staged"
-    w["profiles"].run()
+    assert w["profiles"].status == "completed"           # loaded as it was, nothing re-run
     assert all(list(t.columns) == ["city", "n", "double"] for t in w["profiles"].data.sheet["profile"])

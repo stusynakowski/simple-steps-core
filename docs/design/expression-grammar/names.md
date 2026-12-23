@@ -43,6 +43,7 @@ with a permutation **is a sort** (`take([30, 10, 20], argsort)` → `[10, 20,
 | choose, reorder rows and columns | **`take`** | numpy's meaning exactly: these positions, in this order; a condition gives the positions, a sort is taking in sorted order. `keep` fails for sorting; `select` echoes the retired "selection" | `select`, `filter` (a condition), `slice`, `sort`, `distinct`, `drop`, a pick's parts |
 | many cells into one | **`nest`** | **the design's word** (nest.md), and tidyr's for this move. *Changed from `pack`*: tidyr's `pack` is columns only, and Python's "unpacking" is `f(*args)`, the spread | `pack` (columns into a dict, as tidyr's), `collapse`, `gather` |
 | one cell into many | **`unnest(into="rows" \| "columns")`** | tidyr's family (`unnest_longer`, `unnest_wider`); the direction an argument (NM5) | `expand`, `widen`, `explode` |
+| a value given as a step, kept whole in one cell | **`cell(value)`** | says what you get, a cell (owner, 2026-12-22, D79; "cell" meaning what it means here, NM4). Without it a Series is a one-column table | — |
 | tables made one | **`combine`** | **model.md's word** (NM3); pandas' `DataFrame.combine` is element-wise and obscure | — |
 | … rows added under | **`append`** | Power Query's "Append Queries". *Changed from `stack`*: pandas' and R's `stack` are wide to long | `stack`, `concat`, `bind_rows` |
 | … rows paired by identity | **`align`** | pandas' `align`, the same meaning: rows matched by index. *Changed from `zip`*: Python's `zip` pairs by position, which core never does | `zip_` |

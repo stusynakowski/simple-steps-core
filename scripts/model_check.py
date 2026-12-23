@@ -293,12 +293,15 @@ def _():
 
 @claim("step.md §6", "built", "a value that can't be saved is reported, and refreshed after loading")
 def _():
+    class Opaque:                                        # no way to be saved
+        pass
+
     @simple_step_tool
-    def frame_cell() -> pd.DataFrame:
-        return pd.DataFrame({"v": [1.0]})
-    k = Kernel(tools=[frame_cell])
+    def opaque_cell() -> Opaque:
+        return Opaque()
+    k = Kernel(tools=[opaque_cell])
     w = k.workflow
-    w["c"] = frame_cell[mod.calls.once()]()
+    w["c"] = opaque_cell[mod.calls.once()]()
     w["c"].run()
     report = k.save(tempfile.mkdtemp())
     return any(r["what"] == "an output" for r in report)
