@@ -5,7 +5,9 @@ released and the app runs on it; 2.0 is being built on branch `core-handover`,
 its first alpha tagged `v2.0.0a1` (2026-12-21), the second `v2.0.0a2`
 (2026-12-22: renames keep readers, sections by message, the proposal check,
 cell summaries), the third `v2.0.0a3` (2026-12-22: storage on disk, D74;
-set one cell, D75; the contract the app pins).
+set one cell, D75; the contract the app pins), the fourth `v2.0.0a4`
+(2026-12-22: reload and restart, D76; re-run only the failed cells, D77; no
+silent errors, D78; a Series is a column and `cell()`, D79).
 
 **Read [docs/design/direction.md](docs/design/direction.md) first.** It is the
 one page: what we're building, the commitments, how we work, the gate
