@@ -53,14 +53,14 @@ positions now. A column renamed upstream rewrites the readers' text.
 
 **On how a call runs:** ✓ `mod.retry(times=…)`, ✓ `mod.try_except()` (the
 error kept in its cell, the step completes with a warning, D72), ✓
-`mod.breaker(…)`, ✓ `mod.expect(rows=…, columns=…)`, ✓ `mod.cast(col="float")`,
+`mod.breaker(…)`, ✓ `mod.expect(rows=…, columns=…)`, ✓ `mod.cast(temp="float")` (in a tool's brackets),
 ✓ `mod.name("t2")`; · `mod.timeout(seconds=…)` (needs a worker that can stop a
 call, phase 7).
 
 **Tables without a tool:** ✓ `mod.select(columns=[…])`, `mod.drop(columns=[…])`,
 `mod.sort(by=…)`, `mod.distinct(columns=[…])`, `mod.rename(columns={…})`,
-`mod.pack(columns=[…], name=…)`, `mod.slice(…)`; ✓ `join(…, on=…)`
-(a repeated key refused, JN9), `zip_`, `cross`, `stack`, `pivot(…, index=,
+`mod.pack(columns=[…], name=…)`, `mod.slice(start=, stop=)`; ✓ `join(…, on=…)`
+(a repeated key refused, JN9), `zip_` (rows from one origin, else refused saying how), `cross`, `stack`, `pivot(…, index=,
 columns=, values=)`, `melt` / `unpivot(…, keep=, names_to=, values_to=)`,
 `fill(…, columns=, direction=)`, `copy`.
 
