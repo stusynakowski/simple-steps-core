@@ -201,7 +201,8 @@ class Run(Message):
     """Run step *target* (what it reads first), or the whole workflow when
     None. Synchronous in a1: the reply comes when the run ends (D70).
     *only* ``"failed"``: just the failed, caught and blocked cells called
-    again, every other cell kept (plan.md piece 10)."""
+    again, every other cell kept (plan.md piece 10). *wait* false (a run in
+    the background) is refused until phase 7."""
     target: str | None = None
     wait: bool = True
     version: int | None = None
@@ -247,7 +248,8 @@ class RunSection(Message):
 @dataclass(frozen=True)
 class Done(Message):
     """Done: the workflow's version now, the step it was about (None for the
-    workflow), its status, and after a run every step's."""
+    workflow), its status, and every step's status after it (after a
+    RunSection, every member's), so a reader the change turned stale is seen."""
     version: int
     step: str | None = None
     status: Any = None
@@ -321,12 +323,13 @@ class Checked(Message):
     text: str | None
     written: str | None
     status: StatusOf | None = None
+    said: tuple = ()                            # what core chose for it, said (auto's choice, a take)
 
 
 @dataclass(frozen=True)
 class CheckedProposal(Message):
     """A proposal checked: the step names in their *order* after it, each
-    proposed step ``{name, id, text, written, status}`` (id None for a new
+    proposed step ``{name, id, text, written, said, status}`` (id None for a new
     one), and the proposal's own *problems*; *ok* when none and no proposed
     step is invalid."""
     order: tuple
@@ -382,7 +385,50 @@ def from_json(data: Mapping, kinds: Mapping[str, type] = PUBLIC) -> Message:
                and f.default_factory is dataclasses.MISSING]
     if missing:
         raise MessageError(f"{data['type']} needs {missing[0]!r}")
+    import typing
+    hints = typing.get_type_hints(kind)
+    for n in fields:                                    # each field the type the schema says (UI8)
+        if n in data and not _fits(hints[n], data[n]):
+            raise MessageError(f"{data['type']}'s {n!r} is {_json_kind(hints[n])}, not {data[n]!r}")
     return kind(**{n: data[n] for n in fields if n in data})
+
+
+def _fits(hint: Any, value: Any) -> bool:
+    """*value* is what *hint* allows, as JSON spells it: true is not a
+    number, a number is not text, null only where the field may be empty."""
+    import types
+    import typing
+    if hint is Any:
+        return True
+    origin, args = typing.get_origin(hint), typing.get_args(hint)
+    if origin in (typing.Union, types.UnionType):
+        return any(_fits(a, value) for a in args)
+    if hint is type(None):
+        return value is None
+    base = origin or hint
+    if base is bool:
+        return isinstance(value, bool)
+    if base is int:
+        return isinstance(value, int) and not isinstance(value, bool)
+    if base is float:
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if base in (tuple, list):
+        return isinstance(value, (list, tuple))
+    if base is dict:
+        return isinstance(value, Mapping)
+    return isinstance(value, base) if isinstance(base, type) else True
+
+
+def _json_kind(hint: Any) -> str:
+    """*hint* in JSON's words: "a whole number", "text or null"."""
+    import types
+    import typing
+    origin, args = typing.get_origin(hint), typing.get_args(hint)
+    if origin in (typing.Union, types.UnionType):
+        return " or ".join(_json_kind(a) for a in args)
+    words = {str: "text", int: "a whole number", bool: "true or false", float: "a number",
+             dict: "an object", tuple: "a list", list: "a list", type(None): "null"}
+    return words.get(origin or hint, "something else")
 
 
 # ── a value as JSON carries it ──────────────────────────────────────────────
@@ -390,7 +436,9 @@ def from_json(data: Mapping, kinds: Mapping[str, type] = PUBLIC) -> Message:
 def jsonable(value: Any) -> Any:
     """A value as JSON carries it, the same on every layer: numpy's scalars
     and 1-d arrays as Python's, a tuple as a list, a missing value (None,
-    NaN, pandas' NA and NaT) as None. A rich value is described by its kind
+    NaN, pandas' NA and NaT) as None; an infinity, or a whole number past
+    2**53 (where JavaScript loses digits), as ``{"kind": "number", "text"}``,
+    so every reply is strict JSON. A rich value is described by its kind
     (``{"kind": ...}``), never sent whole (UI6): an array of 2+ dimensions
     by its shape, dtype and a hash of its bytes; a table in a cell by its
     columns and rows; a figure by its JSON. Anything else as its text, and
@@ -403,12 +451,16 @@ def jsonable(value: Any) -> Any:
         return None
     if isinstance(value, bool):
         return bool(value)
-    if isinstance(value, int):
-        return int(value)
+    if isinstance(value, int):                   # past 2**53 a JavaScript number loses digits: as text
+        return int(value) if abs(value) <= 2 ** 53 else {"kind": "number", "text": str(int(value))}
     if isinstance(value, str):
         return str(value)
     if isinstance(value, float):                 # numpy's float64 is a float too
-        return None if math.isnan(value) else float(value)
+        if math.isnan(value):
+            return None
+        if math.isinf(value):                    # strict JSON has no infinity: said, never dropped
+            return {"kind": "number", "text": "inf" if value > 0 else "-inf"}
+        return float(value)
     if isinstance(value, Mapping):
         return {str(k): jsonable(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):

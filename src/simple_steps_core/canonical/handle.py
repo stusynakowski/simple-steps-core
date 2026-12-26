@@ -29,6 +29,8 @@ def handle(kernel: Any, message: Message | Mapping) -> Message:
     route = ROUTES.get(type(message))
     if route is None:
         raise MessageError(f"no public message {type(message).__name__!r}")
+    from .messages import to_json
+    from_json(to_json(message))                         # its fields the types JSON would need (UI8)
     from .text import NotPython
     version = getattr(message, "version", None)
     if version is not None and version != kernel.workflow.version:          # UI3
@@ -82,7 +84,7 @@ def _snapshot(kernel: Any, message: Snapshot) -> SnapshotOf:
         step = w[name]
         e = step.expression
         steps.append({"id": step.identity, "name": name, "status": _status(kernel, name),
-                      "written": e.written, "text": e.text,
+                      "written": e.written, "text": e.text, "said": list(e.said),
                       "reads": [w[r].identity for r in e.reads if r in w.steps]})
     return SnapshotOf(CONTRACT, w.version, tuple(steps), tuple(w.resources), _sections(kernel))
 
@@ -158,7 +160,8 @@ def _check(kernel: Any, message: Check) -> Message:
         return Refused((_problem("RT0", str(e), "write it as Python"),))
     st = c.status
     return Checked(c.expression.text, c.expression.written,
-                   StatusOf("", str(st), st.why, _problems(st.problems), tuple(str(x) for x in st.warnings)))
+                   StatusOf("", str(st), st.why, _problems(st.problems), tuple(str(x) for x in st.warnings)),
+                   tuple(c.expression.said))
 
 
 def _check_proposal(kernel: Any, message: CheckProposal) -> CheckedProposal:
@@ -175,6 +178,7 @@ def _check_proposal(kernel: Any, message: CheckProposal) -> CheckedProposal:
         out.append({"name": n, "id": w[n].identity if n in w.steps else None,
                     "text": c.expression.text if c.expression is not None else None,
                     "written": c.expression.written if c.expression is not None else None,
+                    "said": list(c.expression.said) if c.expression is not None else [],
                     "status": StatusOf(w[n].identity if n in w.steps else "", str(st), st.why,
                                        _problems(st.problems), tuple(str(x) for x in st.warnings))})
     return CheckedProposal(got.order, tuple(out), _problems(got.problems), got.ok)
@@ -183,10 +187,13 @@ def _check_proposal(kernel: Any, message: CheckProposal) -> CheckedProposal:
 # ── changes ─────────────────────────────────────────────────────────────────
 
 def _done(kernel: Any, name: str | None) -> Done:
+    """The reply to a change: the version, the step it named, and every
+    step's status, so readers a change turned stale are seen at once."""
     w = kernel.workflow
+    every = tuple(_status(kernel, n) for n in w.steps)
     if name is None or name not in w.steps:
-        return Done(w.version)
-    return Done(w.version, w[name].identity, _status(kernel, name))
+        return Done(w.version, None, None, every)
+    return Done(w.version, w[name].identity, _status(kernel, name), every)
 
 
 def _set_cell(kernel: Any, message: SetCell) -> Done:
@@ -286,6 +293,9 @@ def _refresh(kernel: Any, message: Refresh) -> Done:
 def _run(kernel: Any, message: Run) -> Done:
     """Synchronous in a1 (D70): the reply when the run ends, every step's status."""
     w = kernel.workflow
+    if not message.wait:                                # phase 7 brings a run in the background
+        raise ValueError("a run in the background (wait: false) isn't built yet (phase 7): "
+                         "send wait: true, and the reply comes when the run ends")
     if message.target is None:
         w.run(only=message.only)                        # carries on past a failure (D50)
         name = None

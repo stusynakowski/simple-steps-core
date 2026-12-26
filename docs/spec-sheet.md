@@ -4,7 +4,7 @@
 Every ✓ was run; · is decided and planned; — is not planned yet. The
 checks that keep this true: `scripts/reference_probe.py` (54 names),
 `scripts/capabilities.py` (20), `scripts/model_check.py` (42 claims),
-`scripts/examples.py` (every example and scenario), 2338 tests.*
+`scripts/examples.py` (every example and scenario), 2359 tests.*
 
 The model in one breath: a **kernel** holds one **workflow** of named,
 ordered **steps**. A step is **data** (values you typed or loaded) or
@@ -137,11 +137,15 @@ reader said (CP1–CP5).
 ## 9. For the app: `k.handle(message)`
 
 ✓ JSON messages by step id, each change on a version (an older one
-`Refused`); a generated JSON Schema; the contract version the app pins.
+`Refused`); each field the type the schema says, or `MessageError` (D81);
+after any change `Done.statuses` has every step's status; what core chose
+(`said`) in the Snapshot and `Checked`; every reply strict JSON (an infinity or
+a whole number past 2**53 as `{"kind": "number", "text"}`); a generated JSON
+Schema; the contract version the app pins.
 
 - **Read:** `Snapshot`, `GetStatus`, `GetSheet`, `GetCell`, `Describe`, `Check`, `CheckProposal`
 - **Change:** `SetExpression`, `AddStep`, `RemoveStep`, `RenameStep`, `MoveStep`, `SetCell`, `SetNotes`, `DefineResource`, `Undo`, `Redo` (no step: the last thing done anywhere; `only: "workflow"`: the workflow's own)
-- **Run:** `Run {target, only}`, `Refresh`, `Clear`, `Restart`, `RunSection`
+- **Run:** `Run {target, only}` (`wait: false` refused until phase 7), `Refresh`, `Clear`, `Restart`, `RunSection`
 - **Sections:** `SetSection`, `RemoveSection`, `RenameSection`
 - **Replies:** `Done`, `Refused`, `StatusOf`, `SnapshotOf`, `Sheet`, `CellOf`, `Description`, `Checked`, `CheckedProposal`
 

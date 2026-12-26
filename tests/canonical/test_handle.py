@@ -136,7 +136,7 @@ def test_only_a_public_message_is_read_from_json(data, says):
 
 from simple_steps_core.canonical.messages import (AddStep, DefineResource, Done, MoveStep, Redo,  # noqa: E402
                                                   RemoveStep, RenameStep, Run, SetExpression, SetNotes,
-                                                  Undo)
+                                                  Undo, SetCell)
 
 
 def test_set_expression_by_id_answers_the_new_version_and_status():
@@ -286,3 +286,89 @@ def test_the_schema_refuses_what_from_json_refuses():
     for bad in ({"type": "GetStatus"}, {"type": "GetStatus", "step": "s1", "stpe": 1},
                 {"type": "StatusOf", "step": "s1", "word": "x"}, {"type": "Run", "wait": "yes"}):
         assert not v.is_valid(bad), bad
+
+
+# ── each field its schema's type (airtight pass 3, owner 2026-12-23) ───────
+
+@pytest.mark.parametrize("data,says", [
+    ({"type": "RemoveStep", "version": 0, "step": "s1", "force": "false"}, "'force' is true or false"),
+    ({"type": "SetExpression", "version": None, "step": "s1", "text": "x"}, "'version' is a whole number"),
+    ({"type": "AddStep", "version": 0, "name": "g", "text": 5}, "'text' is text, not 5"),
+    ({"type": "DefineResource", "version": 0, "name": "db", "resource_type": 1}, "'resource_type' is text or null"),
+    ({"type": "GetSheet", "step": "s1", "start": True}, "'start' is a whole number"),
+    ({"type": "MoveStep", "version": 0, "step": "s1", "at": 1.0}, "'at' is a whole number"),
+    ({"type": "SetSection", "version": 0, "name": None, "first": "s1", "last": "s1"}, "'name' is text"),
+    ({"type": "CheckProposal", "steps": "abc"}, "'steps' is a list"),
+    ({"type": "Run", "wait": "yes"}, "'wait' is true or false"),
+])
+def test_a_field_of_the_wrong_type_is_not_a_message(data, says):
+    k, w = session()
+    before = (w.steps, w.version)
+    with pytest.raises(MessageError, match=says):
+        k.handle(data)
+    assert (w.steps, w.version) == before
+
+
+def test_force_false_as_text_never_removes_a_step_that_is_read():
+    k, w = session()
+    with pytest.raises(MessageError):
+        k.handle(RemoveStep(version=w.version, step=w["p"].identity, force="false"))
+    assert w.steps == ("p", "f")
+
+
+def test_a_cell_value_may_be_anything_json_carries():
+    k, w = session()
+    reply = k.handle({"type": "SetCell", "version": w.version, "step": w["p"].identity,
+                      "row": 1, "column": "temp", "value": 30})
+    assert reply["type"] == "Done" and w["p"].data.sheet["temp"].tolist() == [10.0, 30.0, 20.0]
+
+
+# ── what a reply carries (airtight pass 3) ──────────────────────────────────
+
+def test_a_change_answers_every_steps_status_so_stale_readers_are_seen():
+    k, w = session()
+    k.handle(Run())
+    reply = k.handle(SetCell(version=w.version, step=w["p"].identity, row=1, column="temp", value=30.0))
+    assert [(s.step, s.word) for s in reply.statuses] == [(w["p"].identity, "completed"),
+                                                          (w["f"].identity, "stale")]
+
+
+def test_an_undo_with_no_step_answers_what_it_changed():
+    k, w = session()
+    reply = k.handle(Undo(version=w.version))                       # takes back f's run
+    assert [s.word for s in reply.statuses] == [str(w[n].status) for n in w.steps]
+    assert any(s.word != "failed" for s in reply.statuses if s.step == w["f"].identity)
+
+
+def test_what_core_chose_is_said_through_messages():
+    k, w = session()
+    text = 'to_f[mod.auto()](wf["p"]["temp"])'
+    checked = k.handle(Check(text))
+    assert any("auto" in x for x in checked.said)
+    k.handle(AddStep(version=w.version, name="a", text=text))
+    step = k.handle(Snapshot()).steps[-1]
+    assert step["name"] == "a" and any("auto" in x for x in step["said"])
+
+
+def test_a_run_in_the_background_is_refused_until_phase_7():
+    k, w = session()
+    reply = k.handle({"type": "Run", "wait": False})
+    assert reply["type"] == "Refused" and "phase 7" in reply["problems"][0]["message"]
+
+
+@pytest.mark.parametrize("value,sent", [
+    (float("inf"), {"kind": "number", "text": "inf"}), (float("-inf"), {"kind": "number", "text": "-inf"}),
+    (2 ** 60, {"kind": "number", "text": str(2 ** 60)}), (2 ** 53, 2 ** 53), (float("nan"), None)])
+def test_every_reply_is_strict_json(value, sent):
+    from simple_steps_core.messages import jsonable
+    assert jsonable(value) == sent
+    json.dumps(jsonable(value), allow_nan=False)
+
+
+def test_a_sheet_with_an_infinity_is_strict_json():
+    k = Kernel(tools=[to_f])
+    w = k.workflow
+    w["p"] = pd.DataFrame({"x": [float("inf"), 1.0], "big": [2 ** 60, 1]})
+    sheet = k.handle({"type": "GetSheet", "step": w["p"].identity})
+    json.dumps(sheet, allow_nan=False)
+    assert sheet["rows"][0] == [{"kind": "number", "text": "inf"}, {"kind": "number", "text": str(2 ** 60)}]
