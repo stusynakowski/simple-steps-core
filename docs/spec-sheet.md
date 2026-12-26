@@ -3,8 +3,8 @@
 *As of 2026-12-23, `core-handover` (2.0.0a5).
 Every ✓ was run; · is decided and planned; — is not planned yet. The
 checks that keep this true: `scripts/reference_probe.py` (54 names),
-`scripts/capabilities.py` (20), `scripts/model_check.py` (42 claims),
-`scripts/examples.py` (every example and scenario), 2359 tests.*
+`scripts/capabilities.py` (21), `scripts/model_check.py` (42 claims),
+`scripts/examples.py` (every example and scenario), 2378 tests.*
 
 The model in one breath: a **kernel** holds one **workflow** of named,
 ordered **steps**. A step is **data** (values you typed or loaded) or
@@ -54,8 +54,7 @@ positions now. A column renamed upstream rewrites the readers' text.
 **On how a call runs:** ✓ `mod.retry(times=…)`, ✓ `mod.try_except()` (the
 error kept in its cell, the step completes with a warning, D72), ✓
 `mod.breaker(…)`, ✓ `mod.expect(rows=…, columns=…)`, ✓ `mod.cast(temp="float")` (in a tool's brackets),
-✓ `mod.name("t2")`; · `mod.timeout(seconds=…)` (needs a worker that can stop a
-call, phase 7).
+✓ `mod.name("t2")`; · `mod.timeout(seconds=…)` (its own process, D82; next).
 
 **Tables without a tool:** ✓ `mod.select(columns=[…])`, `mod.drop(columns=[…])`,
 `mod.sort(by=…)`, `mod.distinct(columns=[…])`, `mod.rename(columns={…})`,
@@ -82,6 +81,10 @@ argument hiding a column (D72), a column named like a defaulted parameter
 | ✓ forget outputs | `w["f"].clear()`, `w.clear()` | staged again, undoable |
 | ✓ start again | `k.restart()` | every expression kept, every output dropped (D76) |
 | ✓ a section | `w.sections["s"].run()` | its steps only; inputs outside read as they are |
+| ✓ in the background | `job = w.run(wait=False)`, `w["f"].run(wait=False)` | a job at once: `.state`, `.progress`, `.wait()`, `.cancel()`; `k.jobs`; one run at a time (D82) |
+| ✓ hear it | `k.subscribe(fn, json=False)` | pushed: `JobStarted`, `CellsFilled`, `StatusChanged`, `JobEnded` |
+| ✓ stop it | `k.cancel(job)`, `k.cancel()` | between calls; the cells done kept, the rest called on the next run |
+| ✓ type while it runs | (always) | edits never wait; a run that read the old value ends stale |
 
 **Statuses:** `staged` (not run), `completed`, `failed` (a cell failed or
 is blocked, the commonest reason said: *"1 of 3 cells failed: ValueError…"*),
@@ -145,9 +148,10 @@ Schema; the contract version the app pins.
 
 - **Read:** `Snapshot`, `GetStatus`, `GetSheet`, `GetCell`, `Describe`, `Check`, `CheckProposal`
 - **Change:** `SetExpression`, `AddStep`, `RemoveStep`, `RenameStep`, `MoveStep`, `SetCell`, `SetNotes`, `DefineResource`, `Undo`, `Redo` (no step: the last thing done anywhere; `only: "workflow"`: the workflow's own)
-- **Run:** `Run {target, only}` (`wait: false` refused until phase 7), `Refresh`, `Clear`, `Restart`, `RunSection`
+- **Run:** `Run {target, only, wait}` (`wait: false`: `Queued {job}`, events pushed), `Cancel {job}`, `Refresh`, `Clear`, `Restart`, `RunSection`
 - **Sections:** `SetSection`, `RemoveSection`, `RenameSection`
-- **Replies:** `Done`, `Refused`, `StatusOf`, `SnapshotOf`, `Sheet`, `CellOf`, `Description`, `Checked`, `CheckedProposal`
+- **Events** (to `k.subscribe`): `JobStarted`, `CellsFilled`, `StatusChanged`, `JobEnded`
+- **Replies:** `Queued`, `Done`, `Refused`, `StatusOf`, `SnapshotOf`, `Sheet`, `CellOf`, `Description`, `Checked`, `CheckedProposal`
 
 The app's examples are core's (`simple_steps_core.examples`, 20 workflows,
 574 tool-and-verb combinations swept), each with its recorded answer, and five
@@ -158,7 +162,7 @@ through the app.
 
 | | What | When |
 |---|---|---|
-| · | cancel a run, hear its progress; `mod.timeout` | phase 7 |
+| · | `mod.timeout` (its own process, D82) | phase 7, next |
 | · | `mod.label(…)`; `.to_dict()`, `.to_frame()`, `.each()`; a plain call as a step (X1); shape × type checks (pieces 2–3); unknown columns shown (piece 7) | the grammar items, after the model is airtight (each named with the owner first) |
 | · | lazy runs remembering calls across a reload; byte budgets (MQ1–MQ7) | after the MVP |
 | · | each step owning its history; values by id (pieces 9–10) | after the MVP |

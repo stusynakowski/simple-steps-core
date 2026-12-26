@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import hashlib
 import inspect
+import threading
 from collections.abc import Callable, Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import field, replace
@@ -207,7 +208,16 @@ class Kernel:
         #: a cell over this many bytes, and every image and chart, goes to the folder on its own
         self.inline = inline
         self._known: dict[int, tuple] = {}           # each table in the folder: id → (table, its folder)
-        self._held, self._unsaved, self._writing = 0, False, False
+        self._unsaved, self._writing = False, False
+        # phase 7 (owner, 2026-12-23): one lock for the kernel's state, let go only while a
+        # tool is called; one run at a time (RN1); jobs run in the background by one worker
+        self._lock = threading.RLock()
+        self._idle = threading.Condition(self._lock)
+        self._local = threading.local()               # per thread: the action it's in, its run
+        self._run_by: int | None = None               # the thread running now
+        self._running: Cancel | None = None           # that run's cancel
+        from .jobs import Jobs
+        self._jobs = Jobs(self)
         self._writer: _Writer | None = None          # writes in the background, in order (D74)
         self._lost: set = set()                      # outputs the writer couldn't keep: written again
         if folder is not None:
@@ -324,18 +334,103 @@ class Kernel:
             self._writer = _Writer(self._lost)
         self._writer.put(job)
 
+    @property
+    def _held(self) -> int:
+        """How deep this thread is in ``_writes_held`` (a run in the
+        background holds its own)."""
+        return getattr(self._local, "held", 0)
+
+    @_held.setter
+    def _held(self, value: int) -> None:
+        self._local.held = value
+
+    @property
+    def _as_read(self) -> bool:
+        """This thread is running a section: inputs outside it read as they are (D7)."""
+        return getattr(self._local, "as_read", False)
+
+    @_as_read.setter
+    def _as_read(self, value: bool) -> None:
+        self._local.as_read = value
+
+    @property
+    def _action(self) -> int | None:
+        return getattr(self._local, "action", None)
+
+    @_action.setter
+    def _action(self, value: int | None) -> None:
+        self._local.action = value
+
     @contextmanager
     def _writes_held(self) -> Any:
-        """Changes inside are written once, at the end (a message, a run)."""
-        self._held += 1
-        if self._held == 1:
-            self._action = None                          # one action: its changes share a stamp
+        """Changes inside are written once, at the end (a message, a run),
+        and nothing else changes the kernel meanwhile (its lock)."""
+        with self._lock:
+            self._held += 1
+            if self._held == 1:
+                self._action = None                      # one action: its changes share a stamp
+            try:
+                yield
+            finally:
+                self._held -= 1
+                if not self._held:
+                    self._write()
+
+    @contextmanager
+    def _one_run(self, cancel: Cancel | None = None) -> Any:
+        """One run at a time in a kernel (RN1): a run started while another
+        is going waits for it; within one run, nested runs are its own. Its
+        cancel is what ``k.cancel()`` reaches."""
+        me = threading.get_ident()
+        with self._lock:
+            outer = self._run_by != me
+            if outer:
+                while self._run_by is not None:
+                    self._idle.wait()
+                self._run_by, self._running = me, cancel or Cancel()
+        try:
+            yield self._running
+        finally:
+            if outer:
+                with self._lock:
+                    self._run_by, self._running = None, None
+                    self._idle.notify_all()
+
+    @contextmanager
+    def _let_go(self) -> Any:
+        """The lock let go while a tool is called, so edits never wait (RN4)
+        and the app reads as cells fill; taken again after."""
+        try:
+            saved = self._lock._release_save()           # every level this thread holds
+        except RuntimeError:                             # not held here: nothing to let go
+            yield
+            return
         try:
             yield
         finally:
-            self._held -= 1
-            if not self._held:
-                self._write()
+            self._lock._acquire_restore(saved)
+
+    def cancel(self, job: str | None = None) -> bool:
+        """Stop a run between calls (owner, 2026-12-23): the job *job*, or
+        with none, the run going now (in the background or not) and every
+        job waiting. The cells done are kept; the step is stale, saying how
+        many weren't reached; running it again calls only those. Whether
+        anything was stopped."""
+        return self._jobs.cancel(job)
+
+    @property
+    def jobs(self) -> tuple:
+        """The runs in the background not yet ended, oldest first."""
+        return self._jobs.open()
+
+    def subscribe(self, listener: Callable[[Any], None], *, json: bool = False) -> Callable[[], None]:
+        """*listener* is told each job's events (owner, 2026-12-23: pushed):
+        ``JobStarted``, ``CellsFilled`` (at most ten a second a step, and its
+        last), ``StatusChanged`` (a step landed: its status and every
+        step's), ``JobEnded``; as JSON with *json*. Called on the kernel's
+        worker thread: hand the event on, don't wait there. Gives the
+        function that unsubscribes."""
+        return self._jobs.subscribe(listener, as_json=json)
 
     # ── resources: built from the workflow's specs, on first use ───────────
     def resource(self, name: str) -> Any:
@@ -625,7 +720,13 @@ class Kernel:
         the live resources (built again when next used) and the steps' undo
         dropped; the steps, their expressions, data, sections, notes and
         resource settings kept; every computed step staged. Not undone (D76).
-        In a folder, its outputs leave the folder too."""
+        In a folder, its outputs leave the folder too. A run going is
+        cancelled first, and every job waiting."""
+        self._jobs.cancel(None)
+        with self._one_run(), self._writes_held():
+            self._restart()
+
+    def _restart(self) -> None:
         for identity in {r.identity for r in self.store.all()}:
             self.store.drop(identity)
         self._memo, self._hidden, self._chains = {}, {}, {}
@@ -640,9 +741,18 @@ class Kernel:
         an input outside it is read as it is, a stale one said; one that
         never ran stops its reader, named (owner, 2026-12-01, D7)."""
         members = self.workflow._ordered_sections()[name]
+        with self._one_run(), self._writes_held():
+            return self._run_members(members)
+
+    def _run_members(self, members: list[str]) -> dict[str, Status]:
         self._as_read = True                             # every input read as it is, its version kept
         try:
-            return {m: self._run(m, only=frozenset(members)) for m in members}
+            out = {}
+            for m in members:
+                if self._cancelled():
+                    break
+                out[m] = self._run(m, only=frozenset(members))
+            return {m: out[m] if m in out else self._state(m) for m in members}
         finally:
             self._as_read = False
 
@@ -652,7 +762,7 @@ class Kernel:
         """Make *name* current: first whatever it reads that isn't, then it,
         unless the store already holds its output (model.md §8.1)."""
         step = self._step(name)
-        if step.data is not None:
+        if step.data is not None or self._cancelled():   # cancelled: no more steps started
             return self._state(name)
         said: list[str] = []
         for upstream in self._reads(step):
@@ -746,10 +856,21 @@ class Kernel:
         started = time.time()
         what = self._memo_spec(e)                         # D58: reused only for the same work
         kept = self._memo.get(step.identity)
-        result = run(e, inputs, name, resources={**self.resources, **live}, on_event=on_event,
-                     cancel=cancel, table_id=step.table_id,
-                     previous=previous.output if previous is not None else None,
-                     memo=kept[1] if kept is not None and kept[0] == what else None)
+        identity = step.identity                          # what it ran on, as it was when it started:
+        run_key, spec_id = self._run_key(name), self._spec_id(name)     # an edit while it runs
+        versions, code = self._input_versions(name), tool_code(e.tool)  # leaves it stale (RN4)
+        cancel = cancel or self._running
+        on_event = on_event or self._jobs.listening(identity)
+        with self._let_go():                              # edits and reads go on meanwhile
+            result = run(e, inputs, name, resources={**self.resources, **live}, on_event=on_event,
+                         cancel=cancel, table_id=step.table_id,
+                         previous=previous.output if previous is not None else None,
+                         memo=kept[1] if kept is not None and kept[0] == what else None)
+        now = {s.identity: n for n, s in self._steps.items()}
+        if identity not in now:                           # removed while it ran: nothing lands
+            return Status(name, "staged", "removed while it ran")
+        started_as = name
+        name, step = now[identity], self._steps[now[identity]]       # renamed meanwhile: its name now
         output, memo = result.output, result.memo
         if self.folder is not None and output is not None:  # big cells to disk, a handle kept (D74)
             from .run import _Outcome
@@ -761,22 +882,39 @@ class Kernel:
                         for k, o in memo.items()}
         self._memo[step.identity] = (what, memo)
         if result.output is None:
-            key = self._run_key(name)
-            if key is not None:
-                self._refused[key] = (tuple(result.problems), tuple(result.warnings), name)
-            return Status(name, "invalid", problems=result.problems, warnings=result.warnings)
+            if run_key is not None:
+                self._refused[run_key] = (tuple(result.problems), tuple(result.warnings), name)
+            st = Status(name, "invalid", problems=result.problems, warnings=result.warnings)
+            self._jobs.landed(identity)
+            return st
         before = self._sheet(name)
-        self._put(Record(self._run_key(name), step.identity, self._spec_id(name),
-                              tool_code(e.tool), self._input_versions(name), output,
+        landed = self._put(Record(run_key, step.identity, spec_id, code, versions, output,
                               result.warnings, result.problems, result.cancelled,
                               self.workflow.version, at=started, took=time.time() - started,
                               calls=result.calls))
+        if name != started_as and versions is not None:  # renamed while it ran: filed as a rename
+            again = self._input_versions(name)           # files a current output (D46), if what it
+            if again is not None and [v for _, v in again] == [v for _, v in versions]:  # read is
+                self._renamed(started_as, name, {identity: landed})                       # unchanged
         self._changed(name)
         if record:
             self._sheet_changed(name, "run", before)
+        self._jobs.landed(identity)
         if result.cancelled:
-            return Status(name, "stale", "the last run was cancelled", warnings=result.warnings)
+            return Status(name, "stale", cancelled_why(self._latest(step.identity)), warnings=result.warnings)
         return self._state(name)
+
+    def _name_of(self, identity: str) -> str | None:
+        """The name of the step whose identity is *identity* now (None: gone)."""
+        for n, st in self._steps.items():
+            if st.identity == identity:
+                return n
+        return None
+
+    def _cancelled(self) -> bool:
+        """The run going on this thread was cancelled: start no more steps."""
+        return self._running is not None and self._run_by == threading.get_ident() \
+            and self._running.cancelled
 
     def _memo_spec(self, e: Any) -> tuple:
         """What a step's memo is for (D58): its tool's code, its modifiers,
@@ -1196,7 +1334,7 @@ class Kernel:
     def _why_stale(self, name: str, latest: Record) -> str:
         step = self._step(name)
         if latest.cancelled:
-            return "the last run was cancelled"
+            return cancelled_why(latest)
         if tool_code(step.expression.tool) != latest.tool:
             return "its tool changed"
         if self._spec_id(name) != latest.spec_id:
@@ -1218,6 +1356,17 @@ class Kernel:
 
 
 # ── picks inside an expression ──────────────────────────────────────────────
+
+def cancelled_why(record: Record | None) -> str:
+    """Why a cancelled run's step is stale (owner, 2026-12-23: the cells
+    done are kept): how many cells it didn't reach."""
+    if record is None or record.output is None:
+        return "the last run was cancelled"
+    left = sum(1 for s in record.output.states.values() if s.state == "pending")
+    cells = len(record.output) * len(record.output.names)
+    return (f"the last run was cancelled, {left} of {cells} cells not reached: run it again "
+            f"for those, the rest kept")
+
 
 def _pick_places(e: Expression | None) -> list[tuple[tuple, Pick]]:
     """Each pick in *e*, with where it is: a binding, or a modifier's argument

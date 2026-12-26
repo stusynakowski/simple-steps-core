@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from .messages import (AddStep, Check, Checked, CheckedProposal, CheckProposal, CellOf, Clear, DefineResource, Refresh, Describe, Description, Done,
+from .messages import (AddStep, Cancel, Queued, Check, Checked, CheckedProposal, CheckProposal, CellOf, Clear, DefineResource, Refresh, Describe, Description, Done,
                        GetCell, GetSheet, GetStatus, Message, MessageError, MoveStep, Redo, Refused,
                        RemoveSection, RemoveStep, RenameSection, RenameStep, Restart, Run, RunSection, SetCell, SetExpression,
                        SetNotes, SetSection, Sheet, Snapshot, SnapshotOf, StatusOf, Undo, CONTRACT, from_json,
@@ -293,9 +293,14 @@ def _refresh(kernel: Any, message: Refresh) -> Done:
 def _run(kernel: Any, message: Run) -> Done:
     """Synchronous in a1 (D70): the reply when the run ends, every step's status."""
     w = kernel.workflow
-    if not message.wait:                                # phase 7 brings a run in the background
-        raise ValueError("a run in the background (wait: false) isn't built yet (phase 7): "
-                         "send wait: true, and the reply comes when the run ends")
+    if message.only not in (None, "failed"):
+        raise ValueError(f'Run only= takes "failed", not {message.only!r}')
+    if not message.wait:                                # in the background: Queued now, events pushed
+        if message.target is None:
+            job = w.run(only=message.only, wait=False)
+        else:
+            job = w[_name(kernel, message.target)].run(only=message.only, wait=False)
+        return Queued(job.id, w.version)
     if message.target is None:
         w.run(only=message.only)                        # carries on past a failure (D50)
         name = None
@@ -304,6 +309,13 @@ def _run(kernel: Any, message: Run) -> Done:
         w[name].run(only=message.only)
     done = _done(kernel, name)
     return Done(done.version, done.step, done.status, tuple(_status(kernel, n) for n in w.steps))
+
+
+def _cancel(kernel: Any, message: Cancel) -> Done:
+    """Stop job *job*, or the run going and every job waiting (phase 7)."""
+    kernel.cancel(message.job)                          # an unknown job: KeyError, Refused
+    w = kernel.workflow
+    return Done(w.version, None, None, tuple(_status(kernel, n) for n in w.steps))
 
 
 def _set_section(kernel: Any, message: SetSection) -> Done:
@@ -338,6 +350,6 @@ ROUTES: dict[type, Callable[[Any, Any], Message]] = {
     SetExpression: _set_expression, SetCell: _set_cell, AddStep: _add_step, RemoveStep: _remove_step,
     RenameStep: _rename_step, MoveStep: _move_step, SetNotes: _set_notes,
     DefineResource: _define_resource, Undo: _undo, Redo: _redo, Run: _run,
-    Clear: _clear, Restart: _restart, Refresh: _refresh, SetSection: _set_section, RemoveSection: _remove_section,
+    Clear: _clear, Restart: _restart, Refresh: _refresh, Cancel: _cancel, SetSection: _set_section, RemoveSection: _remove_section,
     RenameSection: _rename_section, RunSection: _run_section,
 }

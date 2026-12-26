@@ -154,6 +154,34 @@ def _():
     return back and w["p"].data.sheet["temp"].tolist()[1] == 30.0 and w.steps == ("p", "f")
 
 
+@can("run", "run in the background, its progress pushed; cancel keeps the cells done (phase 7, D82)")
+def _():
+    import threading
+    gate, inside = threading.Event(), threading.Event()
+
+    @simple_step_tool
+    def waits(temp: float) -> float:
+        inside.set()
+        gate.wait(5)
+        return temp
+
+    k = Kernel(tools=[waits])
+    w = k.workflow
+    w["p"] = pd.DataFrame({"temp": [1.0, 2.0, 3.0]})
+    w["s"] = waits[mod.map()](wf["p"]["temp"])
+    heard = []
+    k.subscribe(lambda e: heard.append(type(e).__name__))
+    job = w.run(wait=False)
+    inside.wait(5)                                      # its first call is being made
+    w["p"][2]["temp"] = 9.0                             # an edit never waits for the run
+    k.cancel(job.id)
+    gate.set()
+    job.wait(5)
+    left = w["s"].status
+    return (job.state == "cancelled" and left == "stale" and heard[0] == "JobStarted"
+            and heard[-1] == "JobEnded")
+
+
 # ── what the agent asks (the agent lives in the app; owner, 2026-12-21) ─────
 @can("agent", "the tools, each with its summary, doc and parameters: k.catalog.describe()['tools']")
 def _():

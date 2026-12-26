@@ -36,9 +36,13 @@ invalid or cancelled ones do. Big values handed read-only (OS4).
 
 ## Today
 
-The runner only (`canonical/run.py`): `Cancel` and `Event` exist but aren't
-reachable (`Step.run()` takes no arguments); no queue, no worker; time limits
-and pace refused, "comes with phase 5" (plan.md says phase 7).
+Built (D82, 2026-12-23; `canonical/jobs.py`): jobs, the queue and one
+worker per kernel; `wait=False` on `w.run` and `f.run`, `Run {wait: false}`;
+events pushed to `k.subscribe`; cancel between calls, the cells done kept;
+edits never wait (the kernel's lock let go while a tool is called, inputs as
+they were at the start, RN3–RN4); one run at a time (RN1). Not yet: time
+limits (`mod.timeout`, its own process, OM36); several calls at once (OM37);
+two jobs for one step merged (OM39: today the second finds it current).
 
 ## Open
 

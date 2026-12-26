@@ -482,7 +482,8 @@ class _Runner:
                                 reached if cancelled else len(units), len(units)))
         output, problems = self.land(table, rows, units, outcomes)
         return Run(output, self.plan, problems, tuple(self.warnings), cancelled, calls,
-                   {} if cancelled else self.memo_out)
+                   {**self.memo_in, **self.memo_out} if cancelled else self.memo_out)   # cancelled:
+                                                     # what's done is kept, the rest called next time
 
     def folded(self, kwargs: dict) -> tuple["_Outcome", int]:
         """A fold's unit (D73): the tool called once per row, in order, its

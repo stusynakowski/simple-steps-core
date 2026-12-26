@@ -46,6 +46,18 @@ class _Step:
                                                # its name is a label. Its log and runs are filed by it
 
 
+
+def _locked(method: Callable) -> Callable:
+    """A change to the workflow made under its kernel's lock (phase 7): a
+    run in the background lands between changes, never inside one."""
+    import functools
+
+    @functools.wraps(method)
+    def inner(self: "Workflow", *args: Any, **kwargs: Any) -> Any:
+        with self._lock_now():
+            return method(self, *args, **kwargs)
+    return inner
+
 class Workflow:
     """The steps, in order: what is staged, saved and replicated."""
 
@@ -95,6 +107,12 @@ class Workflow:
             raise TypeError(f'w[…] takes a step\'s name as text: w["p"], not {name!r}')
         return Step(name, of=self)
 
+    def _lock_now(self) -> Any:
+        """Its kernel's lock, or nothing to hold while it has no kernel."""
+        import contextlib
+        k = self._own if self._own is not None else (self._kernels[0] if self._kernels else None)
+        return k._lock if k is not None else contextlib.nullcontext()
+
     @property
     def kernel(self) -> Any:
         """The workflow's own kernel, built on first use (D31): what
@@ -105,6 +123,7 @@ class Workflow:
         return self._own
 
     # ── resources (owner, 2026-12-01: D6, D30; the app's M4) ───────────────
+    @_locked
     def define(self, name: str, rtype: Any = None, **settings: Any) -> None:
         """A resource by its settings: ``w.define("db", ClinicalDB,
         url="…", api_key=env("DB_KEY"))``, read in a step as ``res["db"]``.
@@ -210,6 +229,7 @@ class Workflow:
         return None
 
     # ── editing (the app's M7; owner, 2026-12-01: methods of the workflow) ──
+    @_locked
     def insert(self, index: int, name: str, value: Any) -> None:
         """A new step *name* at position *index* (negative from the end),
         never before a step it reads."""
@@ -246,6 +266,7 @@ class Workflow:
         self._tell(names[0])
         self._did_structure("insert", name, shape)
 
+    @_locked
     def move(self, name: str, index: int) -> None:
         """Step *name* to position *index*, never before a step it reads,
         never after one that reads it."""
@@ -271,6 +292,7 @@ class Workflow:
         self._record("move", name, f"w.move({name!r}, {index})")
         self._did_structure("move", name, shape)
 
+    @_locked
     def remove(self, name: str, *, force: bool = False) -> None:
         """Step *name* removed; refused while other steps read it, naming
         them. ``force=True`` removes it anyway: each reader is then invalid,
@@ -297,6 +319,7 @@ class Workflow:
     def __delitem__(self, name: str) -> None:
         self.remove(name)
 
+    @_locked
     def rename(self, old: str, new: str) -> None:
         """Step *old* is now *new*: every pick that reads it is rewritten
         (``wf["old"]["old"]``, its column named after it, becomes
@@ -345,6 +368,7 @@ class Workflow:
         ordered = {s: sorted(ms, key=at.__getitem__) for s, ms in self._sections.items() if ms}
         return dict(sorted(ordered.items(), key=lambda kv: at[kv[1][0]]))
 
+    @_locked
     def section(self, name: str, *, first: str, last: str) -> None:
         """Steps *first* to *last* as one section, *name* (a name again
         replaces it); a step is in one section only."""
@@ -364,6 +388,7 @@ class Workflow:
         self._record("section", name, f"w.section({name!r}, first={first!r}, last={last!r})")
         self._did_structure("section", name, shape)
 
+    @_locked
     def unsection(self, name: str) -> None:
         """Section *name* removed; its steps stay."""
         if name not in self._sections:
@@ -373,6 +398,7 @@ class Workflow:
         self._record("unsection", name, f"w.unsection({name!r})")
         self._did_structure("unsection", name, shape)
 
+    @_locked
     def rename_section(self, old: str, new: str) -> None:
         if old not in self._sections:
             raise KeyError(f"no section {old!r}")
@@ -417,20 +443,27 @@ class Workflow:
         reader = self._reader()
         return Ran(tuple(Status.of(reader, n) for n in self.steps))
 
-    def run(self, only: str | None = None) -> Any:
+    def run(self, only: str | None = None, *, wait: bool = True) -> Any:
         """Every step, in order, on the workflow's own kernel; carries on past
         a failure (D50): a step reading a failed one runs on the cells that
         worked, one reading an invalid one can't run. What came of each,
         and why for each that didn't complete (view.Ran). ``only="failed"``:
         each step with a failed, caught or blocked cell, in order, those
-        cells called again (plan.md piece 10); every other step as it is."""
+        cells called again (plan.md piece 10); every other step as it is.
+        ``wait=False``: in the background (phase 7), a job at once
+        (``.wait()``, ``.cancel()``, ``.progress``), its events to
+        ``k.subscribe``'s listeners."""
         from .step import Status
         from .view import Ran
         if only not in (None, "failed"):
             raise ValueError(f'run(only=…) takes "failed", not {only!r}')
+        if not wait:
+            return self.kernel._jobs.submit(lambda: self.run(only), None)
         go = self.kernel._run if only is None else self.kernel._run_failed
-        with self.kernel._writes_held():                 # the whole run, one write (D74)
+        with self.kernel._one_run(), self.kernel._writes_held():     # the whole run, one write (D74)
             for name in self.steps:
+                if self.kernel._cancelled():             # cancelled: no more steps started
+                    break
                 go(name)
         reader = self._reader()
         return Ran(tuple(Status.of(reader, n) for n in self.steps))
@@ -603,6 +636,7 @@ class Workflow:
                 self._tell(next(iter(self._steps)))
             quiet.__exit__(None, None, None)
 
+    @_locked
     def _set_notes(self, name: str, text: str) -> None:
         """Step *name*'s notes are *text*: a change, recorded; the sheet is
         untouched, so the workflow's undo is what takes it back (D44)."""
@@ -614,6 +648,7 @@ class Workflow:
         self._did("notes", name, lambda: self._back(lambda: setattr(step, "notes", was)),
                   lambda: self._back(lambda: setattr(step, "notes", text)))
 
+    @_locked
     def __setitem__(self, name: str, value: Any) -> None:
         """A step given: data (a DataFrame, a Table, one value), None (the
         empty step), an expression, or its canonical text. Data given to a
@@ -763,6 +798,7 @@ class Workflow:
         step.refused = (written, tuple(problems))
         self._steps[name] = step
 
+    @_locked
     def edit(self, name: str, change: Callable[[Table], Table]) -> None:
         """A data step's table edited in place, by *change* (a Table's own
         edits keep every id they can: identity.md §2)."""
@@ -807,6 +843,7 @@ class Workflow:
             raise KeyError(f"no step {name!r}: the steps are {', '.join(self._steps) or 'none'}")
         return self._steps[name]
 
+    @_locked
     def set_cell(self, name: str, row: int, column: str, value: Any) -> None:
         """One cell of data step *name* set (``w["p"][row]["column"] = value``;
         owner, 2026-12-22; the app's 135 E1): typed values only where the
@@ -903,6 +940,7 @@ class Workflow:
         return client()
 
     # ── the workflow's undo (D44, D57) ──────────────────────────────────────
+    @_locked
     def undo(self) -> None:
         """The workflow's latest action not yet undone, taken back: adding,
         inserting, removing, renaming or moving a step; notes; sections;
@@ -920,6 +958,7 @@ class Workflow:
             return True
         return self._chain.undo(apply)
 
+    @_locked
     def redo(self) -> None:
         """The latest action undone, done again, until a new action; nothing
         happens when there is none."""

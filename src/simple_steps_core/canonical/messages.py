@@ -201,8 +201,9 @@ class Run(Message):
     """Run step *target* (what it reads first), or the whole workflow when
     None. Synchronous in a1: the reply comes when the run ends (D70).
     *only* ``"failed"``: just the failed, caught and blocked cells called
-    again, every other cell kept (plan.md piece 10). *wait* false (a run in
-    the background) is refused until phase 7."""
+    again, every other cell kept (plan.md piece 10). *wait* false: run in
+    the background, the reply ``Queued {job}`` at once, the job's events
+    pushed to ``k.subscribe``'s listeners (phase 7, owner 2026-12-23)."""
     target: str | None = None
     wait: bool = True
     version: int | None = None
@@ -243,7 +244,22 @@ class RunSection(Message):
     name: str
     version: int | None = None
 
+@dataclass(frozen=True)
+class Cancel(Message):
+    """Stop job *job* between calls; with none, the run going now (in the
+    background or not) and every job waiting. The cells done are kept, the
+    rest not reached; running it again calls only those (owner, 2026-12-23)."""
+    job: str | None = None
+
+
 # ── replies ─────────────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class Queued(Message):
+    """``Run {wait: false}`` taken: job *job* runs in the background, its
+    events pushed to ``k.subscribe``'s listeners."""
+    job: str
+    version: int
 
 @dataclass(frozen=True)
 class Done(Message):
@@ -338,14 +354,55 @@ class CheckedProposal(Message):
     ok: bool = True
 
 
+# ── events: pushed to k.subscribe's listeners as a job runs (phase 7) ─────
+
+@dataclass(frozen=True)
+class JobStarted(Message):
+    """Job *job* started: step *step* (its id), or the whole workflow (None)."""
+    job: str
+    step: str | None = None
+
+
+@dataclass(frozen=True)
+class CellsFilled(Message):
+    """Step *step* has had *done* of its *total* calls (at most ten a second
+    a step, and its last)."""
+    job: str
+    step: str
+    done: int
+    total: int
+
+
+@dataclass(frozen=True)
+class StatusChanged(Message):
+    """Step *step* landed: its status, and every step's after it (its
+    readers stale, say)."""
+    job: str
+    step: str
+    status: StatusOf
+    statuses: tuple = ()
+
+
+@dataclass(frozen=True)
+class JobEnded(Message):
+    """Job *job* ended: *cancelled* or not, every step's status, and why it
+    couldn't run at all when it couldn't (*problems*)."""
+    job: str
+    cancelled: bool = False
+    statuses: tuple = ()
+    problems: tuple = ()
+
+
 #: what a client may send (UI1): only these are read from JSON
 PUBLIC: dict[str, type] = {c.__name__: c for c in (
     Snapshot, GetStatus, GetSheet, GetCell, Describe, Check, CheckProposal,
     SetExpression, SetCell, AddStep, RemoveStep, RenameStep, MoveStep, SetNotes, DefineResource, Undo, Redo,
-    Clear, Restart, Refresh, Run, SetSection, RemoveSection, RenameSection, RunSection)}
+    Clear, Restart, Refresh, Run, Cancel, SetSection, RemoveSection, RenameSection, RunSection)}
 #: what comes back
 REPLIES: dict[str, type] = {c.__name__: c for c in (Done, Refused, StatusOf, SnapshotOf, Sheet, CellOf,
-                                                     Description, Checked, CheckedProposal)}
+                                                     Description, Checked, CheckedProposal, Queued)}
+#: what a job pushes to k.subscribe's listeners
+EVENTS: dict[str, type] = {c.__name__: c for c in (JobStarted, CellsFilled, StatusChanged, JobEnded)}
 
 
 # ── JSON, both ways (UI2) ───────────────────────────────────────────────────
@@ -491,7 +548,7 @@ def schema() -> dict:
     (UI1), and ``replies`` the ones that come back."""
     import typing
     defs = {}
-    for name, kind in {**PUBLIC, **REPLIES}.items():
+    for name, kind in {**PUBLIC, **REPLIES, **EVENTS}.items():
         hints = typing.get_type_hints(kind)
         properties: dict = {"type": {"const": name}}
         required = ["type"]
@@ -505,7 +562,8 @@ def schema() -> dict:
             "$id": f"https://simple-steps/core/messages/{CONTRACT}", "title": "simple-steps-core messages",
             "contract": CONTRACT, "$defs": defs,
             "oneOf": [{"$ref": f"#/$defs/{n}"} for n in PUBLIC],
-            "replies": [{"$ref": f"#/$defs/{n}"} for n in REPLIES]}
+            "replies": [{"$ref": f"#/$defs/{n}"} for n in REPLIES],
+            "events": [{"$ref": f"#/$defs/{n}"} for n in EVENTS]}
 
 
 def _schema_of(hint: Any) -> dict:

@@ -152,7 +152,7 @@ def test_a_cancelled_run_leaves_the_step_stale_saying_so():
     k.workflow["f"] = F
     cancel = Cancel()
     s = k._run("f", cancel=cancel, on_event=lambda e: cancel.cancel())
-    assert s == "stale" and s.why == "the last run was cancelled"
+    assert s == "stale" and s.why.startswith("the last run was cancelled, 2 of 3 cells not reached")
     assert k._run("f") == "completed"
 
 

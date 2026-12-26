@@ -132,7 +132,7 @@ class Ledger:
             if current:
                 because = None
             elif i == len(records) - 1:
-                because = "the last run was cancelled" if r.cancelled else k._why_stale(name, r)
+                because = k._why_stale(name, r)
             else:
                 because = "a later run replaced it"
             rows.append((r.run_key[:12], current, because,

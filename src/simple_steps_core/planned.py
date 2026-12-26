@@ -77,8 +77,12 @@ FEATURES: dict[str, Feature] = {f.name: f for f in (
             "\"bar chart · 1 trace\"), for the agent and a Python session: Cell.summary, "
             "CellOf, Sheet.summaries, Kernel(cell_types=[…]); the app keeps rendering",
             "core-handover M11; owner, 2026-12-22", "after 2.0.0a1", built=True),
-    Feature("cancel and progress", "cancel a run, and hear its progress, from the app",
-            "plan.md phase 7", "phase 7"),
+    Feature("cancel and progress", "run in the background and hear its progress, pushed; "
+            "cancel between calls, the cells done kept: w.run(wait=False), k.subscribe, "
+            "k.cancel(), Run {wait: false}, Cancel {job}", "plan.md phase 7, D82", "phase 7",
+            built=True),
+    Feature("time limits", "mod.timeout(seconds=…): a call that overruns stopped, its cell "
+            "failed; the step's calls in their own process", "OM36, D82", "phase 7"),
 )}
 
 

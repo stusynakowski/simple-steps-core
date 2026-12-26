@@ -87,19 +87,32 @@ class Step(Pick):
             raise TypeError(f'one cell is set as w["{self.step}"][row]["column"] = value')
         self.of.set_cell(self.step, rows, part, value)
 
-    def run(self, only: str | None = None) -> Any:
+    def run(self, only: str | None = None, *, wait: bool = True) -> Any:
         """Run what it reads that isn't current, then it (unless its current
         output is kept already); its status after. ``only="failed"``: its
         failed cells, caught or blocked ones too, called again, every other
-        cell kept; nothing if it has none (plan.md piece 10)."""
+        cell kept; nothing if it has none (plan.md piece 10). ``wait=False``:
+        in the background, a job at once (phase 7; ``w.run`` says more)."""
         if only not in (None, "failed"):
             raise ValueError(f'run(only=…) takes "failed", not {only!r}')
-        with self.of.kernel._writes_held():              # one action, what it reads too (k.undo)
+        k = self.of.kernel
+        if not wait:                                     # in the background (phase 7): a job
+            identity, w = self.identity, self.of        # by identity: a rename while queued is fine
+
+            def work() -> Any:
+                name = k._name_of(identity)
+                if name is None:
+                    raise KeyError(f"step {identity} was removed before its job started")
+                return w[name].run(only)
+            return k._jobs.submit(work, identity)
+        identity = self.identity
+        with k._one_run(), k._writes_held():             # one action, what it reads too (k.undo)
             if only is None:
-                self.of.kernel._run(self.step)
+                st = k._run(self.step)
             else:
-                self.of.kernel._run_failed(self.step)
-        return self.status
+                st = k._run_failed(self.step)
+        name = k._name_of(identity)                      # renamed or removed while it ran (phase 7)
+        return st if name is None else self.of[name].status
 
     def clear(self) -> Any:
         """Hide every output kept for it, and drop any refusal kept from
@@ -115,7 +128,7 @@ class Step(Pick):
         in its recipe changed (a source whose world changed: a database, an
         API, a file replaced in place; a tool that isn't deterministic).
         Its status after."""
-        with self.of.kernel._writes_held():
+        with self.of.kernel._one_run(), self.of.kernel._writes_held():
             self.of.kernel._refresh(self.step)
         return self.status
 
@@ -124,13 +137,15 @@ class Step(Pick):
         an expression set, data edited, a run, a refresh, a clear. A run
         undone stays kept: redo shows it again, nothing re-run. With nothing
         to undo, nothing happens (D56). Its status after."""
-        self.of.kernel._undo(self.step)
+        with self.of.kernel._lock:
+            self.of.kernel._undo(self.step)
         return self.status
 
     def redo(self) -> Any:
         """The latest change undone, applied again, until a new change; with
         nothing to redo, nothing happens. Its status after."""
-        self.of.kernel._redo(self.step)
+        with self.of.kernel._lock:
+            self.of.kernel._redo(self.step)
         return self.status
 
     @property
@@ -168,7 +183,8 @@ class Step(Pick):
     def status(self) -> Any:
         """How the step is now (step.Status): one word that compares equal to
         itself, with ``.why``, ``.problems`` and ``.warnings``."""
-        return Status.of(self.of._reader(), self.step)
+        with self.of._lock_now():                          # never read half-landed (phase 7)
+            return Status.of(self.of._reader(), self.step)
 
     @property
     def data(self) -> Any:

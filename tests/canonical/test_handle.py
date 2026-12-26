@@ -253,10 +253,10 @@ def test_written_survives_save_and_load(tmp_path):
 # ── the schema (UI8) ────────────────────────────────────────────────────────
 
 def test_the_schema_is_generated_with_the_contract_and_every_message():
-    from simple_steps_core.messages import PUBLIC, REPLIES, schema
+    from simple_steps_core.messages import EVENTS, PUBLIC, REPLIES, schema
     s = schema()
     assert s["contract"] == CONTRACT
-    assert set(s["$defs"]) == set(PUBLIC) | set(REPLIES)
+    assert set(s["$defs"]) == set(PUBLIC) | set(REPLIES) | set(EVENTS)
     assert [r["$ref"].rsplit("/", 1)[1] for r in s["oneOf"]] == list(PUBLIC)
     json.dumps(s)
 
@@ -348,12 +348,6 @@ def test_what_core_chose_is_said_through_messages():
     k.handle(AddStep(version=w.version, name="a", text=text))
     step = k.handle(Snapshot()).steps[-1]
     assert step["name"] == "a" and any("auto" in x for x in step["said"])
-
-
-def test_a_run_in_the_background_is_refused_until_phase_7():
-    k, w = session()
-    reply = k.handle({"type": "Run", "wait": False})
-    assert reply["type"] == "Refused" and "phase 7" in reply["problems"][0]["message"]
 
 
 @pytest.mark.parametrize("value,sent", [
