@@ -25,12 +25,14 @@ classifiers = [
 # Two runtime dependencies. pandas backs the grid model: its index is the stable
 # row id that references, lineage and per-row staleness rely on. pyarrow writes
 # a saved session's tables as Parquet, exactly (k.save; plan P-D15). Notebooks
-# are an extra, so importing this package pulls in nothing else.
+# are an extra, so importing this package pulls in nothing else. cloudpickle
+# sends a time-limited call to its own process, a notebook's tool as well (D83).
 dependencies = [
   "pandas>=2.0",
   "pyarrow>=14",
   "numpy>=1.26",
   "pillow>=10",
+  "cloudpickle>=3",
 ]
 
 [project.optional-dependencies]

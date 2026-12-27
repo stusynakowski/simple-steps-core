@@ -23,9 +23,10 @@ A ``None`` a tool returns is ``known``; a gap is ``absent``.
 
 Built here: what the plan builds (a user's cell tool; each_row, each_group,
 once; place, keep_if, unnest, rename, keep_input), with ``on_failure``
-(retry, default, stop_after) and ``progress`` per step. A time limit, and
-pace beyond one call at a time, need a worker; they come with phase 5 and
-are refused until then (RN0).
+(retry, default, stop_after) and ``progress`` per step; a time limit per
+call or per step (D83: each call in its own process, :mod:`.limited`; one
+past its limit stopped, its cell failed). Pace beyond one call at a time is
+refused until it's built (RN0).
 """
 
 from __future__ import annotations
@@ -177,7 +178,7 @@ def run(expression: Expression, inputs: Mapping[str, Table], step: str, *,
     if not pl.valid:
         return Run(None, pl, pl.problems, pl.warnings)
     resources = resources or {}
-    problems = _cant_run_yet(expression) + tuple(
+    problems = _cant_run_yet(expression, planner) + tuple(
         Problem("RN1", f"no resource {s.name!r}", f"the resources: {', '.join(resources) or 'none'}")
         for _, s in expression.bindings if isinstance(s, Resource) and s.name not in resources)
     if problems:
@@ -246,12 +247,14 @@ def run(expression: Expression, inputs: Mapping[str, Table], step: str, *,
                                                     else uuid.uuid4().hex), previous, memo).go()
 
 
-def _cant_run_yet(e: Expression) -> tuple[Problem, ...]:
+def _cant_run_yet(e: Expression, planner: Any = None) -> tuple[Problem, ...]:
     out = []
     for m in e.of_class("run"):
-        if m.word == "time_limit":
-            out.append(Problem("RN0", "a time limit needs a worker to stop a call; it comes "
-                                      "with phase 5"))
+        if m.word == "time_limit" and (e.tool.core or getattr(planner, "calls", None)
+                                       in ("each_combination", "each_column")):
+            out.append(Problem("RN0", f"a time limit applies to a tool's own calls, made one "
+                                      f"by one; {'a core tool' if e.tool.core else planner.calls} "
+                                      f"isn't limited yet (D83)", "leave the time limit out"))
         if m.word == "pace" and (m.arg("per_second") is not None or (m.arg("at_once") or 1) > 1):
             out.append(Problem("RN0", "more than one call at a time, or a rate, comes with phase 5"))
         if m.word == "progress" and m.arg("per") == "call":
@@ -342,6 +345,12 @@ class _Runner:
                                 if m.word == "on_failure" and m.arg("stop_after") is not None), None)
         self.retries = next((m.arg("retry") for m in e.of_class("run")
                              if m.word == "on_failure" and m.arg("retry") is not None), 0)
+        limits = {(m.arg("per") or "call"): (m.arg("seconds") if m.arg("seconds") is not None
+                                             else m.arg("minutes") * 60)
+                  for m in e.of_class("run") if m.word == "time_limit"}
+        self.call_limit, self.step_limit = limits.get("call"), limits.get("step")
+        self.deadline: float | None = None          # the step's, from its first call (D83)
+        self.worker = None                          # a limited call's process, made at its first call
         self.default = next(((True, m.arg("default")) for m in e.of_class("run")
                              if m.word == "on_failure" and any(k == "default" for k, _ in m.args)),
                             (False, None))
@@ -439,6 +448,9 @@ class _Runner:
             return self._go()
         except _StepFails as e:
             return Run(None, self.plan, (e.problem,), tuple(self.warnings))
+        finally:
+            if self.worker is not None:
+                self.worker.end()
 
     def _go(self) -> Run:
         table, rows = self.source_rows()
@@ -453,6 +465,10 @@ class _Runner:
             if self.stop_after is not None and failures >= self.stop_after:
                 outcomes.append(_Outcome(None, CellState(
                     "blocked", f"the step stopped after {failures} failed calls")))
+                continue
+            if self.deadline is not None and time.monotonic() >= self.deadline:
+                outcomes.append(_Outcome(None, CellState(
+                    "blocked", f"the step ran past its time limit, {self.step_limit:g} s (D83)")))
                 continue
             started = time.perf_counter()
             kwargs, blocked = self.arguments(unit, members, table, rows)
@@ -706,11 +722,18 @@ class _Runner:
                 how = (f" ({param}'s cell spread into {len(positions)} "
                        f"position{'s' if len(positions) != 1 else ''})")
         for _attempt in range(1 + (self.retries or 0)):
-            try:
-                value = fn(*positions, **kwargs)
-            except Exception as exc:                  # a failed call is a cell's state
-                error = f"{type(exc).__name__}: {exc}{how}"
-                continue
+            if self.call_limit is None and self.step_limit is None:
+                try:
+                    value = fn(*positions, **kwargs)
+                except Exception as exc:                  # a failed call is a cell's state
+                    error = f"{type(exc).__name__}: {exc}{how}"
+                    continue
+            else:
+                value, error, again = self.limited(fn, positions, kwargs, how)
+                if error is not None:
+                    if again:
+                        continue
+                    break
             ret = self.e.tool.returns
             if ret is not None and not fits(value, ret):
                 error = (f"{self.e.tool.name} returned {value!r}, which isn't "
@@ -721,6 +744,32 @@ class _Runner:
         if has_default:
             return _Outcome(default, CellState("known", f"the default, after: {error}"))
         return _Outcome(None, CellState("failed", error))
+
+    def limited(self, fn, positions: tuple, kwargs: dict, how: str) -> tuple[Any, str | None, bool]:
+        """A call with a time limit, made in its own process (D83): its
+        value, or why it failed and whether a retry may try again (a call
+        that overran or raised may; one that can't be sent there can't)."""
+        from .limited import CantSend, Overran, Raised, Worker
+        if self.step_limit is not None and self.deadline is None:
+            self.deadline = time.monotonic() + self.step_limit
+        left = None if self.deadline is None else max(0.0, self.deadline - time.monotonic())
+        seconds = min(x for x in (self.call_limit, left) if x is not None)
+        by_step = self.call_limit is None or (left is not None and left < self.call_limit)
+        if self.worker is None:
+            self.worker = Worker()
+        try:
+            return self.worker.call(fn, positions, kwargs, seconds), None, False
+        except Overran:
+            if by_step:
+                return None, (f"TimeoutError: the step ran past its time limit, "
+                              f"{self.step_limit:g} s, during this call; it was stopped (D83)"), False
+            return None, (f"TimeoutError: the call ran past its time limit, {self.call_limit:g} s; "
+                          f"it was stopped (D83)"), True
+        except Raised as exc:
+            return None, f"{exc.kind}: {exc.message}{how}", True
+        except CantSend as exc:
+            return None, (f"with a time limit, a call runs in its own process, and it couldn't "
+                          f"go there and back: {exc} (D83)"), False
 
     # ── where the outputs land ──────────────────────────────────────────────
     def land(self, src: Table | None, rows: list[int], units: list, outcomes: list[_Outcome]

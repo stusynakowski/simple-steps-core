@@ -82,7 +82,8 @@ FEATURES: dict[str, Feature] = {f.name: f for f in (
             "k.cancel(), Run {wait: false}, Cancel {job}", "plan.md phase 7, D82", "phase 7",
             built=True),
     Feature("time limits", "mod.timeout(seconds=…): a call that overruns stopped, its cell "
-            "failed; the step's calls in their own process", "OM36, D82", "phase 7"),
+            "failed; the step's calls in their own process", "OM36, D82, D83", "phase 7",
+            built=True),
 )}
 
 

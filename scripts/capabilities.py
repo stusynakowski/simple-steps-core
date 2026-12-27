@@ -182,6 +182,27 @@ def _():
             and heard[-1] == "JobEnded")
 
 
+@can("run", "a call past its time limit stopped in its own process, its cell failed, the rest kept (D83)")
+def _():
+    import time
+
+    @simple_step_tool
+    def stuck(temp: float) -> float:
+        if temp > 1:
+            time.sleep(60)
+        return temp
+
+    k = Kernel(tools=[stuck])
+    w = k.workflow
+    w["p"] = pd.DataFrame({"temp": [1.0, 2.0]})
+    w["s"] = stuck[mod.map(), mod.timeout(seconds=1)](wf["p"]["temp"])
+    started = time.perf_counter()
+    w.run()
+    d = w["s"].data
+    return (time.perf_counter() - started < 20 and d.cell(0, "s").value == 1.0
+            and d.cell(1, "s").why.startswith("TimeoutError: the call ran past its time limit"))
+
+
 # ── what the agent asks (the agent lives in the app; owner, 2026-12-21) ─────
 @can("agent", "the tools, each with its summary, doc and parameters: k.catalog.describe()['tools']")
 def _():

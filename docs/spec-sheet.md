@@ -3,8 +3,8 @@
 *As of 2026-12-23, `core-handover` (2.0.0a5).
 Every ✓ was run; · is decided and planned; — is not planned yet. The
 checks that keep this true: `scripts/reference_probe.py` (54 names),
-`scripts/capabilities.py` (21), `scripts/model_check.py` (42 claims),
-`scripts/examples.py` (every example and scenario), 2378 tests.*
+`scripts/capabilities.py` (22), `scripts/model_check.py` (42 claims),
+`scripts/examples.py` (every example and scenario), 2389 tests.*
 
 The model in one breath: a **kernel** holds one **workflow** of named,
 ordered **steps**. A step is **data** (values you typed or loaded) or
@@ -54,7 +54,7 @@ positions now. A column renamed upstream rewrites the readers' text.
 **On how a call runs:** ✓ `mod.retry(times=…)`, ✓ `mod.try_except()` (the
 error kept in its cell, the step completes with a warning, D72), ✓
 `mod.breaker(…)`, ✓ `mod.expect(rows=…, columns=…)`, ✓ `mod.cast(temp="float")` (in a tool's brackets),
-✓ `mod.name("t2")`; · `mod.timeout(seconds=…)` (its own process, D82; next).
+✓ `mod.name("t2")`, ✓ `mod.timeout(seconds=…)` (each call in its own process; one past its limit stopped, its cell failed, D83).
 
 **Tables without a tool:** ✓ `mod.select(columns=[…])`, `mod.drop(columns=[…])`,
 `mod.sort(by=…)`, `mod.distinct(columns=[…])`, `mod.rename(columns={…})`,
@@ -162,7 +162,6 @@ through the app.
 
 | | What | When |
 |---|---|---|
-| · | `mod.timeout` (its own process, D82) | phase 7, next |
 | · | `mod.label(…)`; `.to_dict()`, `.to_frame()`, `.each()`; a plain call as a step (X1); shape × type checks (pieces 2–3); unknown columns shown (piece 7) | the grammar items, after the model is airtight (each named with the owner first) |
 | · | lazy runs remembering calls across a reload; byte budgets (MQ1–MQ7) | after the MVP |
 | · | each step owning its history; values by id (pieces 9–10) | after the MVP |

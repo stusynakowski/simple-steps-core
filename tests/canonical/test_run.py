@@ -306,7 +306,7 @@ def test_the_run_loop_reports_each_call_and_cancels_between_calls():
 
 
 def test_what_comes_with_phase_5_is_refused_until_then():
-    r = run(Tool.of(lohi)[mod.calls.each_row(), mod.run.time_limit(seconds=1, per="call")](x=N), INPUTS, "s")
+    r = run(Tool.of(lohi)[mod.calls.each_row(), mod.run.pace(at_once=2, per="step")](x=N), INPUTS, "s")
     assert r.output is None and r.problems[0].condition == "RN0"
 
 
