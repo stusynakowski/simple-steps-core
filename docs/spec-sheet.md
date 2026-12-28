@@ -1,6 +1,6 @@
 # Spec sheet: what simple-steps-core 2.0 does
 
-*As of 2026-12-23, `core-handover` (2.0.0a5).
+*As of 2026-12-28, `core-handover` (2.0.0a6).
 Every ✓ was run; · is decided and planned; — is not planned yet. The
 checks that keep this true: `scripts/reference_probe.py` (54 names),
 `scripts/capabilities.py` (22), `scripts/model_check.py` (42 claims),

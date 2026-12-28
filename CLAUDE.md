@@ -9,7 +9,9 @@ set one cell, D75; the contract the app pins), the fourth `v2.0.0a4`
 (2026-12-22: reload and restart, D76; re-run only the failed cells, D77; no
 silent errors, D78; a Series is a column and `cell()`, D79), the fifth
 `v2.0.0a5` (2026-12-23: one undo as Ctrl-Z, `Undo` with no step, D80;
-pasted rows by name).
+pasted rows by name), the sixth `v2.0.0a6` (2026-12-28: the messages
+airtight, D81; runs in the background, events, cancel, D82; time limits in
+their own process, cloudpickle added, D83).
 
 **Read [docs/design/direction.md](docs/design/direction.md) first.** It is the
 one page: what we're building, the commitments, how we work, the gate
